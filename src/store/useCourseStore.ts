@@ -127,6 +127,9 @@ export function useCourseStore() {
     try {
       const parsed: CourseDataset = await runImportAndSaveFile(file);
       setDataset(buildIndexedDataset(parsed));
+      if (dataset.schedule.length === 0) {
+        setState(createDefaultState());
+      }
       setNoticeMessage(`已导入「${file.name}」，共 ${parsed.schedule.length} 条排课记录`);
       return true;
     } catch (err) {
@@ -136,7 +139,7 @@ export function useCourseStore() {
     } finally {
       setImporting(false);
     }
-  }, []);
+  }, [dataset.schedule.length]);
 
   const loadRemote = useCallback(async (url = REMOTE_DATASET_URL) => {
     if (!url) return false;
@@ -145,6 +148,9 @@ export function useCourseStore() {
     try {
       const loaded = await runLoadRemoteDataset(url);
       setDataset(buildIndexedDataset(loaded));
+      if (dataset.schedule.length === 0) {
+        setState(createDefaultState());
+      }
       setNoticeMessage(`已切换至云端课表「${loaded.meta?.label || '默认学期'}」`);
       return true;
     } catch (err) {
@@ -154,11 +160,12 @@ export function useCourseStore() {
     } finally {
       setImporting(false);
     }
-  }, []);
+  }, [dataset.schedule.length]);
 
   const clearDataset = useCallback(async () => {
     await runClearLocalDataset();
     setDataset(buildIndexedDataset(createEmptyDataset()));
+    setState(createDefaultState());
     setNoticeMessage('已清空本地导入的课表数据');
   }, []);
 
