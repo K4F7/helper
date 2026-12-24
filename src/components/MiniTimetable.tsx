@@ -340,7 +340,7 @@ export function MiniTimetable({
               className="inline-flex h-6 items-center gap-1 rounded-md border border-line bg-surface px-2 text-[11px] font-semibold text-ink transition hover:border-brand hover:text-brand cursor-pointer"
             >
               <Share2 className="h-3 w-3" />
-              分享
+              导出
             </button>
           </div>
         </div>

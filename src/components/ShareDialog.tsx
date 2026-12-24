@@ -328,7 +328,7 @@ export function ShareDialog({ open, dataset, state, onClose }: ShareDialogProps)
     <Dialog
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title="分享 / 保存选课清单"
+      title="导出选课清单"
       description="可保存为文字或图片，供之后正式选课时对照编号与时间"
     >
       {hasItems ? (
