@@ -6,6 +6,7 @@ import { assignBlockStacks } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
 import { conflictWarnings, crossCampusWarnings, currentConflictKeys } from '@/domain/risks';
 import {
+  isSameExclusiveCourse,
   selectedGeneral,
   selectedOfferings,
   selectedRows,
@@ -41,17 +42,6 @@ export function MiniTimetable({
   const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
   const overLimit = state.creditLimit > 0 && stats.credits > state.creditLimit;
 
-  const occupiedCells = useMemo(() => {
-    const cells = new Set<string>();
-    for (const r of visible) {
-      if (!r.weekday || !r.start || !r.end) continue;
-      for (let p = r.start; p <= r.end; p += 1) {
-        cells.add(`${r.weekday}-${p}`);
-      }
-    }
-    return cells;
-  }, [visible]);
-
   const blocks = useMemo(() => {
     const raw = selectedRows(dataset, state)
       .filter(
@@ -79,6 +69,22 @@ export function MiniTimetable({
 
   const previewBlocks = useMemo(() => {
     if (!preview) return [];
+
+    // Ignore unlocked rows that belong to the same mutually-exclusive course (selecting replaces them)
+    const previewOccupied = new Set<string>();
+    const previewTarget = {
+      code: preview.code,
+      name: preview.courseName,
+      block: preview.block,
+    };
+    for (const r of visible) {
+      if (!r.weekday || !r.start || !r.end) continue;
+      if (!lockedSet.has(r.offerKey) && isSameExclusiveCourse(r, previewTarget)) continue;
+      for (let p = r.start; p <= r.end; p += 1) {
+        previewOccupied.add(`${r.weekday}-${p}`);
+      }
+    }
+
     const seen = new Set<string>();
     const out: Array<{
       weekday: number;
@@ -96,7 +102,7 @@ export function MiniTimetable({
 
       let collides = false;
       for (let p = s.start; p <= s.end; p += 1) {
-        if (occupiedCells.has(`${s.weekday}-${p}`)) {
+        if (previewOccupied.has(`${s.weekday}-${p}`)) {
           collides = true;
           break;
         }
@@ -110,7 +116,7 @@ export function MiniTimetable({
       });
     }
     return out;
-  }, [occupiedCells, preview]);
+  }, [lockedSet, preview, visible]);
 
   // Newly picked (non-locked) courses for quick review & cancel
   const selfPicked = useMemo(() => {

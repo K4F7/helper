@@ -26,6 +26,9 @@ import type { CandidateItem, IndexedDataset, SessionPart, UserState } from '@/do
 import { Input } from './ui/input';
 
 export interface TimetablePreview {
+  readonly code: string;
+  readonly courseName: string;
+  readonly block: string;
   readonly name: string;
   readonly teacher: string;
   readonly sessions: readonly SessionPart[];
@@ -57,15 +60,16 @@ interface GroupedOfferRow {
 }
 
 function groupByOffer(
-  sessions: readonly SessionPart[],
+  item: Pick<CandidateItem, 'code' | 'name' | 'block' | 'sessions'>,
   pickedRows: ReturnType<typeof selectedRows>,
   mainCampus: string,
+  lockedSet: ReadonlySet<string>,
 ): GroupedOfferRow[] {
   const map = new Map<
     string,
     { offerKey: string; teacher: string; option: string; campus: string; sessions: SessionPart[] }
   >();
-  for (const s of sessions) {
+  for (const s of item.sessions) {
     const key = s.offerKey || `${s.teacher}|${s.option}`;
     const existing = map.get(key);
     if (existing) {
@@ -83,7 +87,13 @@ function groupByOffer(
 
   return [...map.values()].map((g) => ({
     ...g,
-    conflicts: findSessionConflicts(pickedRows, g.sessions, g.offerKey),
+    conflicts: findSessionConflicts(pickedRows, g.sessions, {
+      offerKey: g.offerKey,
+      code: item.code,
+      name: item.name,
+      block: item.block,
+      lockedKeys: lockedSet,
+    }),
     isCrossCampus: Boolean(mainCampus && g.campus && g.campus !== mainCampus),
   }));
 }
@@ -257,7 +267,7 @@ export function CourseCatalog({
     const isMooc = isSchoolMoocCode(item.code);
     const dupEquivalent = findEquivalentDuplicate(dataset, state, item.code);
 
-    const allGroups = groupByOffer(item.sessions, pickedRows, mainCampus);
+    const allGroups = groupByOffer(item, pickedRows, mainCampus, lockedSet);
     const visibleGroups = allGroups.filter((g) => {
       const isPicked = state.selectedKeys.includes(g.offerKey);
       if (isPicked) return true;
@@ -303,6 +313,9 @@ export function CourseCatalog({
           onMouseEnter={() => {
             if (single && single.sessions.some((s) => s.weekday > 0)) {
               onHoverPreview({
+                code: item.code,
+                courseName: item.name,
+                block: item.block,
                 name: single.option ? `${item.name} · ${single.option}` : item.name,
                 teacher: single.teacher,
                 sessions: single.sessions,
@@ -590,6 +603,9 @@ export function CourseCatalog({
                         const previewSessions = bucket.offers.flatMap((o) => o.sessions);
                         if (previewSessions.some((s) => s.weekday > 0)) {
                           onHoverPreview({
+                            code: item.code,
+                            courseName: item.name,
+                            block: item.block,
                             name: bucket.option ? `${item.name} · ${bucket.option}` : item.name,
                             teacher: bucket.teacher,
                             sessions: previewSessions,
@@ -756,6 +772,9 @@ export function CourseCatalog({
                           onMouseEnter={() => {
                             if (g.sessions.some((s) => s.weekday > 0)) {
                               onHoverPreview({
+                                code: item.code,
+                                courseName: item.name,
+                                block: item.block,
                                 name: g.option ? `${item.name} · ${g.option}` : item.name,
                                 teacher: g.teacher,
                                 sessions: g.sessions,

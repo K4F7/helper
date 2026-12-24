@@ -608,18 +608,64 @@ export function primaryCampusForState(dataset: IndexedDataset, state: UserState)
   return best;
 }
 
+/**
+ * Check whether two courses are mutually exclusive single-pick siblings:
+ * - Same course identity (same code & name, e.g. different teachers/sections of one course)
+ * - Same single-pick category: public PE (体育)
+ */
+export function isSameExclusiveCourse(
+  a:
+    | {
+        readonly code?: string;
+        readonly name?: string;
+        readonly block?: string;
+        readonly displayBlock?: string;
+      }
+    | undefined,
+  b:
+    | {
+        readonly code?: string;
+        readonly name?: string;
+        readonly block?: string;
+        readonly displayBlock?: string;
+      }
+    | undefined,
+): boolean {
+  if (!a || !b) return false;
+  const idA = courseIdentity(a);
+  const idB = courseIdentity(b);
+  if (idA && idA !== '|' && idA === idB) return true;
+  const blockA = a.displayBlock || a.block || '';
+  const blockB = b.displayBlock || b.block || '';
+  if (blockA === '体育' && blockB === '体育') return true;
+  return false;
+}
+
 /** Check whether a candidate's sessions collide with currently selected courses (all weeks overlap) */
 export function findSessionConflicts(
   selected: readonly IndexedScheduleRow[],
   candidateSessions: readonly SessionPart[],
-  excludeOfferKey?: string,
+  exclude?: {
+    readonly offerKey?: string;
+    readonly code?: string;
+    readonly name?: string;
+    readonly block?: string;
+    readonly lockedKeys?: ReadonlySet<string>;
+  },
 ): string[] {
   const conflicts = new Set<string>();
 
   for (const s of candidateSessions) {
     if (!s.weekday || !s.start || !s.end) continue;
     for (const r of selected) {
-      if (excludeOfferKey && r.offerKey === excludeOfferKey) continue;
+      if (exclude?.offerKey && r.offerKey === exclude.offerKey) continue;
+      if (
+        exclude &&
+        !exclude.lockedKeys?.has(r.offerKey) &&
+        isSameExclusiveCourse(r, exclude)
+      ) {
+        continue;
+      }
       if (r.weekday !== s.weekday || !r.start || !r.end) continue;
       const periodOverlap = s.start <= r.end && r.start <= s.end;
       if (!periodOverlap) continue;
@@ -1077,6 +1123,35 @@ export function applyHidePendingRow(
   };
 }
 
+function dropExclusiveFrom(
+  dataset: IndexedDataset,
+  list: readonly string[],
+  base: CourseOffering,
+  lockedKeys: readonly string[],
+): string[] {
+  const lockedSet = new Set(lockedKeys);
+  return list.filter((key) => {
+    if (lockedSet.has(key)) return true;
+    const offer = dataset.offerMap.get(key);
+    return !offer || !isSameExclusiveCourse(offer, base);
+  });
+}
+
+function dropRowIdsForExclusive(
+  dataset: IndexedDataset,
+  rowIds: readonly string[],
+  base: CourseOffering,
+  lockedKeys: readonly string[],
+): string[] {
+  const lockedSet = new Set(lockedKeys);
+  return rowIds.filter((rowId) => {
+    const row = dataset.schedule.find((x) => String(x.id) === String(rowId));
+    if (!row || lockedSet.has(row.offerKey)) return true;
+    const offer = dataset.offerMap.get(row.offerKey);
+    return !offer || !isSameExclusiveCourse(offer, base);
+  });
+}
+
 export function applySelectKey(
   dataset: IndexedDataset,
   state: UserState,
@@ -1085,7 +1160,6 @@ export function applySelectKey(
 ): UserState {
   const base = dataset.offerMap.get(offerKey);
   if (!base || !offerAllowedForActiveClass(base, state)) return state;
-  const id = courseIdentity(base);
   const picked = rowId !== undefined ? dataset.schedule.find((x) => String(x.id) === String(rowId)) : undefined;
   const groupRows = picked ? teachingClassRows(dataset, state, picked) : [];
   const rowIds = picked ? groupRows.map((x) => String(x.id)) : [];
@@ -1094,10 +1168,10 @@ export function applySelectKey(
   return {
     ...state,
     history: pushUndo(state),
-    selectedKeys: uniq([...dropCourseFrom(dataset, state.selectedKeys, id), ...keys]),
-    selectedRowIds: uniq([...dropRowIdsForCourse(dataset, state.selectedRowIds, id), ...rowIds]),
-    hiddenPendingRowIds: dropRowIdsForCourse(dataset, state.hiddenPendingRowIds, id),
-    pendingKeys: dropCourseFrom(dataset, state.pendingKeys, id),
+    selectedKeys: uniq([...dropExclusiveFrom(dataset, state.selectedKeys, base, state.lockedKeys), ...keys]),
+    selectedRowIds: uniq([...dropRowIdsForExclusive(dataset, state.selectedRowIds, base, state.lockedKeys), ...rowIds]),
+    hiddenPendingRowIds: dropRowIdsForExclusive(dataset, state.hiddenPendingRowIds, base, state.lockedKeys),
+    pendingKeys: dropExclusiveFrom(dataset, state.pendingKeys, base, state.lockedKeys),
   };
 }
 
@@ -1108,14 +1182,13 @@ export function applyAddKey(
 ): UserState {
   const next = dataset.offerMap.get(offerKey);
   if (!next || !offerAllowedForActiveClass(next, state)) return state;
-  const id = courseIdentity(next);
   return {
     ...state,
     history: pushUndo(state),
-    selectedKeys: uniq([...dropCourseFrom(dataset, state.selectedKeys, id), offerKey]),
-    pendingKeys: dropCourseFrom(dataset, state.pendingKeys, id),
-    selectedRowIds: dropRowIdsForCourse(dataset, state.selectedRowIds, id),
-    hiddenPendingRowIds: dropRowIdsForCourse(dataset, state.hiddenPendingRowIds, id),
+    selectedKeys: uniq([...dropExclusiveFrom(dataset, state.selectedKeys, next, state.lockedKeys), offerKey]),
+    pendingKeys: dropExclusiveFrom(dataset, state.pendingKeys, next, state.lockedKeys),
+    selectedRowIds: dropRowIdsForExclusive(dataset, state.selectedRowIds, next, state.lockedKeys),
+    hiddenPendingRowIds: dropRowIdsForExclusive(dataset, state.hiddenPendingRowIds, next, state.lockedKeys),
   };
 }
 
