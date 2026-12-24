@@ -6,7 +6,7 @@ import { DatasetStorageError, RemoteDatasetError } from './errors';
 const DB_NAME = 'course-helper-idb';
 const DB_VERSION = 1;
 const STORE_NAME = 'datasets';
-const ACTIVE_KEY = 'active-dataset';
+const ACTIVE_KEY = 'active-dataset-v2';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

@@ -173,23 +173,45 @@ function findHeaderRowAndMap(matrix: unknown[][]): {
   colMap: Partial<Record<HeaderField, number>>;
 } | null {
   const maxScan = Math.min(matrix.length, 10);
+  const fields = Object.keys(HEADER_ALIASES) as HeaderField[];
 
   for (let rowIdx = 0; rowIdx < maxScan; rowIdx += 1) {
     const row = matrix[rowIdx];
     if (!Array.isArray(row)) continue;
 
+    const headers = row.map((cell) => cellStr(cell).replace(/\s+/g, ''));
     const colMap: Partial<Record<HeaderField, number>> = {};
-    row.forEach((cell, colIdx) => {
-      const header = cellStr(cell).replace(/\s+/g, '');
-      if (!header) return;
-      (Object.keys(HEADER_ALIASES) as HeaderField[]).forEach((field) => {
-        if (colMap[field] !== undefined) return;
-        const aliases = HEADER_ALIASES[field] as readonly string[];
-        if (aliases.some((alias) => header === alias || header.includes(alias))) {
-          colMap[field] = colIdx;
-        }
-      });
-    });
+    const usedCols = new Set<number>();
+
+    // Pass 1: Exact header matches first so specific columns (e.g. 任课教师 vs 任课教师部门, 合班信息 vs 上课班级名称) never collide
+    for (const field of fields) {
+      const aliases = HEADER_ALIASES[field] as readonly string[];
+      const exactIdx = headers.findIndex(
+        (header, idx) => header && !usedCols.has(idx) && aliases.includes(header),
+      );
+      if (exactIdx !== -1) {
+        colMap[field] = exactIdx;
+        usedCols.add(exactIdx);
+      }
+    }
+
+    // Pass 2: Substring fallback only for unmatched fields on unclaimed columns
+    for (const field of fields) {
+      if (colMap[field] !== undefined) continue;
+      const aliases = HEADER_ALIASES[field] as readonly string[];
+      const fuzzyIdx = headers.findIndex(
+        (header, idx) =>
+          header &&
+          !usedCols.has(idx) &&
+          !header.includes('容量') &&
+          !header.includes('人数') &&
+          aliases.some((alias) => header.includes(alias)),
+      );
+      if (fuzzyIdx !== -1) {
+        colMap[field] = fuzzyIdx;
+        usedCols.add(fuzzyIdx);
+      }
+    }
 
     const hasCourse = colMap.course !== undefined || colMap.name !== undefined;
     const hasScheduleSignal =
@@ -210,10 +232,12 @@ function buildClassIndex(schedule: readonly ScheduleRow[]): ClassEntry[] {
   const counts = new Map<string, number>();
 
   for (const row of schedule) {
-    const tokens = String(row.adminClass || row.classText || '')
+    const rawAdmin = String(row.adminClass || '').trim();
+    if (!rawAdmin) continue;
+    const tokens = rawAdmin
       .split(/[,，;；、\s]+/)
       .map((s) => s.trim())
-      .filter((s) => s.length >= 2 && /\d{2,}/.test(s));
+      .filter((s) => s.length >= 2 && s !== '无');
 
     for (const token of tokens) {
       counts.set(token, (counts.get(token) ?? 0) + 1);
