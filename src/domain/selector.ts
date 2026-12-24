@@ -72,6 +72,7 @@ export function createEmptyDataset(): CourseDataset {
 export function createDefaultState(): UserState {
   return {
     week: 1,
+    creditLimit: 30,
     currentClass: '',
     requiredSeededClass: '',
     selectedKeys: [],
@@ -88,6 +89,7 @@ export function createDefaultState(): UserState {
 export function takeSnapshot(state: UserState): UserStateSnapshot {
   return {
     week: state.week,
+    creditLimit: state.creditLimit,
     currentClass: state.currentClass,
     requiredSeededClass: state.requiredSeededClass,
     selectedKeys: [...state.selectedKeys],
@@ -926,6 +928,7 @@ export function applyUndo(state: UserState): UserState {
   const prev = state.history[state.history.length - 1];
   return {
     ...prev,
+    creditLimit: prev.creditLimit ?? state.creditLimit,
     history: state.history.slice(0, -1),
   };
 }

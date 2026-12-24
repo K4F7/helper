@@ -83,6 +83,7 @@ export const DoneCourseSchema = Schema.Struct({
 
 export const UserStateSnapshotSchema = Schema.Struct({
   week: Schema.Number,
+  creditLimit: Schema.optional(Schema.Number),
   currentClass: Schema.String,
   requiredSeededClass: Schema.String,
   selectedKeys: Schema.Array(Schema.String),
@@ -102,7 +103,8 @@ export type CourseDataset = typeof CourseDatasetSchema.Type;
 export type DoneCourse = typeof DoneCourseSchema.Type;
 export type UserStateSnapshot = typeof UserStateSnapshotSchema.Type;
 
-export interface UserState extends UserStateSnapshot {
+export interface UserState extends Omit<UserStateSnapshot, 'creditLimit'> {
+  readonly creditLimit: number;
   readonly history: readonly UserStateSnapshot[];
 }
 
@@ -156,9 +158,14 @@ export interface CandidateFilters {
 }
 
 export interface SessionPart {
+  readonly rowId: string | number;
+  readonly offerKey: string;
+  readonly teacher: string;
+  readonly option: string;
   readonly period: string;
   readonly weeks: string;
   readonly place: string;
+  readonly campus: string;
   readonly weekday: number;
   readonly start: number;
   readonly end: number;

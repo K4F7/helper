@@ -36,6 +36,8 @@ export function compactCandidateRows(rows: readonly IndexedScheduleRow[]): Index
   const map = new Map<string, IndexedScheduleRow>();
   for (const row of rows) {
     const key = [
+      row.offerKey,
+      row.teacher,
       row.weekday,
       row.periodRaw,
       row.weeksRaw,
@@ -47,6 +49,7 @@ export function compactCandidateRows(rows: readonly IndexedScheduleRow[]): Index
   }
   return [...map.values()].sort(
     (a, b) =>
+      String(a.teacher || '').localeCompare(String(b.teacher || ''), 'zh-Hans-CN') ||
       (a.weekday || 9) - (b.weekday || 9) ||
       (a.start || 99) - (b.start || 99) ||
       String(a.place || '').localeCompare(String(b.place || ''), 'zh-Hans-CN'),
@@ -68,9 +71,14 @@ export function compactRows(rows: readonly IndexedScheduleRow[]): IndexedSchedul
 
 export function sessionParts(row: ScheduleRow): SessionPart {
   return {
+    rowId: row.id,
+    offerKey: row.offerKey,
+    teacher: row.teacher || '未列教师',
+    option: rowOptionLabel(row),
     period: formatPeriod(row),
     weeks: row.weeksRaw ? `${row.weeksRaw}周` : '周次待定',
     place: [row.campus, row.place || '地点待定'].filter(Boolean).join(' · '),
+    campus: row.campus || '',
     weekday: Number(row.weekday) || 0,
     start: Number(row.start) || 0,
     end: Number(row.end) || 0,

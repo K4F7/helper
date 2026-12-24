@@ -138,6 +138,11 @@ export function useCourseStore() {
     setState((prev) => ({ ...prev, week: clamped }));
   }, []);
 
+  const setCreditLimit = useCallback((limit: number) => {
+    const clamped = Math.max(0, Math.min(60, Number.isFinite(limit) ? limit : 30));
+    setState((prev) => ({ ...prev, creditLimit: clamped }));
+  }, []);
+
   const loadClassByInput = useCallback(
     (input: string, append: boolean): string | null => {
       const trimmed = input.trim();
@@ -277,6 +282,7 @@ export function useCourseStore() {
     clearDataset,
     exportJson,
     setWeek,
+    setCreditLimit,
     loadClassByInput,
     addPendingCourse,
     removePendingCourse,

@@ -55,15 +55,15 @@ export function SelectedList({ dataset, state, onRemoveKey, onRemoveMooc }: Sele
         code: o.code,
         name: o.name,
         credit: o.credit,
-        teacher: o.teacher || '未列教师',
+        teacher: o.teacher || '—',
         block: o.block,
-        campus: online ? '线上' : uniq(rows.map((r) => r.campus)).join('/') || '不限定',
+        campus: online ? '线上' : uniq(rows.map((r) => r.campus)).join('/') || '',
         online,
         conflict: conflictKeys.has(o.offerKey),
         sessions: rows.map((r) => ({
           period: formatPeriod(r),
           weeks: r.weeksRaw ? `${r.weeksRaw}周` : '周次待定',
-          place: [r.campus, r.place || '地点待定'].filter(Boolean).join(' · '),
+          place: [r.campus, r.place || ''].filter(Boolean).join(' · '),
         })),
       });
     }
@@ -77,7 +77,7 @@ export function SelectedList({ dataset, state, onRemoveKey, onRemoveMooc }: Sele
         credit: g.credit,
         teacher: g.owner || '校外网课',
         block: generalBlock(g),
-        campus: g.online ? '线上' : '不限定',
+        campus: g.online ? '线上' : '',
         online: g.online,
         conflict: false,
         sessions: [],
@@ -90,67 +90,72 @@ export function SelectedList({ dataset, state, onRemoveKey, onRemoveMooc }: Sele
   return (
     <section className="no-print overflow-hidden rounded-xl border border-line bg-surface shadow-2xs">
       <div className="flex items-center justify-between border-b border-line bg-subtle px-3.5 py-2">
-        <h2 className="text-xs font-bold text-ink">已选课程核对</h2>
+        <h2 className="text-xs font-bold text-ink">已选课程</h2>
         <Badge variant="neutral" className="tabular-nums">
           {items.length} 门
         </Badge>
       </div>
 
       {items.length === 0 ? (
-        <div className="px-4 py-5 text-center text-xs text-muted">暂无已选课程</div>
+        <div className="px-4 py-8 text-center text-xs text-muted">暂无已选课程</div>
       ) : (
         <div className="grid grid-cols-1 gap-2.5 p-3 xl:grid-cols-2">
           {items.map((item) => (
             <article
               key={`${item.kind}-${item.key}`}
-              className={`rounded-lg border p-2.5 text-xs ${
+              className={`rounded-lg border p-3 text-xs ${
                 item.conflict
                   ? 'border-danger-border bg-danger-soft/40'
                   : 'border-line bg-surface'
               }`}
             >
+              {/* Priority 1: Course Name + Teacher */}
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="font-mono text-[10px] text-muted">{item.code}</div>
-                  <div className="truncate text-sm font-semibold text-ink">{item.name}</div>
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="text-sm font-bold text-ink">{item.name}</span>
+                    <span className="text-xs font-semibold text-ink/85">{item.teacher}</span>
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                    <span>{blockTitle(item.block)}</span>
+                    <span>·</span>
+                    <span className="tabular-nums font-medium text-ink">
+                      {fmtCredit(item.credit)} 学分
+                    </span>
+                    {item.code ? <span className="font-mono text-[10px]">· {item.code}</span> : null}
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <Badge variant={item.conflict ? 'danger' : 'brand'} className="tabular-nums">
-                    {blockTitle(item.block)} · {fmtCredit(item.credit)}分
-                  </Badge>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    className="h-6 px-2 text-[11px]"
-                    onClick={() =>
-                      item.kind === 'general' ? onRemoveMooc(item.key) : onRemoveKey(item.key)
-                    }
-                  >
-                    取消
-                  </Button>
-                </div>
+
+                <Button
+                  size="sm"
+                  variant="danger"
+                  className="h-6 shrink-0 px-2 text-[11px]"
+                  onClick={() =>
+                    item.kind === 'general' ? onRemoveMooc(item.key) : onRemoveKey(item.key)
+                  }
+                >
+                  取消
+                </Button>
               </div>
 
-              <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted">
-                <span>教师：{item.teacher}</span>
-                <span>校区：{item.campus}</span>
-              </div>
-
-              <div className="mt-2 space-y-1 border-t border-line/70 pt-1.5">
+              {/* Priority 2: Course Time */}
+              <div className="mt-2 space-y-1 border-t border-line/70 pt-2">
                 {item.sessions.length ? (
                   item.sessions.map((s, idx) => (
                     <div
                       key={`${s.period}-${idx}`}
-                      className="grid grid-cols-[96px_68px_minmax(0,1fr)] gap-2 text-[11px]"
+                      className="flex flex-wrap items-center justify-between gap-2 text-xs"
                     >
-                      <span className="font-semibold text-brand">{s.period}</span>
-                      <span className="tabular-nums text-muted">{s.weeks}</span>
-                      <span className="truncate text-ink">{s.place}</span>
+                      <div className="tabular-nums flex items-center gap-2">
+                        <span className="font-bold text-brand">{s.period}</span>
+                        <span className="font-medium text-ink">{s.weeks}</span>
+                      </div>
+                      <span className="truncate text-[11px] text-muted">{s.place}</span>
                     </div>
                   ))
                 ) : (
                   <div className="text-[11px] text-muted">
-                    {item.online ? '网课 / 自主安排时间' : '无固定上课节次'}
+                    {item.online ? '线上网课 · 自主安排' : '无固定上课节次'}
                   </div>
                 )}
               </div>

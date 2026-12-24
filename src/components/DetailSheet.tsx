@@ -50,15 +50,13 @@ export function DetailSheet({
     }
 
     const pairs: Array<[string, string | undefined]> = [
+      ['主讲教师', row.teacher],
+      ['上课时间', `${formatPeriod(row)}${row.weeksRaw ? ` · ${row.weeksRaw}周` : ''}`],
+      ['上课地点', [row.campus, row.place].filter(Boolean).join(' · ')],
       ['归属板块', blockTitle(rowBlock(row))],
       ['课程类别', row.category],
       ['考核方式', row.exam],
       ['授课方式', row.method],
-      ['周次', row.weeksRaw],
-      ['节次', row.periodRaw],
-      ['校区', row.campus],
-      ['上课地点', row.place],
-      ['主讲教师', row.teacher],
       ['其他教师', row.otherTeachers],
       ['班号 / 班组', teachingClassRawKey(row)],
       ['项目 / 班名', row.className],
@@ -148,37 +146,42 @@ export function DetailSheet({
       <div className="space-y-2.5">
         {choices.map((group, idx) => {
           const r = group[0];
-          const label = rowOptionLabel(r) || r.teacher || r.classText || `候选 ${idx + 1}`;
+          const opt = rowOptionLabel(r);
           const badge = teachingClassLabel(dataset, state, r);
           const times = group
-            .map(
-              (x) =>
-                `${formatPeriod(x)}${x.weeksRaw ? ` · ${x.weeksRaw}周` : ''}${x.place ? ` · ${x.place}` : ''}`,
-            )
-            .join('；');
+            .map((x) => `${formatPeriod(x)}${x.weeksRaw ? ` · ${x.weeksRaw}周` : ''}`)
+            .join(' / ');
+          const places = [...new Set(group.map((x) => [x.campus, x.place].filter(Boolean).join(' · ')).filter(Boolean))].join('；');
 
           return (
             <div
               key={`${r.offerKey}-${r.id}`}
-              className="space-y-1.5 rounded-lg border border-pending-border bg-pending-soft/60 p-3 text-xs"
+              className="space-y-2 rounded-lg border border-pending-border bg-pending-soft/55 p-3 text-xs"
             >
+              {/* Priority 1: Teacher (+ Sport option) */}
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 font-semibold text-ink">
-                  {badge ? <Badge variant="brand">{badge}</Badge> : null}
-                  <span>{label}</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-sm font-bold text-ink">{r.teacher || `候选 ${idx + 1}`}</span>
+                  {opt ? <Badge variant="brand">{opt}</Badge> : null}
+                  {badge ? <Badge variant="neutral">{badge}</Badge> : null}
                 </div>
-                <span className="tabular-nums text-[11px] text-muted">
-                  {fmtCredit(r.credit)}学分
+                <span className="tabular-nums text-[11px] font-semibold text-muted">
+                  {fmtCredit(r.credit)}分
                 </span>
               </div>
 
-              <div className="space-y-0.5 text-[11px] text-muted">
-                <div>教师：{r.teacher || '未列教师'} · 班号：{teachingClassRawKey(r) || '未列明'}</div>
-                <div className="text-ink">时间：{times || '时间待定'}</div>
-                {r.adminClass ? <div className="line-clamp-2">适用：{r.adminClass}</div> : null}
+              {/* Priority 2: Time */}
+              <div className="tabular-nums text-xs font-bold text-brand">
+                {times || '时间待定'}
               </div>
 
-              <div className="flex items-center gap-2 pt-1">
+              {/* Priority 3: Place & meta */}
+              <div className="space-y-0.5 text-[11px] text-muted">
+                {places ? <div>{places}</div> : null}
+                <div>班号：{teachingClassRawKey(r) || '—'}</div>
+              </div>
+
+              <div className="flex items-center gap-2 pt-0.5">
                 <Button
                   size="sm"
                   variant="primary"
@@ -187,7 +190,7 @@ export function DetailSheet({
                     onClose();
                   }}
                 >
-                  选这个教学班
+                  选定
                 </Button>
                 <Button
                   size="sm"
@@ -197,7 +200,7 @@ export function DetailSheet({
                     onClose();
                   }}
                 >
-                  隐藏这个候选
+                  隐藏
                 </Button>
               </div>
             </div>

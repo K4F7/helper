@@ -25,12 +25,13 @@ import {
   visibleRows,
   weekOK,
 } from '@/domain/selector';
-import type { CandidateItem, GridScheduleRow, IndexedDataset, UserState } from '@/domain/types';
+import type { GridScheduleRow, IndexedDataset, UserState } from '@/domain/types';
+import type { TimetablePreview } from './Sidebar';
 
 interface TimetableGridProps {
   dataset: IndexedDataset;
   state: UserState;
-  hoveredCandidate: CandidateItem | null;
+  preview: TimetablePreview | null;
   onOpenRow: (rowId: string | number) => void;
   onSelectPending: (offerKey: string, rowId: string | number) => void;
   onOpenPendingGroup: (ids: string) => void;
@@ -40,7 +41,7 @@ interface TimetableGridProps {
 export function TimetableGrid({
   dataset,
   state,
-  hoveredCandidate,
+  preview,
   onOpenRow,
   onSelectPending,
   onOpenPendingGroup,
@@ -51,7 +52,6 @@ export function TimetableGrid({
   const visible = useMemo(() => visibleRows(dataset, state), [dataset, state]);
   const conflictKeys = useMemo(() => currentConflictKeys(visible), [visible]);
 
-  // Occupied cells of confirmed courses for live hover preview conflict check
   const occupiedCells = useMemo(() => {
     const cells = new Set<string>();
     for (const r of visible) {
@@ -95,20 +95,20 @@ export function TimetableGrid({
     return assignBlockStacks(groupPendingBlocks(deduped));
   }, [dataset, state]);
 
-  // Live preview sessions when hovering a candidate in the sidebar
   const previewSessions = useMemo(() => {
-    if (!hoveredCandidate || hoveredCandidate.kind !== 'course') return [];
+    if (!preview) return [];
     const seen = new Set<string>();
     const list: Array<{
       weekday: number;
       start: number;
       end: number;
       name: string;
-      place: string;
+      teacher: string;
+      weeks: string;
       collides: boolean;
     }> = [];
 
-    for (const s of hoveredCandidate.sessions) {
+    for (const s of preview.sessions) {
       if (s.weekday < 1 || s.weekday > 5 || !s.start || !s.end) continue;
       const key = `${s.weekday}-${s.start}-${s.end}`;
       if (seen.has(key)) continue;
@@ -126,13 +126,14 @@ export function TimetableGrid({
         weekday: s.weekday,
         start: s.start,
         end: s.end,
-        name: hoveredCandidate.name,
-        place: s.place,
+        name: preview.name,
+        teacher: s.teacher || preview.teacher,
+        weeks: s.weeks,
         collides,
       });
     }
     return list;
-  }, [hoveredCandidate, occupiedCells]);
+  }, [occupiedCells, preview]);
 
   const onlineItems = useMemo(() => {
     const list: Array<{ key: string; name: string; block: string; credit: number; teacher: string }> =
@@ -187,7 +188,7 @@ export function TimetableGrid({
             </div>
           ))}
 
-          {/* Period numbers + cells with subtle morning/afternoon/evening dividers after periods 5 & 9 */}
+          {/* Period numbers + cells with morning/afternoon/evening dividers */}
           {periods.map((period) => {
             const isSectionBoundary = period === 5 || period === 9;
             return (
@@ -209,14 +210,16 @@ export function TimetableGrid({
               <div
                 key={`cell-${day}-${period}`}
                 className={`border-r border-line/70 ${
-                  isSectionBoundary ? 'border-b-2 border-b-line-strong/80' : 'border-b border-b-line/65'
+                  isSectionBoundary
+                    ? 'border-b-2 border-b-line-strong/80'
+                    : 'border-b border-b-line/65'
                 }`}
                 style={{ gridColumn: day + 1, gridRow: period + 1 }}
               />
             ));
           })}
 
-          {/* Course blocks */}
+          {/* Course blocks — strictly layered: ① Course + Teacher -> ② Time -> ③ Place */}
           {blocks.map((row) => {
             const isPending = row._pending;
             const isGroup = Boolean(row._pendingGroup);
@@ -229,11 +232,13 @@ export function TimetableGrid({
 
             const span = Math.max(1, row.end - row.start + 1);
             const opt = rowOptionLabel(row);
-            const title = isGroup
-              ? `${row.name} · ${row._groupCount}班`
+            const title = isGroup ? `${row.name} · ${row._groupCount}班` : row.name;
+            const teacherLine = isGroup
+              ? row.teacher || '多班组'
               : opt
-                ? `${row.name} · ${opt}`
-                : row.name;
+                ? `${opt} · ${row.teacher || '—'}`
+                : row.teacher || '—';
+            const timeSummary = `${row.weeksRaw ? `${row.weeksRaw}周` : ''} ${row.start}-${row.end}节`.trim();
             const classBadge = isGroup ? '' : teachingClassLabel(dataset, state, row);
 
             const tcKey = isPending && !isGroup ? teachingClassKey(row) : null;
@@ -256,7 +261,7 @@ export function TimetableGrid({
             return (
               <article
                 key={`${isPending ? 'p' : 's'}-${row.id}-${row.weekday}-${row.start}`}
-                title={`${title} · ${row.teacher || '—'} · ${row.place || ''}`}
+                title={`${title} · ${teacherLine} · ${timeSummary} · ${row.place || ''}`}
                 onMouseEnter={() => {
                   if (tcKey) setHoveredPendingGroupKey(tcKey);
                 }}
@@ -286,13 +291,9 @@ export function TimetableGrid({
                   isLinkedHighlight ? 'ring-2 ring-pending shadow-sm' : ''
                 } ${isDimmedPending ? 'opacity-40' : 'hover:brightness-[0.98]'}`}
               >
+                {/* Row 1: Course Name + Status */}
                 <div className="flex items-start justify-between gap-1">
-                  <div className="min-w-0 truncate text-[11px] font-semibold leading-tight">
-                    {classBadge ? (
-                      <span className="mr-1 rounded bg-surface/85 px-1 py-px font-mono text-[9px] font-bold">
-                        {classBadge}
-                      </span>
-                    ) : null}
+                  <div className="min-w-0 truncate text-[11.5px] font-bold leading-tight">
                     {title}
                   </div>
                   {isConflict ? (
@@ -303,29 +304,32 @@ export function TimetableGrid({
                     <span className="shrink-0 rounded-full bg-pending px-1 py-px text-[9px] font-bold text-white">
                       待选
                     </span>
-                  ) : null}
+                  ) : (
+                    <span className="tabular-nums shrink-0 text-[10px] font-semibold opacity-80">
+                      {fmtCredit(row.credit)}分
+                    </span>
+                  )}
                 </div>
 
-                {span >= 3 && row.weeksRaw ? (
-                  <div
-                    className="tabular-nums truncate text-[10px] opacity-80"
-                    style={{ color: palette.sub }}
-                  >
-                    {row.weeksRaw}周
-                  </div>
-                ) : null}
+                {/* Row 2: Teacher (primary partner to course name) */}
+                <div className="flex items-center gap-1 truncate text-[11px] font-semibold leading-tight">
+                  {classBadge ? (
+                    <span className="shrink-0 rounded bg-surface/85 px-1 py-px font-mono text-[9px] font-bold">
+                      {classBadge}
+                    </span>
+                  ) : null}
+                  <span className="truncate">{teacherLine}</span>
+                </div>
 
+                {/* Row 3: Course Time (+ Place on taller blocks) */}
                 <div
-                  className="flex items-center justify-between gap-1 text-[10px] leading-tight"
+                  className="tabular-nums flex items-center justify-between gap-1 text-[10px] leading-tight"
                   style={{ color: palette.sub }}
                 >
-                  <span className="truncate">
-                    {isGroup ? '多班组' : row.teacher || '—'}
-                    {row.place ? ` · ${row.place}` : ''}
-                  </span>
-                  <span className="tabular-nums shrink-0 font-semibold">
-                    {fmtCredit(row.credit)}
-                  </span>
+                  <span className="truncate font-medium">{timeSummary}</span>
+                  {span >= 3 && row.place ? (
+                    <span className="max-w-[55%] truncate opacity-80">{row.place}</span>
+                  ) : null}
                 </div>
 
                 {isPending && !isGroup ? (
@@ -345,7 +349,7 @@ export function TimetableGrid({
             );
           })}
 
-          {/* Live hover preview blocks from sidebar candidate hover */}
+          {/* Live hover preview blocks (Course + Teacher + Time/Collision) */}
           {previewSessions.map((p) => (
             <div
               key={`preview-${p.weekday}-${p.start}-${p.end}`}
@@ -355,15 +359,18 @@ export function TimetableGrid({
               }}
               className={`pointer-events-none z-20 m-0.5 flex flex-col justify-between rounded-md border-2 border-dashed px-1.5 py-1 backdrop-blur-[1px] ${
                 p.collides
-                  ? 'border-danger bg-danger-soft/85 text-danger'
-                  : 'border-brand bg-brand-soft/85 text-brand'
+                  ? 'border-danger bg-danger-soft/90 text-danger'
+                  : 'border-brand bg-brand-soft/90 text-brand'
               }`}
             >
               <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
                 <span className="truncate">{p.name}</span>
                 <span className="shrink-0 text-[9px]">{p.collides ? '冲突' : '空闲'}</span>
               </div>
-              <div className="truncate text-[10px] opacity-85">{p.place}</div>
+              <div className="truncate text-[10.5px] font-semibold">{p.teacher}</div>
+              <div className="tabular-nums truncate text-[10px] opacity-85">
+                {p.weeks} {p.start}-{p.end}节
+              </div>
             </div>
           ))}
         </div>
@@ -378,7 +385,7 @@ export function TimetableGrid({
               key={item.key}
               className="rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] text-ink"
             >
-              {item.name} · {fmtCredit(item.credit)}分 ·{' '}
+              <strong>{item.name}</strong> · {item.teacher} · {fmtCredit(item.credit)}分 ·{' '}
               <span className="text-muted">{blockTitle(item.block)}</span>
             </span>
           ))}

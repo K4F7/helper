@@ -4,10 +4,9 @@ import { OnboardingFlow } from '@/components/OnboardingFlow';
 import { RiskStrip } from '@/components/RiskStrip';
 import { SelectedList } from '@/components/SelectedList';
 import { SetupDialog } from '@/components/SetupDialog';
-import { Sidebar } from '@/components/Sidebar';
+import { Sidebar, type TimetablePreview } from '@/components/Sidebar';
 import { TimetableGrid } from '@/components/TimetableGrid';
 import { TopBar, type MainViewMode } from '@/components/TopBar';
-import type { CandidateItem } from '@/domain/types';
 import { useCourseStore } from '@/store/useCourseStore';
 
 export function App() {
@@ -16,7 +15,7 @@ export function App() {
   const [viewMode, setViewMode] = useState<MainViewMode>('timetable');
   const [activeBlock, setActiveBlock] = useState('');
   const [activeBlockQuery, setActiveBlockQuery] = useState('');
-  const [hoveredCandidate, setHoveredCandidate] = useState<CandidateItem | null>(null);
+  const [hoveredPreview, setHoveredPreview] = useState<TimetablePreview | null>(null);
   const [drawer, setDrawer] = useState<DetailDrawerState>({ kind: 'closed' });
   const [setupState, setSetupState] = useState<{ open: boolean; tab: 'class' | 'data' }>({
     open: false,
@@ -87,7 +86,7 @@ export function App() {
         onAddDone={store.addDone}
       />
 
-      <main className="print-only-full mx-auto grid max-w-[1680px] grid-cols-1 gap-3 px-4 py-3 lg:grid-cols-[310px_minmax(0,1fr)]">
+      <main className="print-only-full mx-auto grid max-w-[1680px] grid-cols-1 gap-3 px-4 py-3 lg:grid-cols-[340px_minmax(0,1fr)]">
         <Sidebar
           dataset={store.dataset}
           state={store.state}
@@ -100,15 +99,17 @@ export function App() {
             setActiveBlockQuery(query);
           }}
           onFiltersChange={store.setFilters}
+          onSetCreditLimit={store.setCreditLimit}
           onSetBlockReq={store.setBlockReq}
           onAddKey={store.addKey}
+          onSelectKey={store.selectKey}
           onRemoveKey={store.removeKey}
           onAddPendingCourse={store.addPendingCourse}
           onRemovePendingCourse={store.removePendingCourse}
           onAddMooc={store.addMooc}
           onRemoveMooc={store.removeMooc}
           onDelDone={store.delDone}
-          onHoverCandidate={setHoveredCandidate}
+          onHoverPreview={setHoveredPreview}
         />
 
         <section className="flex min-w-0 flex-col gap-2.5 lg:max-h-[calc(100vh-68px)] lg:overflow-y-auto">
@@ -125,7 +126,7 @@ export function App() {
             <TimetableGrid
               dataset={store.dataset}
               state={store.state}
-              hoveredCandidate={hoveredCandidate}
+              preview={hoveredPreview}
               onOpenRow={(rowId) => setDrawer({ kind: 'row', rowId })}
               onSelectPending={store.selectKey}
               onOpenPendingGroup={(ids) => setDrawer({ kind: 'pending-group', ids })}

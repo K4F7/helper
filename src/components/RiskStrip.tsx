@@ -1,12 +1,14 @@
 import { AlertCircle, AlertTriangle, Clock3, X } from 'lucide-react';
 import { useMemo } from 'react';
 import { isOnlineRows, isUnavailableGeneral } from '@/domain/classification';
+import { fmtCredit } from '@/domain/format';
 import { conflictWarnings, crossCampusWarnings } from '@/domain/risks';
 import {
   ambiguousRequiredGroups,
   pendingCourseGroups,
   selectedGeneral,
   selectedRows,
+  selectedStats,
   visibleRows,
 } from '@/domain/selector';
 import type { IndexedDataset, UserState } from '@/domain/types';
@@ -45,9 +47,13 @@ export function RiskStrip({
     [dataset, state],
   );
 
+  const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
+  const overLimit = state.creditLimit > 0 && stats.credits > state.creditLimit;
+
   const allPending = [...plannedPending, ...ambiguousReq];
   const hasAnySignal =
     Boolean(noticeMessage) ||
+    overLimit ||
     conflicts.length > 0 ||
     cross.length > 0 ||
     allPending.length > 0 ||
@@ -69,6 +75,16 @@ export function RiskStrip({
           >
             <X className="h-3 w-3" />
           </button>
+        </div>
+      ) : null}
+
+      {overLimit ? (
+        <div className="tabular-nums inline-flex items-center gap-1.5 rounded-lg border border-danger-border bg-danger-soft px-2.5 py-1 text-xs text-danger">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <strong>超学分上限</strong>
+          <span>
+            {fmtCredit(stats.credits)} / {fmtCredit(state.creditLimit)} 分
+          </span>
         </div>
       ) : null}
 
