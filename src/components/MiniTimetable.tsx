@@ -41,7 +41,18 @@ export function MiniTimetable({
   const conflictKeys = useMemo(() => currentConflictKeys(visible), [visible]);
   const conflicts = useMemo(() => conflictWarnings(visible), [visible]);
   const cross = useMemo(() => crossCampusWarnings(visible), [visible]);
-  const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
+  const stats = useMemo(
+    () => selectedStats(dataset, state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      dataset,
+      state.currentClass,
+      state.lockedKeys,
+      state.selectedKeys,
+      state.selectedRowIds,
+      state.selectedMooc,
+    ],
+  );
   const overLimit = state.creditLimit > 0 && stats.credits > state.creditLimit;
 
   const blocks = useMemo(() => {
@@ -161,7 +172,8 @@ export function MiniTimetable({
       });
     }
     return items;
-  }, [dataset, lockedSet, state]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataset, lockedSet, state.selectedKeys, state.selectedMooc, state.selectedRowIds]);
 
   const periods = Array.from({ length: 13 }, (_, idx) => idx + 1);
   const weekdays = [1, 2, 3, 4, 5];

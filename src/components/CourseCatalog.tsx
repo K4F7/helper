@@ -229,14 +229,34 @@ export function CourseCatalog({
   const [teacherDayFilter, setTeacherDayFilter] = useState<number>(0);
   const [round2ExtraLimit, setRound2ExtraLimit] = useState(80);
 
-  const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
+  const stats = useMemo(
+    () => selectedStats(dataset, state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      dataset,
+      state.currentClass,
+      state.lockedKeys,
+      state.selectedKeys,
+      state.selectedRowIds,
+      state.selectedMooc,
+    ],
+  );
   const lockedSet = useMemo(() => new Set(state.lockedKeys), [state.lockedKeys]);
-  const pickedRows = useMemo(() => selectedRows(dataset, state), [dataset, state]);
-  const mainCampus = useMemo(() => primaryCampusForState(dataset, state), [dataset, state]);
+  const pickedRows = useMemo(
+    () => selectedRows(dataset, state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dataset, state.selectedKeys, state.selectedRowIds],
+  );
+  const mainCampus = useMemo(
+    () => primaryCampusForState(dataset, state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dataset, state.lockedKeys, state.selectedKeys, state.selectedRowIds],
+  );
   const remainingCredits = Math.max(0, (state.creditLimit || DEFAULT_CREDIT_LIMIT) - stats.credits);
   const extOnlineCredits = useMemo(
     () => selectedExternalOnlineCredits(dataset, state),
-    [dataset, state],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dataset, state.selectedKeys, state.selectedMooc],
   );
 
   const adminPresetOfferings = useMemo(() => {
@@ -254,35 +274,60 @@ export function CourseCatalog({
       });
   }, [dataset, state.currentClass, state.lockedKeys]);
 
-  const tabCounts = useMemo(() => {
-    const r1 = workflowCandidates(dataset, state, 'round1', '', EMPTY_FILTERS);
-    const r2 = workflowCandidates(dataset, state, 'round2', '', EMPTY_FILTERS);
-    const on = workflowCandidates(dataset, state, 'online', '', EMPTY_FILTERS);
-    const rk = retakeCandidates(dataset, state, '');
-    const op = round2ExtraCandidates(dataset, state, '');
-    return {
-      round1: r1.length,
-      round2: r2.length,
-      online: on.length,
-      retake: rk.length,
-      open: op.length,
-    };
-  }, [dataset, state]);
+  const tabCounts = useMemo(
+    () => {
+      const r1 = workflowCandidates(dataset, state, 'round1', '', EMPTY_FILTERS);
+      const r2 = workflowCandidates(dataset, state, 'round2', '', EMPTY_FILTERS);
+      const on = workflowCandidates(dataset, state, 'online', '', EMPTY_FILTERS);
+      const rk = retakeCandidates(dataset, state, '');
+      const op = round2ExtraCandidates(dataset, state, '');
+      return {
+        round1: r1.length,
+        round2: r2.length,
+        online: on.length,
+        retake: rk.length,
+        open: op.length,
+      };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      dataset,
+      state.currentClass,
+      state.lockedKeys,
+      state.selectedKeys,
+      state.selectedRowIds,
+      state.pendingKeys,
+    ],
+  );
 
-  const candidates = useMemo(() => {
-    if (activeTab === 'locked') return [];
-    if (activeTab === 'retake') {
-      return retakeCandidates(dataset, state, searchQuery);
-    }
-    if (activeTab === 'open') {
-      return round2ExtraCandidates(dataset, state, searchQuery);
-    }
-    const list = workflowCandidates(dataset, state, activeTab, searchQuery, EMPTY_FILTERS);
-    if (activeTab !== 'online' || onlineFilter === 'all') return list;
-    return list.filter((item) =>
-      onlineFilter === '15' ? isSchoolMoocCode(item.code) : isExternalOnlineCode(item.code),
-    );
-  }, [activeTab, dataset, onlineFilter, searchQuery, state]);
+  const candidates = useMemo(
+    () => {
+      if (activeTab === 'locked') return [];
+      if (activeTab === 'retake') {
+        return retakeCandidates(dataset, state, searchQuery);
+      }
+      if (activeTab === 'open') {
+        return round2ExtraCandidates(dataset, state, searchQuery);
+      }
+      const list = workflowCandidates(dataset, state, activeTab, searchQuery, EMPTY_FILTERS);
+      if (activeTab !== 'online' || onlineFilter === 'all') return list;
+      return list.filter((item) =>
+        onlineFilter === '15' ? isSchoolMoocCode(item.code) : isExternalOnlineCode(item.code),
+      );
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      activeTab,
+      dataset,
+      onlineFilter,
+      searchQuery,
+      state.currentClass,
+      state.lockedKeys,
+      state.selectedKeys,
+      state.selectedRowIds,
+      state.pendingKeys,
+    ],
+  );
 
   const renderExpandedPicker = (
     item: CandidateItem,
@@ -924,8 +969,8 @@ export function CourseCatalog({
     );
   };
 
-  const tabs: Array<{ id: WorkflowTab; label: string; meta: string; locked?: boolean }> = [
-    { id: 'locked', label: '行政预选', meta: `${fmtCredit(stats.lockedCredits)}分`, locked: true },
+  const tabs: Array<{ id: WorkflowTab; label: string; meta: string }> = [
+    { id: 'locked', label: '行政预选', meta: `${fmtCredit(stats.lockedCredits)}分` },
     { id: 'round1', label: '第一轮 · 专业/体育', meta: String(tabCounts.round1) },
     { id: 'round2', label: '第二轮 · 线下公选', meta: String(tabCounts.round2) },
     { id: 'online', label: '网课 · 慕课/外校', meta: String(tabCounts.online) },
@@ -935,38 +980,39 @@ export function CourseCatalog({
 
   return (
     <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xs lg:h-[calc(100vh-64px)]">
-      {/* 4 Official Workflow Tabs */}
+      {/* Official Workflow Tabs */}
       <div className="flex items-center gap-1.5 overflow-x-auto border-b border-line bg-subtle/60 px-3 py-2">
         {tabs.map((t) => {
           const active = activeTab === t.id;
           return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => {
-                setExpandedKey(null);
-                setFocusedTeacherKey(null);
-                setSportFilter('');
-                setTeacherDayFilter(0);
-                setRound2ExtraLimit(80);
-                onTabChange(t.id);
-              }}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                active
-                  ? t.locked
-                    ? 'border-ink bg-ink text-white'
-                    : 'border-brand bg-brand text-white'
-                  : 'border-line bg-surface text-ink hover:border-brand/60'
-              }`}
-            >
-              {t.locked ? <Lock className="h-3 w-3" /> : null}
-              <span>{t.label}</span>
-              {t.meta ? (
-                <span className={`tabular-nums text-[11px] ${active ? 'opacity-80' : 'text-muted'}`}>
-                  {t.meta}
-                </span>
+            <div key={t.id} className="flex shrink-0 items-center gap-1.5">
+              {t.id === 'retake' ? (
+                <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-line-strong/80" />
               ) : null}
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExpandedKey(null);
+                  setFocusedTeacherKey(null);
+                  setSportFilter('');
+                  setTeacherDayFilter(0);
+                  setRound2ExtraLimit(80);
+                  onTabChange(t.id);
+                }}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  active
+                    ? 'border-brand bg-brand text-white'
+                    : 'border-line bg-surface text-ink hover:border-brand/60'
+                }`}
+              >
+                <span>{t.label}</span>
+                {t.meta ? (
+                  <span className={`tabular-nums text-[11px] ${active ? 'opacity-80' : 'text-muted'}`}>
+                    {t.meta}
+                  </span>
+                ) : null}
+              </button>
+            </div>
           );
         })}
       </div>

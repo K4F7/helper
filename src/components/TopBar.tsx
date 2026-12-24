@@ -41,7 +41,18 @@ export function TopBar({
   }, []);
 
   const classMeta = useMemo(() => parseClassMeta(state.currentClass), [state.currentClass]);
-  const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
+  const stats = useMemo(
+    () => selectedStats(dataset, state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      dataset,
+      state.currentClass,
+      state.lockedKeys,
+      state.selectedKeys,
+      state.selectedRowIds,
+      state.selectedMooc,
+    ],
+  );
   const limit = state.creditLimit || DEFAULT_CREDIT_LIMIT;
   const overLimit = limit > 0 && stats.credits > limit;
   const remaining = Math.max(0, limit - stats.credits);
@@ -116,25 +127,31 @@ export function TopBar({
               ? `超 ${fmtCredit(stats.credits - limit)} 分`
               : `余 ${fmtCredit(remaining)} 分`}
           </span>
+        </div>
 
+        {/* Right group: Info + Feedback + Week Stepper */}
+        <div className="flex shrink-0 items-center gap-2">
           {/* Tiny collapsible factual rules dropdown */}
           <div ref={rulesRef} className="relative">
             <button
               type="button"
-              onClick={() => setShowRules((v) => !v)}
+              onClick={() => {
+                setShowRules((v) => !v);
+                setShowFeedback(false);
+              }}
               title="选课规则与数据说明"
-              className={`inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-[11px] transition cursor-pointer ${
+              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] transition cursor-pointer ${
                 showRules
                   ? 'border-brand bg-brand-soft text-brand'
                   : 'border-line bg-surface text-muted hover:text-ink'
               }`}
             >
-              <Info className="h-3 w-3" />
+              <Info className="h-3.5 w-3.5" />
               <ChevronDown className="h-3 w-3" />
             </button>
 
             {showRules ? (
-              <div className="absolute right-0 top-8 z-50 w-80 space-y-2 rounded-xl border border-line bg-surface p-3.5 text-xs shadow-xl">
+              <div className="absolute right-0 top-9 z-50 w-80 space-y-2 rounded-xl border border-line bg-surface p-3.5 text-xs shadow-xl">
                 <div className="font-semibold text-ink">选课规则与表内说明</div>
                 <ul className="m-0 list-disc space-y-1.5 pl-4 text-[11px] leading-relaxed text-muted">
                   <li>
@@ -175,18 +192,18 @@ export function TopBar({
                 setShowRules(false);
               }}
               title="问题反馈"
-              className={`inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-[11px] transition cursor-pointer ${
+              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] transition cursor-pointer ${
                 showFeedback
                   ? 'border-brand bg-brand-soft text-brand'
                   : 'border-line bg-surface text-muted hover:text-ink'
               }`}
             >
-              <Bug className="h-3 w-3" />
+              <Bug className="h-3.5 w-3.5" />
               <span>反馈</span>
             </button>
 
             {showFeedback ? (
-              <div className="absolute right-0 top-8 z-50 w-56 space-y-1.5 rounded-xl border border-line bg-surface p-2 text-xs shadow-xl">
+              <div className="absolute right-0 top-9 z-50 w-56 space-y-1.5 rounded-xl border border-line bg-surface p-2 text-xs shadow-xl">
                 <a
                   href="https://github.com/K4F7/helper/issues/new"
                   target="_blank"
@@ -215,31 +232,31 @@ export function TopBar({
               </div>
             ) : null}
           </div>
-        </div>
 
-        {/* Week Stepper */}
-        <div className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg border border-line bg-subtle px-1">
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={() => onSetWeek(state.week - 1)}
-            aria-label="上一周"
-            className="h-6 w-6"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-          </Button>
-          <span className="tabular-nums min-w-[44px] text-center text-xs font-semibold text-ink">
-            第 {state.week} 周
-          </span>
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={() => onSetWeek(state.week + 1)}
-            aria-label="下一周"
-            className="h-6 w-6"
-          >
-            <ChevronRight className="h-3.5 w-3.5" />
-          </Button>
+          {/* Week Stepper */}
+          <div className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg border border-line bg-subtle px-1">
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={() => onSetWeek(state.week - 1)}
+              aria-label="上一周"
+              className="h-6 w-6"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </Button>
+            <span className="tabular-nums min-w-[44px] text-center text-xs font-semibold text-ink">
+              第 {state.week} 周
+            </span>
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={() => onSetWeek(state.week + 1)}
+              aria-label="下一周"
+              className="h-6 w-6"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+          </div>
         </div>
       </div>
     </header>
