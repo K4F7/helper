@@ -4,7 +4,7 @@
   "compatibility_date": "2026-12-24",
   "routes": [
     {
-      "pattern": "cshelper.sein.moe",
+      "pattern": "pick.sein.moe",
       "custom_domain": true
     }
   ],
