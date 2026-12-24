@@ -99,7 +99,7 @@ export function SelectedList({ dataset, state, onRemoveKey, onRemoveMooc }: Sele
       {items.length === 0 ? (
         <div className="px-4 py-5 text-center text-xs text-muted">暂无已选课程</div>
       ) : (
-        <div className="grid max-h-72 grid-cols-1 gap-2.5 overflow-y-auto p-3 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2.5 p-3 xl:grid-cols-2">
           {items.map((item) => (
             <article
               key={`${item.kind}-${item.key}`}

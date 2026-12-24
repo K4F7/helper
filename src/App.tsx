@@ -1,24 +1,27 @@
 import { useEffect, useState } from 'react';
 import { DetailSheet, type DetailDrawerState } from '@/components/DetailSheet';
-import { ImportDialog } from '@/components/ImportDialog';
-import { PickerDialog } from '@/components/PickerDialog';
+import { OnboardingFlow } from '@/components/OnboardingFlow';
 import { RiskStrip } from '@/components/RiskStrip';
 import { SelectedList } from '@/components/SelectedList';
+import { SetupDialog } from '@/components/SetupDialog';
 import { Sidebar } from '@/components/Sidebar';
 import { TimetableGrid } from '@/components/TimetableGrid';
-import { TopBar } from '@/components/TopBar';
+import { TopBar, type MainViewMode } from '@/components/TopBar';
+import type { CandidateItem } from '@/domain/types';
 import { useCourseStore } from '@/store/useCourseStore';
 
 export function App() {
   const store = useCourseStore();
 
-  const [pickerState, setPickerState] = useState<{ open: boolean; block: string; query: string }>({
-    open: false,
-    block: '',
-    query: '',
-  });
+  const [viewMode, setViewMode] = useState<MainViewMode>('timetable');
+  const [activeBlock, setActiveBlock] = useState('');
+  const [activeBlockQuery, setActiveBlockQuery] = useState('');
+  const [hoveredCandidate, setHoveredCandidate] = useState<CandidateItem | null>(null);
   const [drawer, setDrawer] = useState<DetailDrawerState>({ kind: 'closed' });
-  const [importOpen, setImportOpen] = useState(false);
+  const [setupState, setSetupState] = useState<{ open: boolean; tab: 'class' | 'data' }>({
+    open: false,
+    tab: 'class',
+  });
 
   // Ctrl/Cmd + Z undo shortcut
   useEffect(() => {
@@ -34,8 +37,33 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [store]);
 
-  const openBlockPicker = (block: string, query = '') => {
-    setPickerState({ open: true, block, query });
+  const hasDataset = store.dataset.schedule.length > 0;
+  const needsOnboarding = !hasDataset || !store.state.currentClass;
+
+  if (store.datasetLoading) {
+    return <div className="min-h-screen bg-canvas" />;
+  }
+
+  if (needsOnboarding) {
+    return (
+      <OnboardingFlow
+        dataset={store.dataset}
+        importing={store.importing}
+        importError={store.importError}
+        remoteUrl={store.remoteUrl}
+        onImportFile={store.importFile}
+        onLoadRemote={store.loadRemote}
+        onSelectClass={(className) => {
+          store.loadClassByInput(className, false);
+        }}
+      />
+    );
+  }
+
+  const openBlockInline = (block: string, query = '') => {
+    setActiveBlock(block);
+    setActiveBlockQuery(query);
+    setViewMode('timetable');
   };
 
   return (
@@ -45,81 +73,74 @@ export function App() {
         state={store.state}
         filters={store.filters}
         searchQuery={store.searchQuery}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
         onSearchChange={store.setSearchQuery}
-        onLoadClass={store.loadClassByInput}
-        onOpenCourseChoice={openBlockPicker}
+        onOpenSetup={(tab = 'class') => {
+          store.setImportError(null);
+          setSetupState({ open: true, tab });
+        }}
+        onOpenCourseChoice={openBlockInline}
         onAddMooc={store.addMooc}
         onSetWeek={store.setWeek}
         onUndo={store.undo}
         onAddDone={store.addDone}
-        onOpenImport={() => {
-          store.setImportError(null);
-          setImportOpen(true);
-        }}
       />
 
-      <main className="print-only-full mx-auto grid max-w-[1680px] grid-cols-1 gap-3.5 px-4 py-3.5 lg:grid-cols-[340px_minmax(0,1fr)]">
+      <main className="print-only-full mx-auto grid max-w-[1680px] grid-cols-1 gap-3 px-4 py-3 lg:grid-cols-[310px_minmax(0,1fr)]">
         <Sidebar
           dataset={store.dataset}
           state={store.state}
           filters={store.filters}
           searchQuery={store.searchQuery}
-          activePickerBlock={pickerState.open ? pickerState.block : ''}
+          activeBlock={activeBlock}
+          activeBlockQuery={activeBlockQuery}
+          onSelectBlock={(block, query = '') => {
+            setActiveBlock(block);
+            setActiveBlockQuery(query);
+          }}
           onFiltersChange={store.setFilters}
-          onOpenBlock={(block) => openBlockPicker(block, '')}
           onSetBlockReq={store.setBlockReq}
+          onAddKey={store.addKey}
           onRemoveKey={store.removeKey}
+          onAddPendingCourse={store.addPendingCourse}
+          onRemovePendingCourse={store.removePendingCourse}
+          onAddMooc={store.addMooc}
           onRemoveMooc={store.removeMooc}
           onDelDone={store.delDone}
+          onHoverCandidate={setHoveredCandidate}
         />
 
-        <section className="flex min-w-0 flex-col gap-3 lg:max-h-[calc(100vh-84px)] lg:overflow-y-auto lg:pr-0.5">
+        <section className="flex min-w-0 flex-col gap-2.5 lg:max-h-[calc(100vh-68px)] lg:overflow-y-auto">
           <RiskStrip
             dataset={store.dataset}
             state={store.state}
             noticeMessage={store.noticeMessage}
             onDismissNotice={() => store.setNoticeMessage(null)}
-            onOpenImport={() => {
-              store.setImportError(null);
-              setImportOpen(true);
-            }}
             onRemovePendingCourse={store.removePendingCourse}
-            onOpenCourseChoice={openBlockPicker}
+            onOpenCourseChoice={openBlockInline}
           />
 
-          <TimetableGrid
-            dataset={store.dataset}
-            state={store.state}
-            onOpenRow={(rowId) => setDrawer({ kind: 'row', rowId })}
-            onSelectPending={store.selectKey}
-            onOpenPendingGroup={(ids) => setDrawer({ kind: 'pending-group', ids })}
-            onHidePendingRow={store.hidePendingRow}
-          />
-
-          <SelectedList
-            dataset={store.dataset}
-            state={store.state}
-            onRemoveKey={store.removeKey}
-            onRemoveMooc={store.removeMooc}
-          />
+          {viewMode === 'timetable' ? (
+            <TimetableGrid
+              dataset={store.dataset}
+              state={store.state}
+              hoveredCandidate={hoveredCandidate}
+              onOpenRow={(rowId) => setDrawer({ kind: 'row', rowId })}
+              onSelectPending={store.selectKey}
+              onOpenPendingGroup={(ids) => setDrawer({ kind: 'pending-group', ids })}
+              onHidePendingRow={store.hidePendingRow}
+            />
+          ) : (
+            <SelectedList
+              dataset={store.dataset}
+              state={store.state}
+              onRemoveKey={store.removeKey}
+              onRemoveMooc={store.removeMooc}
+            />
+          )}
         </section>
       </main>
-
-      <PickerDialog
-        open={pickerState.open}
-        block={pickerState.block}
-        initialQuery={pickerState.query}
-        dataset={store.dataset}
-        state={store.state}
-        filters={store.filters}
-        onClose={() => setPickerState((prev) => ({ ...prev, open: false }))}
-        onAddKey={store.addKey}
-        onRemoveKey={store.removeKey}
-        onAddPendingCourse={store.addPendingCourse}
-        onRemovePendingCourse={store.removePendingCourse}
-        onAddMooc={store.addMooc}
-        onRemoveMooc={store.removeMooc}
-      />
 
       <DetailSheet
         drawer={drawer}
@@ -131,13 +152,18 @@ export function App() {
         onRemoveSelectedRow={store.removeSelectedRow}
       />
 
-      <ImportDialog
-        open={importOpen}
+      <SetupDialog
+        open={setupState.open}
+        initialTab={setupState.tab}
+        currentClass={store.state.currentClass}
         dataset={store.dataset}
         importing={store.importing}
         error={store.importError}
         remoteUrl={store.remoteUrl}
-        onClose={() => setImportOpen(false)}
+        onClose={() => setSetupState((prev) => ({ ...prev, open: false }))}
+        onSelectClass={(className, append) => {
+          store.loadClassByInput(className, append);
+        }}
         onImportFile={store.importFile}
         onLoadRemote={store.loadRemote}
         onExportJson={store.exportJson}

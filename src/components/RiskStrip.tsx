@@ -1,4 +1,4 @@
-import { AlertCircle, AlertTriangle, CheckCircle2, Clock3, Upload, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Clock3, X } from 'lucide-react';
 import { useMemo } from 'react';
 import { isOnlineRows, isUnavailableGeneral } from '@/domain/classification';
 import { conflictWarnings, crossCampusWarnings } from '@/domain/risks';
@@ -10,14 +10,12 @@ import {
   visibleRows,
 } from '@/domain/selector';
 import type { IndexedDataset, UserState } from '@/domain/types';
-import { Button } from './ui/button';
 
 interface RiskStripProps {
   dataset: IndexedDataset;
   state: UserState;
   noticeMessage: string | null;
   onDismissNotice: () => void;
-  onOpenImport: () => void;
   onRemovePendingCourse: (offerKey: string) => void;
   onOpenCourseChoice: (block: string, name: string) => void;
 }
@@ -27,7 +25,6 @@ export function RiskStrip({
   state,
   noticeMessage,
   onDismissNotice,
-  onOpenImport,
   onRemovePendingCourse,
   onOpenCourseChoice,
 }: RiskStripProps) {
@@ -48,105 +45,93 @@ export function RiskStrip({
     [dataset, state],
   );
 
-  const hasDataset = dataset.schedule.length > 0 || dataset.general.length > 0;
   const allPending = [...plannedPending, ...ambiguousReq];
+  const hasAnySignal =
+    Boolean(noticeMessage) ||
+    conflicts.length > 0 ||
+    cross.length > 0 ||
+    allPending.length > 0 ||
+    unavailable.length > 0 ||
+    untimedOffline.length > 0;
+
+  if (!hasAnySignal) return null;
 
   return (
-    <div className="no-print space-y-2">
+    <div className="no-print flex flex-wrap items-center gap-1.5">
       {noticeMessage ? (
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-brand-border bg-brand-soft px-3 py-1.5 text-xs text-brand">
+        <div className="inline-flex items-center gap-1.5 rounded-lg border border-brand-border bg-brand-soft px-2.5 py-1 text-xs text-brand">
           <span>{noticeMessage}</span>
           <button
             type="button"
             onClick={onDismissNotice}
             className="rounded p-0.5 hover:bg-brand/10 cursor-pointer"
-            aria-label="关闭提示"
+            aria-label="关闭"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-3 w-3" />
           </button>
         </div>
       ) : null}
 
-      {!hasDataset ? (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-brand-border bg-brand-soft/60 px-3.5 py-2 text-xs">
-          <span className="font-medium text-brand">尚未导入课表</span>
-          <Button variant="primary" size="sm" onClick={onOpenImport}>
-            <Upload className="h-3.5 w-3.5" />
-            导入 Excel
-          </Button>
+      {conflicts.length > 0 ? (
+        <div className="inline-flex items-center gap-1.5 rounded-lg border border-danger-border bg-danger-soft px-2.5 py-1 text-xs text-danger">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <strong className="shrink-0">{conflicts.length} 冲突</strong>
+          <span className="max-w-[380px] truncate">{conflicts.slice(0, 2).join('；')}</span>
         </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {conflicts.length > 0 ? (
-            <div className="inline-flex items-center gap-1.5 rounded-lg border border-danger-border bg-danger-soft px-2.5 py-1 text-xs text-danger">
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              <strong className="shrink-0">{conflicts.length} 处冲突</strong>
-              <span className="max-w-[420px] truncate">{conflicts.slice(0, 2).join('；')}</span>
-            </div>
-          ) : null}
+      ) : null}
 
-          {cross.length > 0 ? (
-            <div className="inline-flex items-center gap-1.5 rounded-lg border border-warn-border bg-warn-soft px-2.5 py-1 text-xs text-warn">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              <strong className="shrink-0">{cross.length} 处跨校区</strong>
-              <span className="max-w-[380px] truncate">{cross.slice(0, 2).join('；')}</span>
-            </div>
-          ) : null}
+      {cross.length > 0 ? (
+        <div className="inline-flex items-center gap-1.5 rounded-lg border border-warn-border bg-warn-soft px-2.5 py-1 text-xs text-warn">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          <strong className="shrink-0">{cross.length} 跨校区</strong>
+          <span className="max-w-[340px] truncate">{cross.slice(0, 2).join('；')}</span>
+        </div>
+      ) : null}
 
-          {allPending.length > 0 ? (
-            <div className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-pending-border bg-pending-soft px-2.5 py-1 text-xs text-pending">
-              <Clock3 className="h-3.5 w-3.5 shrink-0" />
-              <strong>{allPending.length} 门待定时间</strong>
-              {allPending.slice(0, 4).map((g) => (
-                <span
-                  key={g.id}
-                  className="inline-flex items-center gap-1 rounded-md border border-pending-border/80 bg-surface px-1.5 py-0.5 text-[11px] text-ink"
+      {allPending.length > 0 ? (
+        <div className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-pending-border bg-pending-soft px-2.5 py-1 text-xs text-pending">
+          <Clock3 className="h-3.5 w-3.5 shrink-0" />
+          <strong>待选 {allPending.length}</strong>
+          {allPending.slice(0, 4).map((g) => (
+            <span
+              key={g.id}
+              className="inline-flex items-center gap-1 rounded border border-pending-border/80 bg-surface px-1.5 py-px text-[11px] text-ink"
+            >
+              {g.name}
+              {g.kind === 'planned' ? (
+                <button
+                  type="button"
+                  onClick={() => onRemovePendingCourse(g.keys[0])}
+                  className="text-danger hover:underline cursor-pointer"
                 >
-                  {g.name}
-                  {g.kind === 'planned' ? (
-                    <button
-                      type="button"
-                      onClick={() => onRemovePendingCourse(g.keys[0])}
-                      className="text-danger hover:underline cursor-pointer"
-                      title="取消待排"
-                    >
-                      ×
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onOpenCourseChoice(g.block, g.name)}
-                      className="text-brand hover:underline cursor-pointer"
-                    >
-                      选班
-                    </button>
-                  )}
-                </span>
-              ))}
-            </div>
-          ) : null}
-
-          {unavailable.length > 0 ? (
-            <div className="inline-flex items-center gap-1.5 rounded-lg border border-danger-border bg-danger-soft px-2.5 py-1 text-xs text-danger">
-              <strong>{unavailable.length} 门可能不可选</strong>
-              <span>{unavailable.map((g) => g.name).join('、')}</span>
-            </div>
-          ) : null}
-
-          {untimedOffline.length > 0 ? (
-            <div className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-subtle px-2.5 py-1 text-xs text-muted">
-              <span>{untimedOffline.length} 条无固定节次</span>
-            </div>
-          ) : null}
-
-          {!conflicts.length && !cross.length && !allPending.length && !unavailable.length && state.currentClass ? (
-            <div className="inline-flex items-center gap-1.5 rounded-lg border border-brand-border bg-brand-soft px-2.5 py-1 text-xs text-brand">
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-              第 {state.week} 周无冲突
-            </div>
-          ) : null}
+                  ×
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenCourseChoice(g.block, g.name)}
+                  className="text-brand hover:underline cursor-pointer"
+                >
+                  选班
+                </button>
+              )}
+            </span>
+          ))}
         </div>
-      )}
+      ) : null}
+
+      {unavailable.length > 0 ? (
+        <div className="inline-flex items-center gap-1.5 rounded-lg border border-danger-border bg-danger-soft px-2.5 py-1 text-xs text-danger">
+          <strong>{unavailable.length} 门不可选</strong>
+          <span>{unavailable.map((g) => g.name).join('、')}</span>
+        </div>
+      ) : null}
+
+      {untimedOffline.length > 0 ? (
+        <div className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-subtle px-2.5 py-1 text-xs text-muted">
+          <span>{untimedOffline.length} 条无固定节次</span>
+        </div>
+      ) : null}
     </div>
   );
 }

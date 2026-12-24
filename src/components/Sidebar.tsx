@@ -1,29 +1,37 @@
-import { ChevronRight } from 'lucide-react';
-import { useMemo } from 'react';
-import { blockTitle, generalBlock } from '@/domain/classification';
+import { ArrowLeft, ChevronRight, Search } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { blockTitle, deliveryLabel, examLabel, generalBlock } from '@/domain/classification';
 import { fmtCredit } from '@/domain/format';
 import {
   blockCandidates,
+  directSelectCandidate,
   selectedGeneral,
   selectedOfferings,
   selectedStats,
 } from '@/domain/selector';
-import type { CandidateFilters, IndexedDataset, UserState } from '@/domain/types';
+import type { CandidateFilters, CandidateItem, IndexedDataset, UserState } from '@/domain/types';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
+import { Input } from './ui/input';
 
 interface SidebarProps {
   dataset: IndexedDataset;
   state: UserState;
   filters: CandidateFilters;
   searchQuery: string;
-  activePickerBlock: string;
+  activeBlock: string;
+  activeBlockQuery: string;
+  onSelectBlock: (block: string, query?: string) => void;
   onFiltersChange: (next: CandidateFilters) => void;
-  onOpenBlock: (block: string) => void;
   onSetBlockReq: (block: string, req: number) => void;
+  onAddKey: (offerKey: string) => void;
   onRemoveKey: (offerKey: string) => void;
+  onAddPendingCourse: (offerKey: string) => void;
+  onRemovePendingCourse: (offerKey: string) => void;
+  onAddMooc: (gid: string) => void;
   onRemoveMooc: (gid: string) => void;
   onDelDone: (id: string) => void;
+  onHoverCandidate: (item: CandidateItem | null) => void;
 }
 
 export function Sidebar({
@@ -31,14 +39,33 @@ export function Sidebar({
   state,
   filters,
   searchQuery,
-  activePickerBlock,
+  activeBlock,
+  activeBlockQuery,
+  onSelectBlock,
   onFiltersChange,
-  onOpenBlock,
   onSetBlockReq,
+  onAddKey,
   onRemoveKey,
+  onAddPendingCourse,
+  onRemovePendingCourse,
+  onAddMooc,
   onRemoveMooc,
   onDelDone,
+  onHoverCandidate,
 }: SidebarProps) {
+  const [dayFilter, setDayFilter] = useState(0);
+  const [periodFilter, setPeriodFilter] = useState(0);
+  const [localQuery, setLocalQuery] = useState(activeBlockQuery);
+
+  const [prevKey, setPrevKey] = useState(`${activeBlock}|${activeBlockQuery}`);
+  const currentKey = `${activeBlock}|${activeBlockQuery}`;
+  if (currentKey !== prevKey) {
+    setPrevKey(currentKey);
+    setLocalQuery(activeBlockQuery);
+    setDayFilter(0);
+    setPeriodFilter(0);
+  }
+
   const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
   const off = useMemo(() => selectedOfferings(dataset, state), [dataset, state]);
   const mo = useMemo(() => selectedGeneral(dataset, state), [dataset, state]);
@@ -59,8 +86,7 @@ export function Sidebar({
               code: o.code,
               name: o.name,
               credit: o.credit,
-              teacher: o.teacher || '未列教师',
-              time: o.times.join('；'),
+              teacher: o.teacher || '—',
             })),
           ...mo
             .filter((g) => generalBlock(g) === block)
@@ -70,8 +96,7 @@ export function Sidebar({
               code: g.code,
               name: g.name,
               credit: g.credit,
-              teacher: g.owner || '校外网课',
-              time: g.online ? '线上网课' : '校内通识',
+              teacher: g.owner || '网课',
             })),
         ];
 
@@ -87,70 +112,222 @@ export function Sidebar({
         const req = Number(state.req[block] || 0);
         const total = doneCredit + pickedCredit;
         const pct = req ? Math.min(100, Math.round((total / req) * 100)) : 0;
-        const onlineCount = candidates.filter((x) => x.online).length;
-        const offlineCount = candidates.length - onlineCount;
 
         return {
           block,
           candidatesCount: candidates.length,
-          offlineCount,
-          onlineCount,
           done,
           doneCredit,
           picked,
           pickedCredit,
           req,
           total,
-          miss: Math.max(0, req - total),
           pct,
         };
       })
       .filter((b) => b.candidatesCount > 0 || b.done.length > 0 || b.picked.length > 0 || b.req > 0);
   }, [dataset, filters, mo, off, searchQuery, state]);
 
+  const activeCandidates = useMemo(() => {
+    if (!activeBlock) return [];
+    const list = blockCandidates(dataset, state, activeBlock, localQuery || searchQuery, filters);
+    if (!dayFilter && !periodFilter) return list;
+    return list.filter((item) =>
+      item.sessions.some(
+        (s) =>
+          (!dayFilter || s.weekday === dayFilter) &&
+          (!periodFilter || (s.start > 0 && s.end > 0 && periodFilter >= s.start && periodFilter <= s.end)),
+      ),
+    );
+  }, [activeBlock, dataset, dayFilter, filters, localQuery, periodFilter, searchQuery, state]);
+
+  const renderCandidateCard = (item: CandidateItem) => {
+    const isDirect = directSelectCandidate(item);
+    const exam = examLabel(item);
+    let actionLabel = '待排';
+    let actionVariant: 'primary' | 'danger' = 'primary';
+    let onAction = () => onAddPendingCourse(item.key);
+
+    if (item.kind === 'course') {
+      if (isDirect) {
+        if (item.selected) {
+          actionLabel = '移除';
+          actionVariant = 'danger';
+          onAction = () => onRemoveKey(item.key);
+        } else {
+          actionLabel = '加入';
+          onAction = () => onAddKey(item.key);
+        }
+      } else if (item.pending) {
+        actionLabel = '取消';
+        actionVariant = 'danger';
+        onAction = () => onRemovePendingCourse(item.key);
+      } else if (item.selected) {
+        actionLabel = '重选';
+        onAction = () => onAddPendingCourse(item.key);
+      }
+    } else if (item.added) {
+      actionLabel = '移除';
+      actionVariant = 'danger';
+      onAction = () => onRemoveMooc(item.key);
+    } else {
+      actionLabel = '加入';
+      onAction = () => onAddMooc(item.key);
+    }
+
+    const highlighted = item.added || item.pending || item.selected;
+
+    return (
+      <article
+        key={`${item.kind}-${item.key}`}
+        onMouseEnter={() => onHoverCandidate(item)}
+        onMouseLeave={() => onHoverCandidate(null)}
+        className={`rounded-lg border border-l-[3px] p-2.5 text-xs transition ${
+          highlighted
+            ? 'border-brand-border bg-brand-soft/45'
+            : 'border-line bg-surface hover:border-line-strong'
+        } ${item.online ? 'border-l-indigo-500' : 'border-l-brand'}`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="font-semibold text-ink leading-snug">{item.name}</span>
+              <span className="tabular-nums rounded bg-subtle px-1 py-px text-[10px] font-medium text-muted">
+                {fmtCredit(item.credit)}分
+              </span>
+              {item.pending ? <Badge variant="pending">待排</Badge> : null}
+              {item.selected || item.added ? <Badge variant="brand">已选</Badge> : null}
+            </div>
+            <div className="mt-0.5 truncate text-[11px] text-muted">
+              {item.teacher}
+              {item.option ? ` · ${item.option}` : ''}
+              {exam ? ` · ${exam}` : ''}
+              {item.online ? ` · ${deliveryLabel(item)}` : ''}
+            </div>
+          </div>
+
+          <Button size="sm" variant={actionVariant} className="h-6 px-2 text-[11px]" onClick={onAction}>
+            {actionLabel}
+          </Button>
+        </div>
+
+        {item.sessions.length > 0 ? (
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {item.sessions.slice(0, 4).map((s, idx) => (
+              <span
+                key={`${s.period}-${idx}`}
+                className="rounded border border-line/80 bg-subtle px-1.5 py-0.5 text-[10px] text-ink"
+              >
+                <strong className="text-brand">{s.period}</strong> {s.weeks}
+              </span>
+            ))}
+            {item.sessions.length > 4 ? (
+              <span className="rounded border border-dashed border-line px-1.5 py-0.5 text-[10px] text-muted">
+                +{item.sessions.length - 4}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </article>
+    );
+  };
+
   return (
-    <aside className="no-print flex flex-col gap-3 lg:max-h-[calc(100vh-84px)] lg:overflow-y-auto lg:pr-0.5">
-      {/* KPI strip */}
-      <section className="rounded-xl border border-line bg-surface p-3 shadow-2xs">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-xs font-semibold text-ink">当前已选概览</span>
-          <Badge variant="brand" className="tabular-nums">
-            共 {fmtCredit(stats.credits)} 学分
-          </Badge>
+    <aside className="no-print flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xs lg:h-[calc(100vh-68px)]">
+      {/* Compact single-line KPI strip */}
+      <div className="flex items-center justify-between border-b border-line bg-subtle/80 px-3 py-2 text-xs">
+        <div className="tabular-nums flex items-center gap-2 font-semibold text-ink">
+          <span className="text-brand">{fmtCredit(stats.credits)} 学分</span>
+          <span className="text-line-strong">·</span>
+          <span>{stats.count} 门</span>
         </div>
-        <div className="grid grid-cols-4 gap-1.5 text-center">
-          <div className="rounded-lg border border-line bg-subtle py-1.5">
-            <div className="tabular-nums text-base font-bold text-ink">{fmtCredit(stats.credits)}</div>
-            <div className="text-[11px] text-muted">学分</div>
-          </div>
-          <div className="rounded-lg border border-line bg-subtle py-1.5">
-            <div className="tabular-nums text-base font-bold text-ink">{stats.count}</div>
-            <div className="text-[11px] text-muted">课程</div>
-          </div>
-          <div className="rounded-lg border border-line bg-subtle py-1.5">
-            <div className="tabular-nums text-base font-bold text-ink">{stats.offline}</div>
-            <div className="text-[11px] text-muted">线下</div>
-          </div>
-          <div className="rounded-lg border border-line bg-subtle py-1.5">
-            <div className="tabular-nums text-base font-bold text-ink">{stats.online}</div>
-            <div className="text-[11px] text-muted">网课</div>
-          </div>
+        <div className="tabular-nums text-[11px] text-muted">
+          线下 {stats.offline} · 网课 {stats.online}
         </div>
-      </section>
+      </div>
 
-      {/* Block selector + filters */}
-      <section className="rounded-xl border border-line bg-surface p-3 shadow-2xs">
-        <div className="mb-2.5 flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-ink">板块选课</span>
-        </div>
+      {/* Mode 2: Inline block candidate browser (timetable stays live on right!) */}
+      {activeBlock ? (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="space-y-2 border-b border-line px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onHoverCandidate(null);
+                  onSelectBlock('');
+                }}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-ink hover:text-brand cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span className="truncate">{blockTitle(activeBlock)}</span>
+              </button>
+              <span className="tabular-nums shrink-0 text-[11px] text-muted">
+                {activeCandidates.length} 门
+              </span>
+            </div>
 
-        <div className="mb-3 grid grid-cols-2 gap-2">
-          <label className="grid gap-1 text-[11px] text-muted">
-            候选校区
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
+              <Input
+                value={localQuery}
+                onChange={(e) => setLocalQuery(e.target.value)}
+                placeholder="筛选课程 / 老师 / 项目"
+                className="pl-8"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <select
+                value={dayFilter}
+                onChange={(e) => setDayFilter(Number(e.target.value))}
+                className="h-7 rounded-lg border border-line bg-surface px-2 text-xs text-ink outline-none focus:border-brand"
+              >
+                <option value={0}>全部星期</option>
+                <option value={1}>周一</option>
+                <option value={2}>周二</option>
+                <option value={3}>周三</option>
+                <option value={4}>周四</option>
+                <option value={5}>周五</option>
+              </select>
+              <select
+                value={periodFilter}
+                onChange={(e) => setPeriodFilter(Number(e.target.value))}
+                className="h-7 rounded-lg border border-line bg-surface px-2 text-xs text-ink outline-none focus:border-brand"
+              >
+                <option value={0}>全部节次</option>
+                {Array.from({ length: 13 }, (_, idx) => idx + 1).map((p) => (
+                  <option key={p} value={p}>
+                    第 {p} 节
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
+            {activeCandidates.length ? (
+              <>
+                {activeCandidates.slice(0, 80).map(renderCandidateCard)}
+                {activeCandidates.length > 80 ? (
+                  <div className="rounded-lg border border-dashed border-line bg-subtle px-2.5 py-2 text-center text-[11px] text-muted">
+                    另有 {activeCandidates.length - 80} 门，请缩小筛选
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <div className="py-8 text-center text-xs text-muted">无匹配课程</div>
+            )}
+          </div>
+        </div>
+      ) : (
+        /* Mode 1: Block overview list */
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="grid grid-cols-2 gap-1.5 border-b border-line px-3 py-2">
             <select
               value={filters.campus}
               onChange={(e) => onFiltersChange({ ...filters, campus: e.target.value })}
-              className="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-ink outline-none focus:border-brand"
+              className="h-7 rounded-lg border border-line bg-surface px-2 text-xs text-ink outline-none focus:border-brand"
             >
               <option value="">全部校区</option>
               {dataset.campuses.map((c) => (
@@ -159,13 +336,10 @@ export function Sidebar({
                 </option>
               ))}
             </select>
-          </label>
-          <label className="grid gap-1 text-[11px] text-muted">
-            候选考核
             <select
               value={filters.exam}
               onChange={(e) => onFiltersChange({ ...filters, exam: e.target.value })}
-              className="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-ink outline-none focus:border-brand"
+              className="h-7 rounded-lg border border-line bg-surface px-2 text-xs text-ink outline-none focus:border-brand"
             >
               <option value="">全部考核</option>
               {dataset.exams.map((ex) => (
@@ -174,70 +348,40 @@ export function Sidebar({
                 </option>
               ))}
             </select>
-          </label>
-        </div>
+          </div>
 
-        <div className="space-y-2">
-          {blockSummaries.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-line bg-subtle p-4 text-center text-xs text-muted">
-              暂无板块
-            </div>
-          ) : (
-            blockSummaries.map((b) => {
-              const isActive = activePickerBlock === b.block;
-              const defaultOpen = Boolean(searchQuery || isActive || b.picked.length || b.done.length || b.req);
-
-              return (
-                <details
-                  key={b.block}
-                  open={defaultOpen}
-                  className="overflow-hidden rounded-lg border border-line bg-surface"
+          <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
+            {blockSummaries.map((b) => (
+              <div
+                key={b.block}
+                className="overflow-hidden rounded-lg border border-line bg-surface transition hover:border-line-strong"
+              >
+                <div
+                  onClick={() => onSelectBlock(b.block, '')}
+                  className="cursor-pointer px-2.5 py-2 hover:bg-subtle/60"
                 >
-                  <summary className="cursor-pointer list-none bg-subtle/80 px-2.5 py-2 hover:bg-subtle">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-ink">
-                          {blockTitle(b.block)}
-                        </div>
-                        <div className="tabular-nums mt-0.5 text-[11px] text-muted">
-                          已选 {fmtCredit(b.pickedCredit)} · 已修 {fmtCredit(b.doneCredit)}
-                          {b.req ? ` / 要求 ${fmtCredit(b.req)}（差 ${fmtCredit(b.miss)}）` : ''}
-                        </div>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant={isActive ? 'primary' : 'default'}
-                        className="h-6 px-2 text-[11px]"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          onOpenBlock(b.block);
-                        }}
-                      >
-                        选课
-                        <ChevronRight className="h-3 w-3" />
-                      </Button>
-                    </div>
-
-                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
-                      <span>
-                        候选 {b.candidatesCount} 门（线下 {b.offlineCount} · 网课 {b.onlineCount}）
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-semibold text-ink">
+                      {blockTitle(b.block)}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="tabular-nums text-[11px] font-semibold text-brand">
+                        {fmtCredit(b.total)}
+                        {b.req ? `/${fmtCredit(b.req)}` : ''} 分
                       </span>
-                      {b.req ? <span className="tabular-nums font-medium text-brand">{b.pct}%</span> : null}
+                      <ChevronRight className="h-3.5 w-3.5 text-muted" />
                     </div>
-                    {b.req > 0 ? (
-                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line">
-                        <div
-                          className="h-full rounded-full bg-brand transition-all"
-                          style={{ width: `${b.pct}%` }}
-                        />
-                      </div>
-                    ) : null}
-                  </summary>
+                  </div>
 
-                  <div className="space-y-2 border-t border-line px-2.5 py-2 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-muted">要求学分</span>
+                  <div className="mt-1 flex items-center justify-between text-[11px] text-muted">
+                    <span className="tabular-nums">
+                      已选 {b.picked.length} · 候选 {b.candidatesCount}
+                    </span>
+                    <label
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 text-[10px]"
+                    >
+                      <span>要求</span>
                       <input
                         type="number"
                         min="0"
@@ -245,70 +389,67 @@ export function Sidebar({
                         value={b.req || ''}
                         placeholder="—"
                         onChange={(e) => onSetBlockReq(b.block, Number(e.target.value || 0))}
-                        className="tabular-nums h-6 w-20 rounded border border-line bg-surface px-2 text-right text-xs outline-none focus:border-brand"
+                        className="tabular-nums h-5 w-11 rounded border border-line bg-subtle px-1 text-right text-[11px] text-ink outline-none focus:border-brand"
+                      />
+                    </label>
+                  </div>
+
+                  {b.req > 0 ? (
+                    <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line">
+                      <div
+                        className="h-full rounded-full bg-brand transition-all"
+                        style={{ width: `${b.pct}%` }}
                       />
                     </div>
+                  ) : null}
+                </div>
 
-                    {b.picked.length > 0 ? (
-                      <div className="space-y-1">
-                        <div className="text-[11px] font-medium text-muted">当前已选</div>
-                        {b.picked.map((p) => (
-                          <div
-                            key={`${p.kind}-${p.key}`}
-                            className="flex items-center justify-between gap-2 rounded-md border border-line/70 bg-subtle/50 px-2 py-1"
-                          >
-                            <div className="min-w-0">
-                              <div className="truncate font-medium text-ink">{p.name}</div>
-                              <div className="truncate text-[11px] text-muted">
-                                {p.teacher} · {fmtCredit(p.credit)}分
-                                {p.time ? ` · ${p.time}` : ''}
-                              </div>
-                            </div>
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              className="h-6 px-2 text-[11px]"
-                              onClick={() =>
-                                p.kind === 'general' ? onRemoveMooc(p.key) : onRemoveKey(p.key)
-                              }
-                            >
-                              取消
-                            </Button>
-                          </div>
-                        ))}
+                {b.picked.length > 0 || b.done.length > 0 ? (
+                  <div className="space-y-1 border-t border-line/70 bg-subtle/35 px-2.5 py-1.5">
+                    {b.picked.map((p) => (
+                      <div
+                        key={`${p.kind}-${p.key}`}
+                        className="flex items-center justify-between gap-2 text-[11px]"
+                      >
+                        <span className="truncate text-ink">
+                          {p.name}{' '}
+                          <span className="tabular-nums text-muted">{fmtCredit(p.credit)}分</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            p.kind === 'general' ? onRemoveMooc(p.key) : onRemoveKey(p.key)
+                          }
+                          className="shrink-0 text-muted hover:text-danger cursor-pointer"
+                        >
+                          ×
+                        </button>
                       </div>
-                    ) : null}
-
-                    {b.done.length > 0 ? (
-                      <div className="space-y-1">
-                        <div className="text-[11px] font-medium text-muted">已修记录</div>
-                        {b.done.map((d) => (
-                          <div
-                            key={d.id}
-                            className="flex items-center justify-between gap-2 rounded-md border border-line/70 bg-subtle/50 px-2 py-1"
-                          >
-                            <span className="truncate text-[11px] text-ink">
-                              {d.name} · {fmtCredit(d.credit)}分{d.note ? ` · ${d.note}` : ''}
-                            </span>
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              className="h-6 px-2 text-[11px]"
-                              onClick={() => onDelDone(d.id)}
-                            >
-                              删除
-                            </Button>
-                          </div>
-                        ))}
+                    ))}
+                    {b.done.map((d) => (
+                      <div
+                        key={d.id}
+                        className="flex items-center justify-between gap-2 text-[11px] text-muted"
+                      >
+                        <span className="truncate">
+                          [已修] {d.name} · {fmtCredit(d.credit)}分
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onDelDone(d.id)}
+                          className="shrink-0 hover:text-danger cursor-pointer"
+                        >
+                          ×
+                        </button>
                       </div>
-                    ) : null}
+                    ))}
                   </div>
-                </details>
-              );
-            })
-          )}
+                ) : null}
+              </div>
+            ))}
+          </div>
         </div>
-      </section>
+      )}
     </aside>
   );
 }

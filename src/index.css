@@ -45,10 +45,10 @@
 
 .timetable-grid {
   display: grid;
-  grid-template-columns: 46px repeat(5, minmax(0, 1fr));
-  grid-template-rows: 34px repeat(13, 52px);
+  grid-template-columns: 42px repeat(5, minmax(0, 1fr));
+  grid-template-rows: 32px repeat(13, 46px);
   position: relative;
-  min-width: 720px;
+  min-width: 680px;
 }
 
 @page {

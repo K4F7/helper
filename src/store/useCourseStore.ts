@@ -151,10 +151,6 @@ export function useCourseStore() {
 
       const fixed = keysForClass(dataset, resolved);
       const pending = requiredPendingKeysForClass(dataset, resolved);
-      if (!fixed.length && !pending.length) {
-        flashNotice(`未找到「${resolved}」的固定必修课`);
-        return null;
-      }
 
       if (!append && state.selectedKeys.length > 0) {
         const ok = window.confirm('覆盖当前课表？');
@@ -162,7 +158,7 @@ export function useCourseStore() {
       }
 
       setState((prev) => applyLoadClass(dataset, prev, resolved, append));
-      setNoticeMessage(null);
+      setNoticeMessage(!fixed.length && !pending.length ? `「${resolved}」无固定必修课` : null);
       return resolved;
     },
     [dataset, flashNotice, state.selectedKeys.length],
