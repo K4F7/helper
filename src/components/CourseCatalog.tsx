@@ -205,6 +205,7 @@ export function CourseCatalog({
   const [onlineFilter, setOnlineFilter] = useState<'all' | '15' | '16'>('all');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [focusedTeacherKey, setFocusedTeacherKey] = useState<string | null>(null);
+  const [sportFilter, setSportFilter] = useState<string>('');
   const [teacherDayFilter, setTeacherDayFilter] = useState<number>(0);
 
   const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
@@ -393,10 +394,25 @@ export function CourseCatalog({
     const teacherBuckets = groupOffersByTeacher(visibleGroups, state.selectedKeys);
     const freeCount = visibleGroups.filter((g) => g.conflicts.length === 0).length;
     const sharedTime = sharedTimeLabelOf(visibleGroups);
-    const activeTeacherBucket =
-      isExpanded && focusedTeacherKey
-        ? teacherBuckets.find((b) => b.bucketKey === focusedTeacherKey && b.offers.length > 1) ?? null
-        : null;
+
+    // Distinct PE sports / options inside this course (if any)
+    const distinctOptions = [
+      ...new Set(visibleGroups.map((g) => g.option).filter(Boolean)),
+    ].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
+
+    // Auto-focus when there is only 1 teacher who has multiple time slots!
+    const effectiveTeacherBucket = isExpanded
+      ? teacherBuckets.length === 1 && teacherBuckets[0].offers.length > 1
+        ? teacherBuckets[0]
+        : focusedTeacherKey
+          ? teacherBuckets.find((b) => b.bucketKey === focusedTeacherKey && b.offers.length > 1) ?? null
+          : null
+      : null;
+
+    const displayedBuckets =
+      sportFilter && distinctOptions.length > 0
+        ? teacherBuckets.filter((b) => b.option === sportFilter)
+        : teacherBuckets;
 
     return (
       <div key={rowIdKey} className={alreadySelected ? 'bg-brand-soft/35' : ''}>
@@ -406,10 +422,12 @@ export function CourseCatalog({
             if (isExpanded) {
               setExpandedKey(null);
               setFocusedTeacherKey(null);
+              setSportFilter('');
               setTeacherDayFilter(0);
             } else {
               setExpandedKey(rowIdKey);
               setFocusedTeacherKey(null);
+              setSportFilter('');
               setTeacherDayFilter(0);
             }
           }}
@@ -435,10 +453,13 @@ export function CourseCatalog({
                   ? `${pickedGroup.teacher}·${pickedGroup.option}`
                   : pickedGroup.teacher}
               </span>
-            ) : (
-              <span className="text-muted">
-                {teacherBuckets.length} 位老师
+            ) : teacherBuckets.length === 1 ? (
+              <span className="font-medium text-ink">
+                {teacherBuckets[0].teacher}
+                <span className="ml-1 font-normal text-muted">({visibleGroups.length}班)</span>
               </span>
+            ) : (
+              <span className="text-muted">{teacherBuckets.length} 位老师</span>
             )}
           </div>
 
@@ -479,145 +500,180 @@ export function CourseCatalog({
 
         {isExpanded ? (
           <div className="space-y-2.5 border-t border-line/60 bg-subtle/45 px-4 py-3">
-            {/* Shared time banner when all classes of this course share one exact time slot */}
-            {sharedTime ? (
-              <div className="flex items-center gap-2 text-[11px]">
-                <span className="tabular-nums font-semibold text-brand">{sharedTime}</span>
-                <span className="tabular-nums text-muted">{teacherBuckets.length} 个可选</span>
+            {/* Inline quick-filter bar: Sport filter pills (for PE) OR shared-time info */}
+            {distinctOptions.length > 1 || sharedTime ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                {distinctOptions.length > 1 ? (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setSportFilter('')}
+                      className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
+                        sportFilter === ''
+                          ? 'bg-brand text-white'
+                          : 'border border-line bg-surface text-muted hover:text-ink'
+                      }`}
+                    >
+                      全部 ({teacherBuckets.length})
+                    </button>
+                    {distinctOptions.map((optName) => (
+                      <button
+                        key={optName}
+                        type="button"
+                        onClick={() => setSportFilter(sportFilter === optName ? '' : optName)}
+                        className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
+                          sportFilter === optName
+                            ? 'bg-brand text-white'
+                            : 'border border-line bg-surface text-ink hover:border-brand/60'
+                        }`}
+                      >
+                        {optName}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+
+                {sharedTime ? (
+                  <span className="tabular-nums shrink-0 font-semibold text-brand">
+                    {sharedTime}
+                  </span>
+                ) : null}
               </div>
             ) : null}
 
-            {/* Level 2: Teacher Tiles (1 tile per teacher; multi-slot teacher opens inline time filter below) */}
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4">
-              {teacherBuckets.map((bucket) => {
-                const isSingleOffer = bucket.offers.length === 1;
-                const singleOffer = isSingleOffer ? bucket.offers[0] : null;
-                const isPicked = Boolean(bucket.pickedOffer);
-                const isFocused = activeTeacherBucket?.bucketKey === bucket.bucketKey;
-                const isLocked = Boolean(singleOffer && lockedSet.has(singleOffer.offerKey));
-                const allConflict = !isPicked && bucket.freeCount === 0;
+            {/* Level 2: Teacher Tiles (hidden only if single-teacher multi-slot already auto-expanded below) */}
+            {!(teacherBuckets.length === 1 && effectiveTeacherBucket) ? (
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4">
+                {displayedBuckets.map((bucket) => {
+                  const isSingleOffer = bucket.offers.length === 1;
+                  const singleOffer = isSingleOffer ? bucket.offers[0] : null;
+                  const isPicked = Boolean(bucket.pickedOffer);
+                  const isFocused = effectiveTeacherBucket?.bucketKey === bucket.bucketKey;
+                  const isLocked = Boolean(singleOffer && lockedSet.has(singleOffer.offerKey));
+                  const allConflict = !isPicked && bucket.freeCount === 0;
 
-                const subText = isPicked && bucket.pickedOffer
-                  ? sharedTime
-                    ? bucket.option
-                      ? bucket.teacher
-                      : shortPlace(bucket.pickedOffer.sessions) || '已选'
-                    : compactPeriodText(bucket.pickedOffer.sessions)
-                  : isSingleOffer && singleOffer
+                  const subText = isPicked && bucket.pickedOffer
                     ? sharedTime
                       ? bucket.option
                         ? bucket.teacher
-                        : shortPlace(singleOffer.sessions) || singleOffer.campus || '—'
-                      : singleOffer.sessions.some((s) => s.weekday > 0)
-                        ? compactPeriodText(singleOffer.sessions)
-                        : '线上'
-                    : `${bucket.offers.length} 个时间${bucket.freeCount < bucket.offers.length ? ` · ${bucket.freeCount}空闲` : ''}`;
+                        : shortPlace(bucket.pickedOffer.sessions) || '已选'
+                      : compactPeriodText(bucket.pickedOffer.sessions)
+                    : isSingleOffer && singleOffer
+                      ? sharedTime
+                        ? bucket.option
+                          ? bucket.teacher
+                          : shortPlace(singleOffer.sessions) || singleOffer.campus || '—'
+                        : singleOffer.sessions.some((s) => s.weekday > 0)
+                          ? compactPeriodText(singleOffer.sessions)
+                          : '线上'
+                      : `${bucket.offers.length} 个时间${bucket.freeCount < bucket.offers.length ? ` · ${bucket.freeCount}空闲` : ''}`;
 
-                const tooltipText = isSingleOffer && singleOffer
-                  ? [...new Set(singleOffer.sessions.map((s) => s.place).filter(Boolean))].join('；')
-                  : `${bucket.teacher} 共 ${bucket.offers.length} 个时间段，点击在下方筛选`;
+                  const tooltipText = isSingleOffer && singleOffer
+                    ? [...new Set(singleOffer.sessions.map((s) => s.place).filter(Boolean))].join('；')
+                    : `${bucket.teacher} 共 ${bucket.offers.length} 个时间段，点击筛选`;
 
-                return (
-                  <button
-                    key={bucket.bucketKey}
-                    type="button"
-                    disabled={isLocked}
-                    title={tooltipText || undefined}
-                    onMouseEnter={() => {
-                      const previewSessions = bucket.offers.flatMap((o) => o.sessions);
-                      if (previewSessions.some((s) => s.weekday > 0)) {
-                        onHoverPreview({
-                          name: bucket.option ? `${item.name} · ${bucket.option}` : item.name,
-                          teacher: bucket.teacher,
-                          sessions: previewSessions,
-                        });
-                      }
-                    }}
-                    onMouseLeave={() => onHoverPreview(null)}
-                    onClick={() => {
-                      if (isLocked) return;
-                      if (isSingleOffer && singleOffer) {
-                        if (isPicked) onRemoveKey(singleOffer.offerKey);
-                        else onSelectKey(singleOffer.offerKey, singleOffer.sessions[0]?.rowId);
-                      } else {
-                        setFocusedTeacherKey(isFocused ? null : bucket.bucketKey);
-                        setTeacherDayFilter(0);
-                      }
-                    }}
-                    className={`flex flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition ${
-                      isLocked ? 'cursor-default opacity-70' : 'cursor-pointer'
-                    } ${
-                      isPicked
-                        ? 'border-brand bg-brand text-white shadow-2xs'
-                        : isFocused
-                          ? 'border-brand bg-brand-soft/80 text-ink ring-1 ring-brand'
-                          : allConflict
-                            ? 'border-danger-border/80 bg-danger-soft/30 text-ink hover:border-danger hover:bg-danger-soft/55'
-                            : 'border-line bg-surface text-ink hover:border-brand hover:bg-brand-soft/45'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="truncate font-bold leading-tight">
-                        {bucket.option ? bucket.option : bucket.teacher}
-                      </span>
-                      {isLocked ? (
-                        <Lock className="h-3 w-3 shrink-0 opacity-70" />
-                      ) : isPicked ? (
-                        <Check className="h-3.5 w-3.5 shrink-0" />
-                      ) : !isSingleOffer ? (
-                        <ChevronDown
-                          className={`h-3.5 w-3.5 shrink-0 text-muted transition ${
-                            isFocused ? 'rotate-180 text-brand' : ''
-                          }`}
-                        />
-                      ) : allConflict ? (
-                        <span className="shrink-0 text-[10px] font-semibold text-danger">撞课</span>
-                      ) : singleOffer?.isCrossCampus && activeTab !== 'online' ? (
-                        <span className="shrink-0 text-[10px] font-medium text-warn">跨区</span>
-                      ) : null}
-                    </div>
-
-                    <div
-                      className={`tabular-nums flex items-center justify-between gap-1 text-[11px] leading-tight ${
-                        isPicked ? 'text-white/90' : !isSingleOffer ? 'font-medium text-brand' : 'text-muted'
+                  return (
+                    <button
+                      key={bucket.bucketKey}
+                      type="button"
+                      disabled={isLocked}
+                      title={tooltipText || undefined}
+                      onMouseEnter={() => {
+                        const previewSessions = bucket.offers.flatMap((o) => o.sessions);
+                        if (previewSessions.some((s) => s.weekday > 0)) {
+                          onHoverPreview({
+                            name: bucket.option ? `${item.name} · ${bucket.option}` : item.name,
+                            teacher: bucket.teacher,
+                            sessions: previewSessions,
+                          });
+                        }
+                      }}
+                      onMouseLeave={() => onHoverPreview(null)}
+                      onClick={() => {
+                        if (isLocked) return;
+                        if (isSingleOffer && singleOffer) {
+                          if (isPicked) onRemoveKey(singleOffer.offerKey);
+                          else onSelectKey(singleOffer.offerKey, singleOffer.sessions[0]?.rowId);
+                        } else {
+                          setFocusedTeacherKey(isFocused ? null : bucket.bucketKey);
+                          setTeacherDayFilter(0);
+                        }
+                      }}
+                      className={`flex flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition ${
+                        isLocked ? 'cursor-default opacity-70' : 'cursor-pointer'
+                      } ${
+                        isPicked
+                          ? 'border-brand bg-brand text-white shadow-2xs'
+                          : isFocused
+                            ? 'border-brand bg-brand-soft/80 text-ink ring-1 ring-brand'
+                            : allConflict
+                              ? 'border-danger-border/80 bg-danger-soft/30 text-ink hover:border-danger hover:bg-danger-soft/55'
+                              : 'border-line bg-surface text-ink hover:border-brand hover:bg-brand-soft/45'
                       }`}
                     >
-                      <span className="truncate">{subText}</span>
-                      {sharedTime && bucket.option && isSingleOffer && singleOffer ? (
-                        <span className="max-w-[52%] truncate text-[10px] opacity-75">
-                          {shortPlace(singleOffer.sessions)}
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="truncate font-bold leading-tight">
+                          {bucket.option ? bucket.option : bucket.teacher}
                         </span>
-                      ) : null}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                        {isLocked ? (
+                          <Lock className="h-3 w-3 shrink-0 opacity-70" />
+                        ) : isPicked ? (
+                          <Check className="h-3.5 w-3.5 shrink-0" />
+                        ) : !isSingleOffer ? (
+                          <ChevronDown
+                            className={`h-3.5 w-3.5 shrink-0 text-muted transition ${
+                              isFocused ? 'rotate-180 text-brand' : ''
+                            }`}
+                          />
+                        ) : allConflict ? (
+                          <span className="shrink-0 text-[10px] font-semibold text-danger">撞课</span>
+                        ) : singleOffer?.isCrossCampus && activeTab !== 'online' ? (
+                          <span className="shrink-0 text-[10px] font-medium text-warn">跨区</span>
+                        ) : null}
+                      </div>
+
+                      <div
+                        className={`tabular-nums flex items-center justify-between gap-1 text-[11px] leading-tight ${
+                          isPicked ? 'text-white/90' : !isSingleOffer ? 'font-medium text-brand' : 'text-muted'
+                        }`}
+                      >
+                        <span className="truncate">{subText}</span>
+                        {sharedTime && bucket.option && isSingleOffer && singleOffer ? (
+                          <span className="max-w-[52%] truncate text-[10px] opacity-75">
+                            {shortPlace(singleOffer.sessions)}
+                          </span>
+                        ) : null}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
 
             {/* Level 3: Inline Time-Slot Filter for Same-Course Same-Teacher Multi-Slot Classes */}
-            {activeTeacherBucket ? (() => {
+            {effectiveTeacherBucket ? (() => {
               const daysInBucket = [
                 ...new Set(
-                  activeTeacherBucket.offers
+                  effectiveTeacherBucket.offers
                     .flatMap((o) => o.sessions.map((s) => s.weekday))
                     .filter((d) => d >= 1 && d <= 7),
                 ),
               ].sort((a, b) => a - b);
               const dayNames = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
               const filteredOffers = teacherDayFilter
-                ? activeTeacherBucket.offers.filter((o) =>
+                ? effectiveTeacherBucket.offers.filter((o) =>
                     o.sessions.some((s) => s.weekday === teacherDayFilter),
                   )
-                : activeTeacherBucket.offers;
+                : effectiveTeacherBucket.offers;
 
               return (
                 <div className="space-y-2 rounded-xl border border-brand-border bg-surface p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-1.5 font-semibold text-ink">
-                      <span>{activeTeacherBucket.teacher}</span>
-                      {activeTeacherBucket.option ? (
+                      <span>{effectiveTeacherBucket.teacher}</span>
+                      {effectiveTeacherBucket.option ? (
                         <span className="rounded bg-brand-soft px-1.5 py-px text-[11px] text-brand">
-                          {activeTeacherBucket.option}
+                          {effectiveTeacherBucket.option}
                         </span>
                       ) : null}
                       <span className="tabular-nums font-normal text-muted">
@@ -749,6 +805,7 @@ export function CourseCatalog({
               onClick={() => {
                 setExpandedKey(null);
                 setFocusedTeacherKey(null);
+                setSportFilter('');
                 setTeacherDayFilter(0);
                 onTabChange(t.id);
               }}
