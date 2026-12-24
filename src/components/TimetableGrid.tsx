@@ -21,7 +21,6 @@ import {
   rowsForOfferingScoped,
   selectedGeneral,
   selectedOfferings,
-  teachingClassLabel,
   visibleRows,
   weekOK,
 } from '@/domain/selector';
@@ -239,7 +238,6 @@ export function TimetableGrid({
                 ? `${opt} · ${row.teacher || '—'}`
                 : row.teacher || '—';
             const timeSummary = `${row.weeksRaw ? `${row.weeksRaw}周` : ''} ${row.start}-${row.end}节`.trim();
-            const classBadge = isGroup ? '' : teachingClassLabel(dataset, state, row);
 
             const tcKey = isPending && !isGroup ? teachingClassKey(row) : null;
             const isLinkedHighlight = Boolean(tcKey && hoveredPendingGroupKey === tcKey);
@@ -312,13 +310,8 @@ export function TimetableGrid({
                 </div>
 
                 {/* Row 2: Teacher (primary partner to course name) */}
-                <div className="flex items-center gap-1 truncate text-[11px] font-semibold leading-tight">
-                  {classBadge ? (
-                    <span className="shrink-0 rounded bg-surface/85 px-1 py-px font-mono text-[9px] font-bold">
-                      {classBadge}
-                    </span>
-                  ) : null}
-                  <span className="truncate">{teacherLine}</span>
+                <div className="truncate text-[11px] font-semibold leading-tight">
+                  {teacherLine}
                 </div>
 
                 {/* Row 3: Course Time (+ Place on taller blocks) */}

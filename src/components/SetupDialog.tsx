@@ -47,7 +47,6 @@ export function SetupDialog({
   onClearDataset,
 }: SetupDialogProps) {
   const [tab, setTab] = useState<'class' | 'data'>(initialTab);
-  const [appendMode, setAppendMode] = useState(false);
   const [query, setQuery] = useState('');
   const [selectedMajor, setSelectedMajor] = useState('');
   const [dragging, setDragging] = useState(false);
@@ -58,7 +57,6 @@ export function SetupDialog({
     setPrevOpen(open);
     if (open) {
       setTab(initialTab);
-      setAppendMode(false);
       setQuery('');
       setSelectedMajor('');
     }
@@ -89,7 +87,7 @@ export function SetupDialog({
   const activeMajorGroup = majorGroups.find((g) => g.major === selectedMajor) ?? null;
 
   const handlePickClass = (name: string) => {
-    onSelectClass(name, appendMode);
+    onSelectClass(name, false);
     onClose();
   };
 
@@ -109,7 +107,7 @@ export function SetupDialog({
       className="w-[min(560px,calc(100vw-24px))]"
     >
       {/* Tab bar */}
-      <div className="flex items-center justify-between border-b border-line bg-surface px-4 py-2">
+      <div className="flex items-center border-b border-line bg-surface px-4 py-2">
         <div className="inline-flex rounded-lg border border-line bg-subtle p-0.5 text-xs">
           <button
             type="button"
@@ -118,7 +116,7 @@ export function SetupDialog({
               tab === 'class' ? 'bg-surface text-ink shadow-2xs' : 'text-muted hover:text-ink'
             }`}
           >
-            切换 / 追加班级
+            切换班级
           </button>
           <button
             type="button"
@@ -130,18 +128,6 @@ export function SetupDialog({
             课表文件
           </button>
         </div>
-
-        {tab === 'class' ? (
-          <label className="inline-flex items-center gap-1.5 text-xs text-muted cursor-pointer">
-            <input
-              type="checkbox"
-              checked={appendMode}
-              onChange={(e) => setAppendMode(e.target.checked)}
-              className="accent-brand"
-            />
-            追加到当前课表
-          </label>
-        ) : null}
       </div>
 
       {tab === 'class' ? (
