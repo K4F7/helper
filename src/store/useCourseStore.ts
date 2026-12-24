@@ -1,0 +1,302 @@
+import { useCallback, useEffect, useState } from 'react';
+import { STORAGE_KEY } from '@/domain/constants';
+import {
+  applyAddKey,
+  applyAddPendingCourse,
+  applyHidePendingRow,
+  applyLoadClass,
+  applyRemoveKey,
+  applyRemovePendingCourse,
+  applyRemoveSelectedRow,
+  applySelectKey,
+  applyUndo,
+  buildIndexedDataset,
+  createDefaultState,
+  createEmptyDataset,
+  keysForClass,
+  pushUndo,
+  requiredPendingKeysForClass,
+  resolveClassInput,
+  takeSnapshot,
+} from '@/domain/selector';
+import type { CandidateFilters, CourseDataset, IndexedDataset, UserState } from '@/domain/types';
+import { exportDatasetToJsonFile } from '@/services/excelParser';
+import {
+  REMOTE_DATASET_URL,
+  runClearLocalDataset,
+  runImportAndSaveFile,
+  runLoadInitialDataset,
+  runLoadRemoteDataset,
+} from '@/services/runtime';
+
+function loadPersistedUserState(): UserState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createDefaultState();
+    const parsed = JSON.parse(raw) as Partial<UserState>;
+    return {
+      ...createDefaultState(),
+      ...parsed,
+      history: [],
+    };
+  } catch {
+    return createDefaultState();
+  }
+}
+
+function savePersistedUserState(state: UserState) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(takeSnapshot(state)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function useCourseStore() {
+  const [dataset, setDataset] = useState<IndexedDataset>(() =>
+    buildIndexedDataset(createEmptyDataset()),
+  );
+  const [datasetLoading, setDatasetLoading] = useState(true);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+
+  const [state, setState] = useState<UserState>(loadPersistedUserState);
+  const [filters, setFilters] = useState<CandidateFilters>({ campus: '', exam: '' });
+  const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    savePersistedUserState(state);
+  }, [state]);
+
+  useEffect(() => {
+    let active = true;
+    runLoadInitialDataset()
+      .then((loaded) => {
+        if (!active) return;
+        setDataset(buildIndexedDataset(loaded));
+      })
+      .finally(() => {
+        if (active) setDatasetLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const flashNotice = useCallback((msg: string) => {
+    setNoticeMessage(msg);
+  }, []);
+
+  const importFile = useCallback(async (file: File): Promise<boolean> => {
+    setImporting(true);
+    setImportError(null);
+    try {
+      const parsed: CourseDataset = await runImportAndSaveFile(file);
+      setDataset(buildIndexedDataset(parsed));
+      setNoticeMessage(`已导入「${file.name}」，共 ${parsed.schedule.length} 条排课记录`);
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '导入失败，请检查文件格式';
+      setImportError(msg);
+      return false;
+    } finally {
+      setImporting(false);
+    }
+  }, []);
+
+  const loadRemote = useCallback(async (url = REMOTE_DATASET_URL) => {
+    if (!url) return false;
+    setImporting(true);
+    setImportError(null);
+    try {
+      const loaded = await runLoadRemoteDataset(url);
+      setDataset(buildIndexedDataset(loaded));
+      setNoticeMessage(`已切换至云端课表「${loaded.meta?.label || '默认学期'}」`);
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '拉取云端课表失败';
+      setImportError(msg);
+      return false;
+    } finally {
+      setImporting(false);
+    }
+  }, []);
+
+  const clearDataset = useCallback(async () => {
+    await runClearLocalDataset();
+    setDataset(buildIndexedDataset(createEmptyDataset()));
+    setNoticeMessage('已清空本地导入的课表数据');
+  }, []);
+
+  const exportJson = useCallback(() => {
+    exportDatasetToJsonFile(dataset.raw);
+  }, [dataset.raw]);
+
+  const setWeek = useCallback((week: number) => {
+    const clamped = Math.max(1, Math.min(20, week));
+    setState((prev) => ({ ...prev, week: clamped }));
+  }, []);
+
+  const loadClassByInput = useCallback(
+    (input: string, append: boolean): string | null => {
+      const trimmed = input.trim();
+      if (!trimmed) {
+        flashNotice('请先输入班级关键词');
+        return null;
+      }
+      const { resolved, ambiguous } = resolveClassInput(dataset, trimmed);
+      if (ambiguous?.length) {
+        flashNotice(`匹配到多个班级，请从下拉建议中点选具体班级：${ambiguous.slice(0, 4).map((c) => c.name).join(' / ')}`);
+        return null;
+      }
+      if (!resolved) return null;
+
+      const fixed = keysForClass(dataset, resolved);
+      const pending = requiredPendingKeysForClass(dataset, resolved);
+      if (!fixed.length && !pending.length) {
+        flashNotice(`未在当前课表中找到「${resolved}」的固定必修课`);
+        return null;
+      }
+
+      if (!append && state.selectedKeys.length > 0) {
+        const ok = window.confirm('确定覆盖当前已选课表？点击取消不会修改现有方案。');
+        if (!ok) return null;
+      }
+
+      setState((prev) => applyLoadClass(dataset, prev, resolved, append));
+      setNoticeMessage(null);
+      return resolved;
+    },
+    [dataset, flashNotice, state.selectedKeys.length],
+  );
+
+  const addPendingCourse = useCallback(
+    (offerKey: string) => setState((prev) => applyAddPendingCourse(dataset, prev, offerKey)),
+    [dataset],
+  );
+
+  const removePendingCourse = useCallback(
+    (offerKey: string) => setState((prev) => applyRemovePendingCourse(dataset, prev, offerKey)),
+    [dataset],
+  );
+
+  const hidePendingRow = useCallback(
+    (rowId: string | number) => setState((prev) => applyHidePendingRow(dataset, prev, rowId)),
+    [dataset],
+  );
+
+  const selectKey = useCallback(
+    (offerKey: string, rowId?: string | number) =>
+      setState((prev) => applySelectKey(dataset, prev, offerKey, rowId)),
+    [dataset],
+  );
+
+  const addKey = useCallback(
+    (offerKey: string) => setState((prev) => applyAddKey(dataset, prev, offerKey)),
+    [dataset],
+  );
+
+  const removeKey = useCallback(
+    (offerKey: string) => setState((prev) => applyRemoveKey(dataset, prev, offerKey)),
+    [dataset],
+  );
+
+  const removeSelectedRow = useCallback(
+    (rowId: string | number) => setState((prev) => applyRemoveSelectedRow(dataset, prev, rowId)),
+    [dataset],
+  );
+
+  const addMooc = useCallback((gid: string) => {
+    setState((prev) => {
+      if (prev.selectedMooc.includes(gid)) return prev;
+      return {
+        ...prev,
+        history: pushUndo(prev),
+        selectedMooc: [...prev.selectedMooc, gid],
+      };
+    });
+  }, []);
+
+  const removeMooc = useCallback((gid: string) => {
+    setState((prev) => ({
+      ...prev,
+      history: pushUndo(prev),
+      selectedMooc: prev.selectedMooc.filter((x) => x !== gid),
+    }));
+  }, []);
+
+  const addDone = useCallback((item: { name: string; credit: number; block: string; note: string }) => {
+    const cleanName = item.name.trim();
+    if (!cleanName || !item.credit) return false;
+    setState((prev) => ({
+      ...prev,
+      history: pushUndo(prev),
+      done: [
+        ...prev.done,
+        {
+          id: Date.now().toString(36),
+          name: cleanName,
+          credit: item.credit,
+          block: item.block,
+          note: item.note.trim(),
+        },
+      ],
+    }));
+    return true;
+  }, []);
+
+  const delDone = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      history: pushUndo(prev),
+      done: prev.done.filter((x) => x.id !== id),
+    }));
+  }, []);
+
+  const setBlockReq = useCallback((block: string, reqCredit: number) => {
+    setState((prev) => ({
+      ...prev,
+      req: { ...prev.req, [block]: reqCredit },
+    }));
+  }, []);
+
+  const undo = useCallback(() => {
+    setState((prev) => applyUndo(prev));
+  }, []);
+
+  return {
+    dataset,
+    datasetLoading,
+    importing,
+    importError,
+    setImportError,
+    noticeMessage,
+    setNoticeMessage,
+    state,
+    filters,
+    setFilters,
+    searchQuery,
+    setSearchQuery,
+    remoteUrl: REMOTE_DATASET_URL,
+    importFile,
+    loadRemote,
+    clearDataset,
+    exportJson,
+    setWeek,
+    loadClassByInput,
+    addPendingCourse,
+    removePendingCourse,
+    hidePendingRow,
+    selectKey,
+    addKey,
+    removeKey,
+    removeSelectedRow,
+    addMooc,
+    removeMooc,
+    addDone,
+    delDone,
+    setBlockReq,
+    undo,
+  };
+}

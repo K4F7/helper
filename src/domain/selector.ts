@@ -1,0 +1,931 @@
+import {
+  blockScopeMode,
+  blockUsesClassScope,
+  classTokenCount,
+  generalBlock,
+  hasTimedRows,
+  inferRowType,
+  isMinorTextRow,
+  isOnlineRows,
+  isPeRow,
+  isRequiredAutoCourse,
+  isRequiredCourse,
+  isUnavailableGeneral,
+  normalizeBlocks,
+  optionLabel,
+  rowBlock,
+  rowOptionLabel,
+} from './classification';
+import {
+  classFieldMatches,
+  classHitRank,
+  classMajorToken,
+  classMatchesSearch,
+  classSearchNorm,
+  rowClassBlob,
+  rowMatchesClassQuery,
+  rowMatchesMajorQuery,
+} from './classMatch';
+import { DEFAULT_BLOCKS } from './constants';
+import {
+  compactCandidateRows,
+  courseIdentity,
+  formatPeriod,
+  isAmbiguousSameCourseGroup,
+  sessionParts,
+  teachingClassKey,
+  teachingClassRawKey,
+} from './courseMeta';
+import { hasAllQ, norm, uniq } from './format';
+import type {
+  CandidateFilters,
+  CandidateItem,
+  ClassEntry,
+  CourseDataset,
+  CourseOffering,
+  DatasetMeta,
+  GeneralCourse,
+  GridScheduleRow,
+  IndexedDataset,
+  IndexedScheduleRow,
+  ScheduleRow,
+  UserState,
+  UserStateSnapshot,
+} from './types';
+
+export const EMPTY_FILTERS: CandidateFilters = { campus: '', exam: '' };
+
+export function createEmptyDataset(): CourseDataset {
+  return {
+    blocks: [...DEFAULT_BLOCKS],
+    classes: [],
+    schedule: [],
+    generalCourses: [],
+    meta: {
+      label: '未导入课表',
+      source: 'empty',
+      updatedAt: '',
+    },
+  };
+}
+
+export function createDefaultState(): UserState {
+  return {
+    week: 1,
+    currentClass: '',
+    requiredSeededClass: '',
+    selectedKeys: [],
+    selectedRowIds: [],
+    hiddenPendingRowIds: [],
+    pendingKeys: [],
+    selectedMooc: [],
+    done: [],
+    req: {},
+    history: [],
+  };
+}
+
+export function takeSnapshot(state: UserState): UserStateSnapshot {
+  return {
+    week: state.week,
+    currentClass: state.currentClass,
+    requiredSeededClass: state.requiredSeededClass,
+    selectedKeys: [...state.selectedKeys],
+    selectedRowIds: [...state.selectedRowIds],
+    hiddenPendingRowIds: [...state.hiddenPendingRowIds],
+    pendingKeys: [...state.pendingKeys],
+    selectedMooc: [...state.selectedMooc],
+    done: state.done.map((d) => ({ ...d })),
+    req: { ...state.req },
+  };
+}
+
+export function pushUndo(state: UserState): readonly UserStateSnapshot[] {
+  const next = [...state.history, takeSnapshot(state)];
+  return next.length > 30 ? next.slice(next.length - 30) : next;
+}
+
+export function buildIndexedDataset(raw: CourseDataset): IndexedDataset {
+  const offerMap = new Map<
+    string,
+    {
+      offerKey: string;
+      code: string;
+      name: string;
+      credit: number;
+      teacher: string;
+      category: string;
+      block: string;
+      type: string;
+      exam: string;
+      classText: string;
+      searchText: string;
+      rows: IndexedScheduleRow[];
+      campus: Set<string>;
+      places: Set<string>;
+      times: Set<string>;
+    }
+  >();
+
+  const schedule: IndexedScheduleRow[] = raw.schedule.map((item) => {
+    const displayBlock = rowBlock(item);
+    const row: IndexedScheduleRow = {
+      ...item,
+      displayBlock,
+      type: item.type || inferRowType(item),
+    };
+
+    let offer = offerMap.get(row.offerKey);
+    if (!offer) {
+      offer = {
+        offerKey: row.offerKey,
+        code: row.code,
+        name: row.name,
+        credit: Number(row.credit) || 0,
+        teacher: row.teacher,
+        category: row.category,
+        block: displayBlock,
+        type: row.type,
+        exam: row.exam || '',
+        classText: row.classText,
+        searchText: '',
+        rows: [],
+        campus: new Set(),
+        places: new Set(),
+        times: new Set(),
+      };
+      offerMap.set(row.offerKey, offer);
+    }
+
+    offer.rows.push(row);
+    offer.searchText += ` ${row.searchText || ''}`;
+    if (row.campus) offer.campus.add(row.campus);
+    if (row.place) offer.places.add(row.place);
+    if (row.periodRaw) offer.times.add(`${row.weeksRaw || ''} ${row.periodRaw}`.trim());
+
+    return row;
+  });
+
+  const finalOfferMap = new Map<string, CourseOffering>();
+  for (const [k, o] of offerMap) {
+    finalOfferMap.set(k, {
+      ...o,
+      campus: [...o.campus],
+      places: [...o.places],
+      times: [...o.times],
+    });
+  }
+
+  const offerings = [...finalOfferMap.values()];
+  const blocks = normalizeBlocks([
+    ...raw.blocks,
+    ...schedule.map((r) => r.displayBlock),
+    ...raw.generalCourses.map((g) => generalBlock(g)),
+  ]);
+
+  const meta: DatasetMeta = raw.meta ?? {
+    label: schedule.length ? `已加载 ${schedule.length} 条排课` : '未导入课表',
+    source: schedule.length ? 'local-json' : 'empty',
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    raw,
+    meta,
+    schedule,
+    general: raw.generalCourses,
+    classes: raw.classes,
+    blocks,
+    offerMap: finalOfferMap,
+    offerings,
+    campuses: uniq(schedule.map((r) => r.campus)),
+    exams: uniq(schedule.map((r) => r.exam)),
+  };
+}
+
+export function activeClassQuery(state: UserState): string {
+  return state.currentClass.trim();
+}
+
+export function activeMajorQuery(state: UserState): string {
+  return classMajorToken(activeClassQuery(state));
+}
+
+export function weekOK(row: ScheduleRow, week: number): boolean {
+  return !row.weeks.length || row.weeks.includes(week);
+}
+
+export function rowMatchesActiveClass(row: ScheduleRow, state: UserState): boolean {
+  const q = activeClassQuery(state);
+  if (!q) return true;
+  if (!rowClassBlob(row).trim()) return true;
+  return rowMatchesClassQuery(row, q);
+}
+
+export function rowMatchesActiveScope(
+  row: ScheduleRow,
+  state: UserState,
+  scope = blockScopeMode(rowBlock(row)),
+): boolean {
+  if (scope === 'open') return true;
+  if (scope === 'major') return rowMatchesMajorQuery(row, activeMajorQuery(state));
+  return rowMatchesActiveClass(row, state);
+}
+
+export function rowAllowedForActiveClass(row: ScheduleRow, state: UserState): boolean {
+  return !isMinorTextRow(row) && rowMatchesActiveScope(row, state);
+}
+
+export function rowsForOfferingScoped(
+  offering: CourseOffering,
+  state: UserState,
+  filters: CandidateFilters = EMPTY_FILTERS,
+  weekOnly = false,
+): IndexedScheduleRow[] {
+  const scope = blockScopeMode(offering.block);
+  return offering.rows.filter(
+    (row) =>
+      !isMinorTextRow(row) &&
+      (!filters.campus || row.campus === filters.campus) &&
+      (!filters.exam || row.exam === filters.exam) &&
+      (!weekOnly || weekOK(row, state.week)) &&
+      rowMatchesActiveScope(row, state, scope),
+  );
+}
+
+export function offerAllowedForActiveClass(
+  offering: CourseOffering | undefined,
+  state: UserState,
+  filters: CandidateFilters = EMPTY_FILTERS,
+): boolean {
+  if (!offering) return false;
+  return rowsForOfferingScoped(offering, state, filters).length > 0;
+}
+
+export function classHits(dataset: IndexedDataset, query: string): ClassEntry[] {
+  if (!norm(query)) return [];
+  return dataset.classes
+    .filter((c) => classMatchesSearch(c.name, query))
+    .sort(
+      (a, b) =>
+        classHitRank(a.name, query) - classHitRank(b.name, query) ||
+        a.name.length - b.name.length ||
+        a.name.localeCompare(b.name, 'zh-Hans-CN'),
+    )
+    .slice(0, 30);
+}
+
+export function resolveClassInput(dataset: IndexedDataset, query: string): { resolved: string; ambiguous?: ClassEntry[] } {
+  const exact = dataset.classes.find(
+    (c) => norm(c.name) === norm(query) || classSearchNorm(c.name) === classSearchNorm(query),
+  );
+  if (exact) return { resolved: exact.name };
+  const hits = classHits(dataset, query);
+  if (hits.length === 1) return { resolved: hits[0].name };
+  if (hits.length > 1) return { resolved: '', ambiguous: hits.slice(0, 8) };
+  return { resolved: query.trim() };
+}
+
+export function selectedOfferings(dataset: IndexedDataset, state: UserState): CourseOffering[] {
+  return state.selectedKeys
+    .map((key) => dataset.offerMap.get(key))
+    .filter((o): o is CourseOffering => Boolean(o && offerAllowedForActiveClass(o, state)));
+}
+
+export function selectedRows(dataset: IndexedDataset, state: UserState): IndexedScheduleRow[] {
+  const keySet = new Set(state.selectedKeys);
+  const rowSet = new Set(state.selectedRowIds.map(String));
+  const offersWithPickedRows = new Set(
+    dataset.schedule.filter((r) => rowSet.has(String(r.id))).map((r) => r.offerKey),
+  );
+  return dataset.schedule.filter(
+    (r) =>
+      keySet.has(r.offerKey) &&
+      rowAllowedForActiveClass(r, state) &&
+      (!offersWithPickedRows.has(r.offerKey) || rowSet.has(String(r.id))),
+  );
+}
+
+export function pendingOfferKeys(dataset: IndexedDataset, state: UserState): string[] {
+  return uniq(
+    state.pendingKeys.filter((key) => {
+      const offer = dataset.offerMap.get(key);
+      return Boolean(offer && offerAllowedForActiveClass(offer, state) && !state.selectedKeys.includes(key));
+    }),
+  );
+}
+
+export function pendingRows(dataset: IndexedDataset, state: UserState): GridScheduleRow[] {
+  const set = new Set(pendingOfferKeys(dataset, state));
+  const hidden = new Set(state.hiddenPendingRowIds.map(String));
+  return dataset.schedule
+    .filter((r) => set.has(r.offerKey) && !hidden.has(String(r.id)))
+    .map((r) => ({ ...r, _pending: true }));
+}
+
+export function gridRows(dataset: IndexedDataset, state: UserState): GridScheduleRow[] {
+  return [
+    ...selectedRows(dataset, state).map((r) => ({ ...r, _pending: false })),
+    ...pendingRows(dataset, state),
+  ];
+}
+
+export function selectedGeneral(dataset: IndexedDataset, state: UserState): GeneralCourse[] {
+  const set = new Set(state.selectedMooc);
+  return dataset.general.filter((g) => set.has(g.gid));
+}
+
+export function visibleRows(dataset: IndexedDataset, state: UserState): IndexedScheduleRow[] {
+  return selectedRows(dataset, state).filter((r) => weekOK(r, state.week));
+}
+
+export function teachingClassRows(
+  dataset: IndexedDataset,
+  state: UserState,
+  row: ScheduleRow,
+): IndexedScheduleRow[] {
+  const key = teachingClassKey(row);
+  return dataset.schedule
+    .filter((x) => teachingClassKey(x) === key && rowAllowedForActiveClass(x, state))
+    .sort(
+      (a, b) =>
+        (a.weekday || 9) - (b.weekday || 9) ||
+        (a.start || 99) - (b.start || 99) ||
+        String(a.periodRaw || '').localeCompare(String(b.periodRaw || ''), 'zh-Hans-CN'),
+    );
+}
+
+export function teachingClassLabel(
+  dataset: IndexedDataset,
+  state: UserState,
+  row: ScheduleRow,
+): string {
+  const raw = teachingClassRawKey(row);
+  if (!raw) return '';
+  const tail = raw.match(/(\d+)$/);
+  if (tail) return `班${Number(tail[1])}`;
+  const keys = uniq(
+    dataset.schedule
+      .filter((x) => x.code === row.code && x.name === row.name && rowAllowedForActiveClass(x, state))
+      .map(teachingClassRawKey),
+  );
+  if (keys.length <= 1) return '';
+  const idx = keys.indexOf(raw);
+  return idx >= 0 ? `班${idx + 1}` : '';
+}
+
+export function keysForClass(dataset: IndexedDataset, query: string): string[] {
+  const matched = dataset.schedule.filter((r) => rowMatchesClassQuery(r, query) && isRequiredAutoCourse(r));
+  const groups = new Map<string, IndexedScheduleRow[]>();
+  for (const row of matched) {
+    const key = courseIdentity(row);
+    const list = groups.get(key) ?? [];
+    list.push(row);
+    groups.set(key, list);
+  }
+  const keys: string[] = [];
+  for (const rows of groups.values()) {
+    if (isAmbiguousSameCourseGroup(rows)) continue;
+    keys.push(...rows.map((r) => r.offerKey));
+  }
+  return uniq(keys);
+}
+
+export function requiredPendingKeysForClass(dataset: IndexedDataset, query: string): string[] {
+  const matched = dataset.schedule.filter(
+    (r) => rowMatchesClassQuery(r, query) && isRequiredCourse(r) && !isMinorTextRow(r),
+  );
+  const groups = new Map<string, IndexedScheduleRow[]>();
+  for (const row of matched) {
+    const key = courseIdentity(row);
+    const list = groups.get(key) ?? [];
+    list.push(row);
+    groups.set(key, list);
+  }
+  const keys: string[] = [];
+  for (const rows of groups.values()) {
+    const broad = rows.some((r) => classTokenCount(r.classText) > 12);
+    if (rows.some(isPeRow) || isAmbiguousSameCourseGroup(rows) || broad) {
+      keys.push(...rows.map((r) => r.offerKey));
+    }
+  }
+  return uniq(keys);
+}
+
+export interface PendingCourseGroup {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly block: string;
+  readonly keys: readonly string[];
+  readonly options: number;
+  readonly periods: readonly string[];
+  readonly teachers: readonly string[];
+  readonly kind: 'planned' | 'required';
+}
+
+export function pendingCourseGroups(dataset: IndexedDataset, state: UserState): PendingCourseGroup[] {
+  const groups = new Map<
+    string,
+    { id: string; code: string; name: string; block: string; keys: string[]; periods: string[]; teachers: string[] }
+  >();
+
+  for (const key of pendingOfferKeys(dataset, state)) {
+    const offer = dataset.offerMap.get(key);
+    if (!offer) continue;
+    const id = courseIdentity(offer);
+    const group = groups.get(id) ?? {
+      id,
+      code: offer.code,
+      name: offer.name,
+      block: offer.block,
+      keys: [],
+      periods: [],
+      teachers: [],
+    };
+    group.keys.push(key);
+    group.teachers.push(offer.teacher);
+    for (const row of rowsForOfferingScoped(offer, state)) {
+      group.periods.push(formatPeriod(row));
+    }
+    groups.set(id, group);
+  }
+
+  return [...groups.values()].map((g) => ({
+    ...g,
+    options: uniq(g.keys).length,
+    periods: uniq(g.periods).slice(0, 5),
+    teachers: uniq(g.teachers).slice(0, 3),
+    kind: 'planned',
+  }));
+}
+
+export function ambiguousRequiredGroups(dataset: IndexedDataset, state: UserState): PendingCourseGroup[] {
+  const q = activeClassQuery(state);
+  if (!q) return [];
+  const matched = dataset.schedule.filter(
+    (r) =>
+      [r.classText, r.adminClass, r.groupName].some((x) => classFieldMatches(x, q)) &&
+      isRequiredCourse(r) &&
+      !isMinorTextRow(r),
+  );
+  const groups = new Map<string, IndexedScheduleRow[]>();
+  for (const row of matched) {
+    const key = courseIdentity(row);
+    const list = groups.get(key) ?? [];
+    list.push(row);
+    groups.set(key, list);
+  }
+
+  const out: PendingCourseGroup[] = [];
+  const activePending = pendingOfferKeys(dataset, state);
+  for (const [id, rows] of groups) {
+    const offerKeys = uniq(rows.map((r) => r.offerKey));
+    if (offerKeys.length <= 1) continue;
+    const first = rows[0];
+    const alreadyPicked = [...state.selectedKeys, ...activePending].some((key) => {
+      const offer = dataset.offerMap.get(key);
+      return offer && courseIdentity(offer) === id;
+    });
+    if (alreadyPicked) continue;
+    out.push({
+      id,
+      code: first.code,
+      name: first.name,
+      block: rowBlock(first),
+      keys: offerKeys,
+      options: offerKeys.length,
+      teachers: uniq(rows.map((r) => r.teacher)).slice(0, 3),
+      periods: uniq(rows.map((r) => formatPeriod(r))).slice(0, 4),
+      kind: 'required',
+    });
+  }
+  return out;
+}
+
+export function selectedStats(dataset: IndexedDataset, state: UserState): {
+  credits: number;
+  count: number;
+  offline: number;
+  online: number;
+} {
+  const off = selectedOfferings(dataset, state);
+  const mo = selectedGeneral(dataset, state);
+  const seen = new Set<string>();
+  let credits = 0;
+  let count = 0;
+  let offline = 0;
+  let online = 0;
+
+  for (const o of off) {
+    const key = `${o.code || ''}|${o.name || ''}`;
+    if (!key.trim() || seen.has(key)) continue;
+    seen.add(key);
+    credits += Number(o.credit) || 0;
+    count += 1;
+    const rows = rowsForOfferingScoped(o, state);
+    if (isOnlineRows(rows)) online += 1;
+    else offline += 1;
+  }
+
+  for (const g of mo) {
+    const key = `mooc|${g.code || g.gid}|${g.name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    credits += Number(g.credit) || 0;
+    count += 1;
+    if (g.online) online += 1;
+    else offline += 1;
+  }
+
+  return { credits, count, offline, online };
+}
+
+export function directSelectOffering(
+  offering: CourseOffering,
+  state: UserState,
+  filters: CandidateFilters = EMPTY_FILTERS,
+): boolean {
+  const rows = rowsForOfferingScoped(offering, state, filters);
+  return rows.length > 0 && isOnlineRows(rows) && !hasTimedRows(rows);
+}
+
+export function directSelectCandidate(item: CandidateItem): boolean {
+  return (
+    item.kind === 'course' &&
+    item.online &&
+    !item.sessions.some((s) => s.weekday > 0 && s.start > 0 && s.end > 0)
+  );
+}
+
+export function blockCandidates(
+  dataset: IndexedDataset,
+  state: UserState,
+  block: string,
+  query: string,
+  filters: CandidateFilters = EMPTY_FILTERS,
+): CandidateItem[] {
+  const grouped = new Map<
+    string,
+    { base: CourseOffering; rows: IndexedScheduleRow[]; teachers: string[]; keys: string[] }
+  >();
+
+  for (const offer of dataset.offerings) {
+    const rows = rowsForOfferingScoped(offer, state, filters);
+    if (
+      !(
+        offer.block === block &&
+        rows.length &&
+        hasAllQ(
+          [
+            offer.name,
+            offer.code,
+            offer.teacher,
+            offer.category,
+            offer.block,
+            offer.exam,
+            ...rows.flatMap((r) => [r.classText, r.className, r.place, r.unit, r.campus]),
+          ],
+          query,
+        )
+      )
+    ) {
+      continue;
+    }
+
+    const id = `${offer.block}|${courseIdentity(offer)}`;
+    const group = grouped.get(id) ?? { base: offer, rows: [], teachers: [], keys: [] };
+    group.rows.push(...rows);
+    group.teachers.push(offer.teacher);
+    group.keys.push(offer.offerKey);
+    grouped.set(id, group);
+  }
+
+  const pendingKeys = pendingOfferKeys(dataset, state);
+  const courseItems: CandidateItem[] = [...grouped.values()].map((group) => {
+    const offer = group.base;
+    const rows = compactCandidateRows(group.rows);
+    const campus = uniq(rows.map((r) => r.campus));
+    const places = uniq(rows.map((r) => r.place)).slice(0, 3);
+    const classTexts = uniq(rows.map((r) => r.classText));
+    const online = isOnlineRows(rows);
+    const opts = uniq(rows.map((r) => rowOptionLabel(r)));
+    const id = courseIdentity(offer);
+
+    return {
+      kind: 'course',
+      key: offer.offerKey,
+      code: offer.code,
+      name: offer.name,
+      teacher: uniq(group.teachers).join('、') || '未列教师',
+      credit: offer.credit,
+      block: offer.block,
+      category: offer.category,
+      exam: offer.exam,
+      option: opts.length > 1 ? `${opts.length} 个项目/教学班` : optionLabel(offer, rows),
+      online,
+      webType: online ? '校内网课' : '',
+      sessions: rows.map(sessionParts),
+      place: [campus.join('/'), places.join('、')].filter(Boolean).join(' · '),
+      classText: classTexts.join('；'),
+      classScoped: blockUsesClassScope(offer.block),
+      pending: pendingKeys.some((k) => courseIdentity(dataset.offerMap.get(k)) === id),
+      selected: state.selectedKeys.some((k) => courseIdentity(dataset.offerMap.get(k)) === id),
+    };
+  });
+
+  const generalItems: CandidateItem[] = dataset.general
+    .filter(
+      (g) =>
+        g.online &&
+        g.forGrade24 &&
+        generalBlock(g) === block &&
+        !isUnavailableGeneral(g) &&
+        hasAllQ([g.searchText, g.name, g.code, g.owner], query),
+    )
+    .map((g) => ({
+      kind: 'general',
+      key: g.gid,
+      code: g.code,
+      name: g.name,
+      teacher: g.owner || '校外网课/MOOC',
+      credit: g.credit,
+      block: generalBlock(g),
+      category: '校外网课/MOOC',
+      exam: '',
+      option: '线上课程',
+      online: true,
+      webType: '校外网课',
+      sessions: [],
+      place: '',
+      classText: '',
+      added: state.selectedMooc.includes(g.gid),
+    }));
+
+  return [...courseItems, ...generalItems].sort((a, b) =>
+    a.name.localeCompare(b.name, 'zh-Hans-CN'),
+  );
+}
+
+export function quickCourseHits(
+  dataset: IndexedDataset,
+  state: UserState,
+  query: string,
+  filters: CandidateFilters = EMPTY_FILTERS,
+) {
+  if (!norm(query)) return [];
+  const grouped = new Map<
+    string,
+    {
+      name: string;
+      offerKey: string;
+      block: string;
+      credit: number;
+      teachers: string[];
+      blocks: string[];
+      count: number;
+    }
+  >();
+
+  for (const offer of dataset.offerings) {
+    const rows = rowsForOfferingScoped(offer, state, filters);
+    if (!(rows.length && hasAllQ([offer.name, offer.code, offer.teacher], query))) continue;
+    const key = norm(offer.name);
+    const group = grouped.get(key) ?? {
+      name: offer.name,
+      offerKey: offer.offerKey,
+      block: offer.block,
+      credit: offer.credit,
+      teachers: [],
+      blocks: [],
+      count: 0,
+    };
+    group.teachers.push(offer.teacher);
+    group.blocks.push(offer.block);
+    group.count += 1;
+    grouped.set(key, group);
+  }
+
+  return [...grouped.values()]
+    .map((group) => ({
+      ...group,
+      teacher: uniq(group.teachers).slice(0, 3).join('、') || '未列教师',
+      block: uniq(group.blocks)[0] || '其他课程',
+      blockCount: uniq(group.blocks).length,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
+    .slice(0, 12);
+}
+
+export function quickGeneralHits(dataset: IndexedDataset, query: string): GeneralCourse[] {
+  if (!norm(query)) return [];
+  return dataset.general
+    .filter(
+      (g) =>
+        g.online &&
+        g.forGrade24 &&
+        !isUnavailableGeneral(g) &&
+        hasAllQ([g.name, g.code, g.owner], query),
+    )
+    .slice(0, 8);
+}
+
+function dropCourseFrom(dataset: IndexedDataset, list: readonly string[], id: string): string[] {
+  return list.filter((key) => {
+    const offer = dataset.offerMap.get(key);
+    return !offer || courseIdentity(offer) !== id;
+  });
+}
+
+function dropRowIdsForCourse(dataset: IndexedDataset, rowIds: readonly string[], id: string): string[] {
+  return rowIds.filter((rowId) => {
+    const row = dataset.schedule.find((x) => String(x.id) === String(rowId));
+    const offer = row ? dataset.offerMap.get(row.offerKey) : undefined;
+    return !offer || courseIdentity(offer) !== id;
+  });
+}
+
+export function applyLoadClass(
+  dataset: IndexedDataset,
+  state: UserState,
+  className: string,
+  append: boolean,
+): UserState {
+  const keys = keysForClass(dataset, className);
+  const pending = requiredPendingKeysForClass(dataset, className);
+  const nextBase: UserState = {
+    ...state,
+    currentClass: className,
+    requiredSeededClass: className,
+    history: pushUndo(state),
+  };
+
+  const keep = append
+    ? state.selectedKeys.filter((k) => offerAllowedForActiveClass(dataset.offerMap.get(k), nextBase))
+    : [];
+  const keepPending = append ? pendingOfferKeys(dataset, nextBase) : [];
+
+  return {
+    ...nextBase,
+    selectedKeys: append ? uniq([...keep, ...keys]) : keys,
+    pendingKeys: uniq([...(append ? keepPending : []), ...pending]),
+    selectedRowIds: state.selectedRowIds.filter((id) => {
+      const row = dataset.schedule.find((x) => String(x.id) === String(id));
+      return Boolean(row && rowAllowedForActiveClass(row, nextBase));
+    }),
+  };
+}
+
+export function applyAddPendingCourse(
+  dataset: IndexedDataset,
+  state: UserState,
+  offerKey: string,
+): UserState {
+  const base = dataset.offerMap.get(offerKey);
+  if (!base || !offerAllowedForActiveClass(base, state)) return state;
+  if (directSelectOffering(base, state)) {
+    return applyAddKey(dataset, state, offerKey);
+  }
+  const id = courseIdentity(base);
+  const sameKeys = dataset.offerings
+    .filter((o) => o.block === base.block && courseIdentity(o) === id && rowsForOfferingScoped(o, state).length > 0)
+    .map((o) => o.offerKey);
+
+  return {
+    ...state,
+    history: pushUndo(state),
+    selectedKeys: dropCourseFrom(dataset, state.selectedKeys, id),
+    selectedRowIds: dropRowIdsForCourse(dataset, state.selectedRowIds, id),
+    hiddenPendingRowIds: dropRowIdsForCourse(dataset, state.hiddenPendingRowIds, id),
+    pendingKeys: uniq([...dropCourseFrom(dataset, state.pendingKeys, id), ...sameKeys]),
+  };
+}
+
+export function applyRemovePendingCourse(
+  dataset: IndexedDataset,
+  state: UserState,
+  offerKey: string,
+): UserState {
+  const base = dataset.offerMap.get(offerKey);
+  if (!base) return state;
+  const id = courseIdentity(base);
+  return {
+    ...state,
+    history: pushUndo(state),
+    pendingKeys: dropCourseFrom(dataset, state.pendingKeys, id),
+    hiddenPendingRowIds: dropRowIdsForCourse(dataset, state.hiddenPendingRowIds, id),
+  };
+}
+
+export function applyHidePendingRow(
+  dataset: IndexedDataset,
+  state: UserState,
+  rowId: string | number,
+): UserState {
+  const row = dataset.schedule.find((x) => String(x.id) === String(rowId));
+  if (!row) return state;
+  const groupIds = teachingClassRows(dataset, state, row).map((x) => String(x.id));
+  return {
+    ...state,
+    history: pushUndo(state),
+    hiddenPendingRowIds: uniq([...state.hiddenPendingRowIds.map(String), ...groupIds]),
+  };
+}
+
+export function applySelectKey(
+  dataset: IndexedDataset,
+  state: UserState,
+  offerKey: string,
+  rowId?: string | number,
+): UserState {
+  const base = dataset.offerMap.get(offerKey);
+  if (!base || !offerAllowedForActiveClass(base, state)) return state;
+  const id = courseIdentity(base);
+  const picked = rowId !== undefined ? dataset.schedule.find((x) => String(x.id) === String(rowId)) : undefined;
+  const groupRows = picked ? teachingClassRows(dataset, state, picked) : [];
+  const rowIds = picked ? groupRows.map((x) => String(x.id)) : [];
+  const keys = picked ? uniq(groupRows.map((x) => x.offerKey)) : [offerKey];
+
+  return {
+    ...state,
+    history: pushUndo(state),
+    selectedKeys: uniq([...dropCourseFrom(dataset, state.selectedKeys, id), ...keys]),
+    selectedRowIds: uniq([...dropRowIdsForCourse(dataset, state.selectedRowIds, id), ...rowIds]),
+    hiddenPendingRowIds: dropRowIdsForCourse(dataset, state.hiddenPendingRowIds, id),
+    pendingKeys: dropCourseFrom(dataset, state.pendingKeys, id),
+  };
+}
+
+export function applyAddKey(
+  dataset: IndexedDataset,
+  state: UserState,
+  offerKey: string,
+): UserState {
+  const next = dataset.offerMap.get(offerKey);
+  if (!next || !offerAllowedForActiveClass(next, state)) return state;
+  const id = courseIdentity(next);
+  return {
+    ...state,
+    history: pushUndo(state),
+    selectedKeys: uniq([...dropCourseFrom(dataset, state.selectedKeys, id), offerKey]),
+    pendingKeys: dropCourseFrom(dataset, state.pendingKeys, id),
+    selectedRowIds: dropRowIdsForCourse(dataset, state.selectedRowIds, id),
+    hiddenPendingRowIds: dropRowIdsForCourse(dataset, state.hiddenPendingRowIds, id),
+  };
+}
+
+export function applyRemoveKey(
+  dataset: IndexedDataset,
+  state: UserState,
+  offerKey: string,
+): UserState {
+  const base = dataset.offerMap.get(offerKey);
+  if (!base) {
+    return {
+      ...state,
+      history: pushUndo(state),
+      selectedKeys: state.selectedKeys.filter((x) => x !== offerKey),
+    };
+  }
+  const id = courseIdentity(base);
+  return {
+    ...state,
+    history: pushUndo(state),
+    selectedKeys: dropCourseFrom(dataset, state.selectedKeys, id),
+    selectedRowIds: dropRowIdsForCourse(dataset, state.selectedRowIds, id),
+    pendingKeys: dropCourseFrom(dataset, state.pendingKeys, id),
+    hiddenPendingRowIds: dropRowIdsForCourse(dataset, state.hiddenPendingRowIds, id),
+  };
+}
+
+export function applyRemoveSelectedRow(
+  dataset: IndexedDataset,
+  state: UserState,
+  rowId: string | number,
+): UserState {
+  const row = dataset.schedule.find((x) => String(x.id) === String(rowId));
+  if (!row) return state;
+  const base = dataset.offerMap.get(row.offerKey);
+  const id = courseIdentity(base);
+  const removeIds = new Set(teachingClassRows(dataset, state, row).map((x) => String(x.id)));
+  const current = selectedRows(dataset, state).filter(
+    (x) => courseIdentity(dataset.offerMap.get(x.offerKey)) === id,
+  );
+  const rest = current.filter((x) => !removeIds.has(String(x.id)));
+
+  return {
+    ...state,
+    history: pushUndo(state),
+    selectedKeys: uniq([...dropCourseFrom(dataset, state.selectedKeys, id), ...rest.map((x) => x.offerKey)]),
+    selectedRowIds: uniq([...dropRowIdsForCourse(dataset, state.selectedRowIds, id), ...rest.map((x) => String(x.id))]),
+  };
+}
+
+export function applyUndo(state: UserState): UserState {
+  if (!state.history.length) return state;
+  const prev = state.history[state.history.length - 1];
+  return {
+    ...prev,
+    history: state.history.slice(0, -1),
+  };
+}
