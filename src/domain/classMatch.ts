@@ -42,23 +42,46 @@ export function classHitRank(name: string, query: string): number {
   return 2;
 }
 
-export function classMajorToken(text: string): string {
-  return String(text || '')
-    .trim()
-    .replace(/[-－]\d+$/, '')
-    .replace(/\d+$/, '')
-    .trim();
+export function parseClassMeta(text: string): { readonly grade: string; readonly major: string } {
+  const s = String(text || '').trim();
+  if (!s) return { grade: '', major: '' };
+  // Pattern 1: Leading 2-digit grade, e.g. "25会计学S1班", "25软件工程(VR)UC1班"
+  const lead = s.match(/^(\d{2})(.+?)(?:[A-Z]+\d+班|\d+班)$/);
+  if (lead) {
+    return { grade: lead[1], major: lead[2].trim() };
+  }
+  // Pattern 2: Trailing grade+class digits, e.g. "软件工程241", "软件工程2512", "金融学(CFA方向)241-0"
+  const trail = s.match(/^(.+?)(\d{2})\d{1,2}(?:[-－]\d+)?$/);
+  if (trail) {
+    return { grade: trail[2], major: trail[1].trim() };
+  }
+  return { grade: '', major: s.replace(/[-－]\d+$/, '').replace(/\d+$/, '').trim() };
 }
 
-export function classFieldMajorMatches(text: string | undefined, major: string): boolean {
-  const target = norm(major);
-  if (!target) return false;
+export function classMajorToken(text: string): string {
+  return parseClassMeta(text).major;
+}
+
+export function classGradeToken(text: string): string {
+  return parseClassMeta(text).grade;
+}
+
+export function classFieldGradeMajorMatches(
+  text: string | undefined,
+  major: string,
+  grade: string,
+): boolean {
+  const targetMajor = norm(major);
+  if (!targetMajor) return false;
   const raw = String(text || '');
-  const tokens = raw
-    .split(/[,;\s，；、/]+/)
-    .map((x) => classMajorToken(x))
-    .filter(Boolean);
-  return tokens.some((token) => norm(token) === target);
+  const tokens = raw.split(/[,;\s，；、/]+/).map((s) => s.trim()).filter(Boolean);
+  return tokens.some((tok) => {
+    const meta = parseClassMeta(tok);
+    if (norm(meta.major) !== targetMajor) return false;
+    // Strict grade isolation: never mix 24/25/26 grades!
+    if (grade && meta.grade && meta.grade !== grade) return false;
+    return true;
+  });
 }
 
 export function rowClassBlob(row: ScheduleRow): string {
@@ -85,7 +108,7 @@ export function rowMatchesClassQuery(row: ScheduleRow, query: string): boolean {
   ].some((field) => classFieldMatches(field, query));
 }
 
-export function rowMatchesMajorQuery(row: ScheduleRow, major: string): boolean {
+export function rowMatchesGradeMajorQuery(row: ScheduleRow, major: string, grade: string): boolean {
   if (!major) return true;
   if (!rowClassBlob(row).trim()) return true;
   return [
@@ -95,5 +118,5 @@ export function rowMatchesMajorQuery(row: ScheduleRow, major: string): boolean {
     row.mainClass,
     row.className,
     row.classGroup,
-  ].some((field) => classFieldMajorMatches(field, major));
+  ].some((field) => classFieldGradeMajorMatches(field, major, grade));
 }

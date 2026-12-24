@@ -1,6 +1,27 @@
 import { MAJOR_CHOICE_BLOCKS, OPEN_CHOICE_BLOCKS } from './constants';
 import type { CandidateItem, CourseOffering, GeneralCourse, ScheduleRow } from './types';
 
+export function isSchoolMoocCode(code: string | undefined): boolean {
+  return String(code || '').trim().startsWith('15');
+}
+
+export function isExternalOnlineCode(code: string | undefined): boolean {
+  return String(code || '').trim().startsWith('16');
+}
+
+export type WorkflowGroup = 'locked' | 'round1' | 'round2' | 'online';
+
+export function isMajorElectiveRow(row: Pick<ScheduleRow, 'category' | 'block'>): boolean {
+  const cat = String(row.category || '');
+  return (
+    cat.includes('专业方向') ||
+    cat.includes('学科开放') ||
+    cat.includes('专业限选') ||
+    row.block === '专业方向选修课' ||
+    row.block === '学科开放选修课'
+  );
+}
+
 export function isPeRow(row: Pick<ScheduleRow, 'category' | 'unit' | 'name'>): boolean {
   const cat = String(row.category || '');
   const unit = String(row.unit || '');

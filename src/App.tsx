@@ -5,12 +5,13 @@ import { MiniTimetable } from '@/components/MiniTimetable';
 import { OnboardingFlow } from '@/components/OnboardingFlow';
 import { SetupDialog } from '@/components/SetupDialog';
 import { TopBar } from '@/components/TopBar';
+import type { WorkflowTab } from '@/domain/selector';
 import { useCourseStore } from '@/store/useCourseStore';
 
 export function App() {
   const store = useCourseStore();
 
-  const [activeTab, setActiveTab] = useState('');
+  const [activeTab, setActiveTab] = useState<WorkflowTab>('round1');
   const [hoveredPreview, setHoveredPreview] = useState<TimetablePreview | null>(null);
   const [drawer, setDrawer] = useState<DetailDrawerState>({ kind: 'closed' });
   const [setupOpen, setSetupOpen] = useState(false);

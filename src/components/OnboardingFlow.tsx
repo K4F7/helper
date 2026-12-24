@@ -1,6 +1,6 @@
 import { ArrowLeft, Check, CloudDownload, FileSpreadsheet, Search, Upload } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { classMajorToken } from '@/domain/classMatch';
+import { parseClassMeta } from '@/domain/classMatch';
 import { classHits } from '@/domain/selector';
 import type { IndexedDataset } from '@/domain/types';
 import { Button } from './ui/button';
@@ -29,14 +29,29 @@ export function OnboardingFlow({
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
-  const [majorQuery, setMajorQuery] = useState('');
+  const [selectedGrade, setSelectedGrade] = useState('');
   const [selectedMajor, setSelectedMajor] = useState('');
+  const [query, setQuery] = useState('');
 
-  // Group classes by major token
+  // Extract all available grades sorted descending (26, 25, 24, 23...)
+  const grades = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of dataset.classes) {
+      const { grade } = parseClassMeta(c.name);
+      if (grade) set.add(grade);
+    }
+    return [...set].sort((a, b) => Number(b) - Number(a));
+  }, [dataset.classes]);
+
+  const effectiveGrade = selectedGrade || grades[0] || '';
+
+  // Majors strictly within the selected grade
   const majorGroups = useMemo(() => {
     const map = new Map<string, Array<{ name: string; count: number }>>();
     for (const item of dataset.classes) {
-      const major = classMajorToken(item.name) || item.name;
+      const meta = parseClassMeta(item.name);
+      if (effectiveGrade && meta.grade && meta.grade !== effectiveGrade) continue;
+      const major = meta.major || item.name;
       const list = map.get(major) ?? [];
       list.push(item);
       map.set(major, list);
@@ -46,22 +61,25 @@ export function OnboardingFlow({
       .map(([major, classes]) => ({
         major,
         classes: classes.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN')),
-        total: classes.length,
       }))
       .sort((a, b) => a.major.localeCompare(b.major, 'zh-Hans-CN'));
-  }, [dataset.classes]);
+  }, [dataset.classes, effectiveGrade]);
 
-  // Direct class matches if user types a class number (e.g. "软工241")
   const directClassMatches = useMemo(() => {
-    if (!majorQuery.trim()) return [];
-    return classHits(dataset, majorQuery).slice(0, 12);
-  }, [dataset, majorQuery]);
+    if (!query.trim()) return [];
+    return classHits(dataset, query)
+      .filter((c) => {
+        if (!effectiveGrade) return true;
+        const { grade } = parseClassMeta(c.name);
+        return !grade || grade === effectiveGrade;
+      })
+      .slice(0, 10);
+  }, [dataset, effectiveGrade, query]);
 
   const filteredMajors = useMemo(() => {
-    const q = majorQuery.trim().toLowerCase();
-    if (!q) return majorGroups;
-    return majorGroups.filter((g) => g.major.toLowerCase().includes(q));
-  }, [majorGroups, majorQuery]);
+    const q = query.trim().toLowerCase();
+    return q ? majorGroups.filter((g) => g.major.toLowerCase().includes(q)) : majorGroups;
+  }, [majorGroups, query]);
 
   const activeMajorGroup = useMemo(
     () => majorGroups.find((g) => g.major === selectedMajor) ?? null,
@@ -75,14 +93,10 @@ export function OnboardingFlow({
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10">
-      <div className="w-full max-w-[540px] space-y-5">
-        {/* Step indicator */}
+      <div className="w-full max-w-[560px] space-y-5">
+        {/* Step Indicator */}
         <div className="flex items-center justify-center gap-3 text-xs">
-          <div
-            className={`inline-flex items-center gap-1.5 font-medium ${
-              hasDataset ? 'text-brand' : 'text-ink'
-            }`}
-          >
+          <div className={`inline-flex items-center gap-1.5 font-medium ${hasDataset ? 'text-brand' : 'text-ink'}`}>
             <span
               className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${
                 hasDataset
@@ -95,11 +109,7 @@ export function OnboardingFlow({
             导入课表
           </div>
           <span className="h-px w-8 bg-line-strong" />
-          <div
-            className={`inline-flex items-center gap-1.5 font-medium ${
-              hasDataset ? 'text-ink' : 'text-muted'
-            }`}
-          >
+          <div className={`inline-flex items-center gap-1.5 font-medium ${hasDataset ? 'text-ink' : 'text-muted'}`}>
             <span
               className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${
                 hasDataset
@@ -109,17 +119,14 @@ export function OnboardingFlow({
             >
               2
             </span>
-            选择专业与班级
+            确定年级 · 专业 · 班级
           </div>
         </div>
 
-        {/* Main card */}
         <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
           {!hasDataset ? (
             <div className="space-y-4 p-6">
-              <div className="text-center">
-                <h1 className="text-base font-semibold text-ink">导入学期预排课表</h1>
-              </div>
+              <h1 className="text-center text-base font-semibold text-ink">导入预排课表</h1>
 
               <div
                 onDragOver={(e) => {
@@ -172,7 +179,7 @@ export function OnboardingFlow({
                   }}
                 >
                   <CloudDownload className="h-3.5 w-3.5" />
-                  直接加载云端预置课表
+                  使用云端预置课表
                 </Button>
               ) : null}
 
@@ -184,7 +191,8 @@ export function OnboardingFlow({
             </div>
           ) : (
             <div className="flex flex-col">
-              <div className="border-b border-line bg-subtle/60 px-5 py-4">
+              {/* Grade Picker + Search Header */}
+              <div className="space-y-3 border-b border-line bg-subtle/60 px-5 py-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     {activeMajorGroup ? (
@@ -192,15 +200,18 @@ export function OnboardingFlow({
                         size="icon"
                         variant="ghost"
                         onClick={() => setSelectedMajor('')}
-                        aria-label="返回专业列表"
+                        aria-label="返回专业"
                       >
                         <ArrowLeft className="h-4 w-4" />
                       </Button>
                     ) : null}
                     <h1 className="text-base font-semibold text-ink">
-                      {activeMajorGroup ? activeMajorGroup.major : '选择专业与班级'}
+                      {activeMajorGroup
+                        ? `${effectiveGrade}级 · ${activeMajorGroup.major}`
+                        : '选择年级与专业'}
                     </h1>
                   </div>
+
                   <button
                     type="button"
                     onClick={() => inputRef.current?.click()}
@@ -221,21 +232,45 @@ export function OnboardingFlow({
                   />
                 </div>
 
+                {/* Explicit Grade Pills */}
+                {grades.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {grades.map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => {
+                          setSelectedGrade(g);
+                          setSelectedMajor('');
+                        }}
+                        className={`rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer ${
+                          effectiveGrade === g
+                            ? 'border-brand bg-brand text-white'
+                            : 'border-line bg-surface text-ink hover:border-brand/60'
+                        }`}
+                      >
+                        {g} 级
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+
                 {!activeMajorGroup ? (
-                  <div className="relative mt-3">
+                  <div className="relative">
                     <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted" />
                     <Input
                       autoFocus
-                      value={majorQuery}
-                      onChange={(e) => setMajorQuery(e.target.value)}
-                      placeholder="搜索专业或班级，如：软件工程 / 会计241"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder={`在 ${effectiveGrade} 级中搜索专业或班级`}
                       className="h-9 pl-8 text-xs"
                     />
                   </div>
                 ) : null}
               </div>
 
-              <div className="max-h-[420px] overflow-y-auto p-4">
+              {/* Major or Class Grid */}
+              <div className="max-h-[400px] overflow-y-auto p-4">
                 {activeMajorGroup ? (
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {activeMajorGroup.classes.map((cls) => (
@@ -255,49 +290,40 @@ export function OnboardingFlow({
                 ) : (
                   <div className="space-y-4">
                     {directClassMatches.length > 0 ? (
-                      <div>
-                        <div className="mb-2 text-[11px] font-medium text-muted">直接选择班级</div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {directClassMatches.map((cls) => (
-                            <button
-                              key={cls.name}
-                              type="button"
-                              onClick={() => onSelectClass(cls.name)}
-                              className="rounded-lg border border-brand-border bg-brand-soft/70 px-2.5 py-1.5 text-xs font-medium text-brand transition hover:bg-brand hover:text-white cursor-pointer"
-                            >
-                              {cls.name}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-
-                    <div>
-                      <div className="mb-2 flex items-center justify-between text-[11px] font-medium text-muted">
-                        <span>按专业浏览</span>
-                        <span className="tabular-nums">{filteredMajors.length} 个专业</span>
-                      </div>
-                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                        {filteredMajors.map((group) => (
+                      <div className="flex flex-wrap gap-1.5">
+                        {directClassMatches.map((cls) => (
                           <button
-                            key={group.major}
+                            key={cls.name}
                             type="button"
-                            onClick={() => {
-                              if (group.classes.length === 1) {
-                                onSelectClass(group.classes[0].name);
-                              } else {
-                                setSelectedMajor(group.major);
-                              }
-                            }}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-left text-xs transition hover:border-brand hover:bg-subtle cursor-pointer"
+                            onClick={() => onSelectClass(cls.name)}
+                            className="rounded-lg border border-brand-border bg-brand-soft/70 px-2.5 py-1.5 text-xs font-medium text-brand transition hover:bg-brand hover:text-white cursor-pointer"
                           >
-                            <span className="truncate font-medium text-ink">{group.major}</span>
-                            <span className="tabular-nums shrink-0 text-[11px] text-muted">
-                              {group.total} 班
-                            </span>
+                            {cls.name}
                           </button>
                         ))}
                       </div>
+                    ) : null}
+
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                      {filteredMajors.map((group) => (
+                        <button
+                          key={group.major}
+                          type="button"
+                          onClick={() => {
+                            if (group.classes.length === 1) {
+                              onSelectClass(group.classes[0].name);
+                            } else {
+                              setSelectedMajor(group.major);
+                            }
+                          }}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-left text-xs transition hover:border-brand hover:bg-subtle cursor-pointer"
+                        >
+                          <span className="truncate font-medium text-ink">{group.major}</span>
+                          <span className="tabular-nums shrink-0 text-[11px] text-muted">
+                            {group.classes.length} 班
+                          </span>
+                        </button>
+                      ))}
                     </div>
                   </div>
                 )}

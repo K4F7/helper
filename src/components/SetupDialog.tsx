@@ -1,6 +1,6 @@
 import { ArrowLeft, CloudDownload, Download, FileSpreadsheet, Search, Trash2, Upload } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { classMajorToken } from '@/domain/classMatch';
+import { parseClassMeta } from '@/domain/classMatch';
 import { classHits } from '@/domain/selector';
 import type { IndexedDataset } from '@/domain/types';
 import { Badge } from './ui/badge';
@@ -47,8 +47,9 @@ export function SetupDialog({
   onClearDataset,
 }: SetupDialogProps) {
   const [tab, setTab] = useState<'class' | 'data'>(initialTab);
-  const [query, setQuery] = useState('');
+  const [selectedGrade, setSelectedGrade] = useState('');
   const [selectedMajor, setSelectedMajor] = useState('');
+  const [query, setQuery] = useState('');
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -57,15 +58,29 @@ export function SetupDialog({
     setPrevOpen(open);
     if (open) {
       setTab(initialTab);
-      setQuery('');
+      setSelectedGrade(parseClassMeta(currentClass).grade);
       setSelectedMajor('');
+      setQuery('');
     }
   }
+
+  const grades = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of dataset.classes) {
+      const { grade } = parseClassMeta(c.name);
+      if (grade) set.add(grade);
+    }
+    return [...set].sort((a, b) => Number(b) - Number(a));
+  }, [dataset.classes]);
+
+  const effectiveGrade = selectedGrade || grades[0] || '';
 
   const majorGroups = useMemo(() => {
     const map = new Map<string, Array<{ name: string; count: number }>>();
     for (const item of dataset.classes) {
-      const major = classMajorToken(item.name) || item.name;
+      const meta = parseClassMeta(item.name);
+      if (effectiveGrade && meta.grade && meta.grade !== effectiveGrade) continue;
+      const major = meta.major || item.name;
       const list = map.get(major) ?? [];
       list.push(item);
       map.set(major, list);
@@ -76,9 +91,19 @@ export function SetupDialog({
         classes: classes.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN')),
       }))
       .sort((a, b) => a.major.localeCompare(b.major, 'zh-Hans-CN'));
-  }, [dataset.classes]);
+  }, [dataset.classes, effectiveGrade]);
 
-  const directHits = useMemo(() => (query.trim() ? classHits(dataset, query).slice(0, 10) : []), [dataset, query]);
+  const directHits = useMemo(() => {
+    if (!query.trim()) return [];
+    return classHits(dataset, query)
+      .filter((c) => {
+        if (!effectiveGrade) return true;
+        const { grade } = parseClassMeta(c.name);
+        return !grade || grade === effectiveGrade;
+      })
+      .slice(0, 10);
+  }, [dataset, effectiveGrade, query]);
+
   const filteredMajors = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? majorGroups.filter((g) => g.major.toLowerCase().includes(q)) : majorGroups;
@@ -103,10 +128,9 @@ export function SetupDialog({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title="班级与课表"
+      title="年级 · 专业 · 课表"
       className="w-[min(560px,calc(100vw-24px))]"
     >
-      {/* Tab bar */}
       <div className="flex items-center border-b border-line bg-surface px-4 py-2">
         <div className="inline-flex rounded-lg border border-line bg-subtle p-0.5 text-xs">
           <button
@@ -116,7 +140,7 @@ export function SetupDialog({
               tab === 'class' ? 'bg-surface text-ink shadow-2xs' : 'text-muted hover:text-ink'
             }`}
           >
-            切换班级
+            切换年级/班级
           </button>
           <button
             type="button"
@@ -132,13 +156,37 @@ export function SetupDialog({
 
       {tab === 'class' ? (
         <div className="flex max-h-[62vh] flex-col overflow-hidden">
-          <div className="border-b border-line px-4 py-2.5">
+          <div className="space-y-2 border-b border-line px-4 py-2.5">
+            {grades.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {grades.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => {
+                      setSelectedGrade(g);
+                      setSelectedMajor('');
+                    }}
+                    className={`rounded-md border px-2.5 py-0.5 text-xs font-semibold transition cursor-pointer ${
+                      effectiveGrade === g
+                        ? 'border-brand bg-brand text-white'
+                        : 'border-line bg-surface text-ink hover:border-brand/60'
+                    }`}
+                  >
+                    {g} 级
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
             {activeMajorGroup ? (
               <div className="flex items-center gap-2">
                 <Button size="icon" variant="ghost" onClick={() => setSelectedMajor('')}>
                   <ArrowLeft className="h-4 w-4" />
                 </Button>
-                <span className="text-xs font-semibold text-ink">{activeMajorGroup.major}</span>
+                <span className="text-xs font-semibold text-ink">
+                  {effectiveGrade}级 · {activeMajorGroup.major}
+                </span>
               </div>
             ) : (
               <div className="relative">
@@ -146,7 +194,7 @@ export function SetupDialog({
                 <Input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜索专业或班级"
+                  placeholder={`在 ${effectiveGrade} 级中搜索专业或班级`}
                   className="pl-8"
                 />
               </div>

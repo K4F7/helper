@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Info, Lock } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { parseClassMeta } from '@/domain/classMatch';
 import { fmtCredit } from '@/domain/format';
 import { selectedStats } from '@/domain/selector';
 import type { IndexedDataset, UserState } from '@/domain/types';
@@ -33,6 +34,7 @@ export function TopBar({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
+  const classMeta = useMemo(() => parseClassMeta(state.currentClass), [state.currentClass]);
   const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
   const limit = state.creditLimit || 30;
   const overLimit = limit > 0 && stats.credits > limit;
@@ -45,12 +47,17 @@ export function TopBar({
   return (
     <header className="no-print sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-sm">
       <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3 px-4 py-2">
-        {/* Class Switcher */}
+        {/* Class Switcher showing Grade + Class */}
         <button
           type="button"
           onClick={onOpenSetup}
-          className="inline-flex h-8 max-w-[240px] shrink-0 items-center gap-1.5 rounded-lg border border-line bg-subtle px-2.5 text-xs font-semibold text-ink transition hover:border-brand cursor-pointer"
+          className="inline-flex h-8 max-w-[260px] shrink-0 items-center gap-1.5 rounded-lg border border-line bg-subtle px-2.5 text-xs font-semibold text-ink transition hover:border-brand cursor-pointer"
         >
+          {classMeta.grade ? (
+            <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-bold text-brand">
+              {classMeta.grade}级
+            </span>
+          ) : null}
           <span className="truncate">{state.currentClass}</span>
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
         </button>

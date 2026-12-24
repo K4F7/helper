@@ -1,15 +1,17 @@
 import {
-  blockScopeMode,
   blockUsesClassScope,
   classTokenCount,
   generalBlock,
   hasTimedRows,
   inferRowType,
+  isExternalOnlineCode,
+  isMajorElectiveRow,
   isMinorTextRow,
   isOnlineRows,
   isPeRow,
   isRequiredAutoCourse,
   isRequiredCourse,
+  isSchoolMoocCode,
   isUnavailableGeneral,
   normalizeBlocks,
   optionLabel,
@@ -18,15 +20,16 @@ import {
 } from './classification';
 import {
   classFieldMatches,
+  classGradeToken,
   classHitRank,
   classMajorToken,
   classMatchesSearch,
   classSearchNorm,
   rowClassBlob,
   rowMatchesClassQuery,
-  rowMatchesMajorQuery,
+  rowMatchesGradeMajorQuery,
 } from './classMatch';
-import { DEFAULT_BLOCKS } from './constants';
+import { DEFAULT_BLOCKS, EQUIVALENT_COURSE_PAIRS } from './constants';
 import {
   compactCandidateRows,
   courseIdentity,
@@ -216,6 +219,10 @@ export function activeMajorQuery(state: UserState): string {
   return classMajorToken(activeClassQuery(state));
 }
 
+export function activeGradeQuery(state: UserState): string {
+  return classGradeToken(activeClassQuery(state));
+}
+
 export function weekOK(row: ScheduleRow, week: number): boolean {
   return !row.weeks.length || row.weeks.includes(week);
 }
@@ -227,13 +234,20 @@ export function rowMatchesActiveClass(row: ScheduleRow, state: UserState): boole
   return rowMatchesClassQuery(row, q);
 }
 
+/**
+ * 严格年级与专业隔离规则（绝不混年级、绝不混专业）：
+ * - 16 开头外校网络通识课：按附件3，全校普通本科生开放；
+ * - 专业方向 / 学科开放 / 专业限选：严格匹配「同年级 + 同专业」；
+ * - 其余全部课程（必修、体育、公共外语、线下公选、15开头校级慕课）：严格匹配当前精确行政班（合班信息为空时全校开放）。
+ */
 export function rowMatchesActiveScope(
   row: ScheduleRow,
   state: UserState,
-  scope = blockScopeMode(rowBlock(row)),
 ): boolean {
-  if (scope === 'open') return true;
-  if (scope === 'major') return rowMatchesMajorQuery(row, activeMajorQuery(state));
+  if (isExternalOnlineCode(row.code)) return true;
+  if (isMajorElectiveRow(row)) {
+    return rowMatchesGradeMajorQuery(row, activeMajorQuery(state), activeGradeQuery(state));
+  }
   return rowMatchesActiveClass(row, state);
 }
 
@@ -247,14 +261,13 @@ export function rowsForOfferingScoped(
   filters: CandidateFilters = EMPTY_FILTERS,
   weekOnly = false,
 ): IndexedScheduleRow[] {
-  const scope = blockScopeMode(offering.block);
   return offering.rows.filter(
     (row) =>
       !isMinorTextRow(row) &&
       (!filters.campus || row.campus === filters.campus) &&
       (!filters.exam || row.exam === filters.exam) &&
       (!weekOnly || weekOK(row, state.week)) &&
-      rowMatchesActiveScope(row, state, scope),
+      rowMatchesActiveScope(row, state),
   );
 }
 
@@ -637,6 +650,156 @@ export function directSelectCandidate(item: CandidateItem): boolean {
     item.online &&
     !item.sessions.some((s) => s.weekday > 0 && s.start > 0 && s.end > 0)
   );
+}
+
+export type WorkflowTab = 'locked' | 'round1' | 'round2' | 'online';
+
+export function offeringWorkflowTab(offering: CourseOffering, lockedSet: ReadonlySet<string>): WorkflowTab {
+  if (lockedSet.has(offering.offerKey)) return 'locked';
+  if (isSchoolMoocCode(offering.code) || isExternalOnlineCode(offering.code)) return 'online';
+  const rows = offering.rows;
+  if (rows.some((r) => isOnlineRows([r]) && !hasTimedRows([r]))) return 'online';
+  if (
+    rows.some(isPeRow) ||
+    rows.some(isMajorElectiveRow) ||
+    rows.some((r) => isRequiredCourse(r))
+  ) {
+    return 'round1';
+  }
+  return 'round2';
+}
+
+export function workflowCandidates(
+  dataset: IndexedDataset,
+  state: UserState,
+  tab: Exclude<WorkflowTab, 'locked'>,
+  query: string,
+  filters: CandidateFilters = EMPTY_FILTERS,
+): CandidateItem[] {
+  const lockedSet = new Set(state.lockedKeys);
+  const grouped = new Map<
+    string,
+    { base: CourseOffering; rows: IndexedScheduleRow[]; teachers: string[]; keys: string[] }
+  >();
+
+  for (const offer of dataset.offerings) {
+    if (lockedSet.has(offer.offerKey)) continue;
+    if (offeringWorkflowTab(offer, lockedSet) !== tab) continue;
+    const rows = rowsForOfferingScoped(offer, state, filters);
+    if (
+      !(
+        rows.length &&
+        hasAllQ(
+          [
+            offer.name,
+            offer.code,
+            offer.teacher,
+            offer.category,
+            offer.block,
+            offer.exam,
+            ...rows.flatMap((r) => [r.classText, r.className, r.place, r.unit, r.campus]),
+          ],
+          query,
+        )
+      )
+    ) {
+      continue;
+    }
+
+    const id = courseIdentity(offer);
+    const group = grouped.get(id) ?? { base: offer, rows: [], teachers: [], keys: [] };
+    group.rows.push(...rows);
+    group.teachers.push(offer.teacher);
+    group.keys.push(offer.offerKey);
+    grouped.set(id, group);
+  }
+
+  const pendingKeys = pendingOfferKeys(dataset, state);
+  const courseItems: CandidateItem[] = [...grouped.values()].map((group) => {
+    const offer = group.base;
+    const rows = compactCandidateRows(group.rows);
+    const campus = uniq(rows.map((r) => r.campus));
+    const places = uniq(rows.map((r) => r.place)).slice(0, 3);
+    const classTexts = uniq(rows.map((r) => r.classText));
+    const isExt = isExternalOnlineCode(offer.code);
+    const isMooc = isSchoolMoocCode(offer.code);
+    const online = isExt || isMooc || isOnlineRows(rows);
+    const opts = uniq(rows.map((r) => rowOptionLabel(r)));
+    const id = courseIdentity(offer);
+
+    return {
+      kind: 'course',
+      key: offer.offerKey,
+      code: offer.code,
+      name: offer.name,
+      teacher: uniq(group.teachers).join('、') || '未列教师',
+      credit: offer.credit,
+      block: offer.block,
+      category: offer.category,
+      exam: offer.exam,
+      option: opts.length > 1 ? `${opts.length} 个项目/班` : optionLabel(offer, rows),
+      online,
+      webType: isExt ? '校外网课' : isMooc || online ? '校内网课' : '',
+      sessions: rows.map(sessionParts),
+      place: [campus.join('/'), places.join('、')].filter(Boolean).join(' · '),
+      classText: classTexts.join('；'),
+      classScoped: blockUsesClassScope(offer.block),
+      pending: pendingKeys.some((k) => courseIdentity(dataset.offerMap.get(k)) === id),
+      selected: state.selectedKeys.some((k) => courseIdentity(dataset.offerMap.get(k)) === id),
+    };
+  });
+
+  // Sort: PE first in round1, then selected, then alphabetical
+  return courseItems.sort((a, b) => {
+    const aPe = a.block === '体育' ? 0 : 1;
+    const bPe = b.block === '体育' ? 0 : 1;
+    if (aPe !== bPe) return aPe - bPe;
+    return a.name.localeCompare(b.name, 'zh-Hans-CN');
+  });
+}
+
+/** 计算已选的 16 开头外校网络通识课总学分（官方上限 2 学分） */
+export function selectedExternalOnlineCredits(dataset: IndexedDataset, state: UserState): number {
+  const seen = new Set<string>();
+  let total = 0;
+  for (const o of selectedOfferings(dataset, state)) {
+    if (!isExternalOnlineCode(o.code)) continue;
+    const id = courseIdentity(o);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    total += o.credit;
+  }
+  for (const g of selectedGeneral(dataset, state)) {
+    if (!g.online) continue;
+    const id = `${g.code}|${g.name}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    total += g.credit;
+  }
+  return total;
+}
+
+/** 对照附件5：检测某门课是否与当前已选（含行政预选）课程互斥重复 */
+export function findEquivalentDuplicate(
+  dataset: IndexedDataset,
+  state: UserState,
+  candidateCode: string,
+): string | null {
+  const code = candidateCode.trim();
+  if (!code) return null;
+  const pairedCodes = new Set<string>();
+  for (const [a, b] of EQUIVALENT_COURSE_PAIRS) {
+    if (a === code) pairedCodes.add(b);
+    if (b === code) pairedCodes.add(a);
+  }
+  if (!pairedCodes.size) return null;
+
+  for (const o of selectedOfferings(dataset, state)) {
+    if (pairedCodes.has(o.code.trim())) {
+      return o.name;
+    }
+  }
+  return null;
 }
 
 export function blockCandidates(
