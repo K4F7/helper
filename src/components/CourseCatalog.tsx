@@ -808,11 +808,11 @@ export function CourseCatalog({
         >
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-[13px] font-semibold text-ink">{item.name}</span>
-            {isMooc ? (
+            {activeTab !== 'online' && isMooc ? (
               <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
                 校级
               </span>
-            ) : isExt ? (
+            ) : activeTab !== 'online' && isExt ? (
               <span className="shrink-0 rounded bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold text-warn">
                 外校
               </span>
@@ -825,7 +825,23 @@ export function CourseCatalog({
 
           <div className="truncate font-medium text-ink">{teacherText}</div>
 
-          <div className="tabular-nums truncate text-brand">{timeText}</div>
+          <div className="tabular-nums truncate">
+            {activeTab === 'online' ? (
+              isExt ? (
+                <span className="inline-flex rounded bg-warn-soft px-1.5 py-0.5 text-[11px] font-semibold text-warn">
+                  外校网课
+                </span>
+              ) : isMooc ? (
+                <span className="inline-flex rounded bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand">
+                  校级慕课
+                </span>
+              ) : (
+                <span className="text-muted">线上</span>
+              )
+            ) : (
+              <span className="text-brand">{timeText}</span>
+            )}
+          </div>
 
           <div className="flex shrink-0 items-center justify-end gap-2">
             {dupEquivalent ? (
@@ -1127,7 +1143,7 @@ export function CourseCatalog({
       <div className={`grid ${TABLE_GRID_COLS} items-center gap-3 border-b border-line bg-subtle/40 px-4 py-1.5 text-[11px] font-medium text-muted`}>
         <span>课程</span>
         <span>教师</span>
-        <span>时间</span>
+        <span>{activeTab === 'online' ? '类型' : '时间'}</span>
         <span className="text-right">状态</span>
       </div>
 
