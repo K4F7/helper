@@ -1,4 +1,4 @@
-import { Bug, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Info, Lock, Mail } from 'lucide-react';
+import { Bug, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Info, Mail } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseClassMeta } from '@/domain/classMatch';
 import { DEFAULT_CREDIT_LIMIT } from '@/domain/constants';
@@ -82,8 +82,7 @@ export function TopBar({
         {/* Center: 3-part Semester Credit Budget + tiny collapsible rules dropdown */}
         <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-3 text-xs">
           <div className="tabular-nums flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-muted">
-              <Lock className="h-3 w-3" />
+            <span className="text-muted">
               预选 <strong className="text-ink">{fmtCredit(stats.lockedCredits)}</strong>
             </span>
             <span className="text-line-strong">+</span>
