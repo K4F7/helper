@@ -873,6 +873,103 @@ export function retakeCandidates(
     });
 }
 
+/**
+ * 第二轮底部折叠栏：全校跨班/外专业线下课程（排除网课 15/16、体育、已锁定及当前本班正常已列课程）。
+ * 预排课表不含实时余位，供第二轮“外年级/专业”通道提前规划与冲突预览。
+ */
+export function round2ExtraCandidates(
+  dataset: IndexedDataset,
+  state: UserState,
+  query: string,
+): CandidateItem[] {
+  const lockedSet = new Set(state.lockedKeys);
+  const presetIds = adminPresetCourseIds(dataset, state);
+  const scopedIds = new Set<string>();
+  for (const offer of dataset.offerings) {
+    if (lockedSet.has(offer.offerKey)) continue;
+    if (offerAllowedForActiveClass(offer, state, EMPTY_FILTERS, presetIds)) {
+      scopedIds.add(courseIdentity(offer));
+    }
+  }
+
+  const grouped = new Map<
+    string,
+    { base: CourseOffering; rows: IndexedScheduleRow[]; teachers: string[]; keys: string[] }
+  >();
+
+  for (const offer of dataset.offerings) {
+    if (lockedSet.has(offer.offerKey)) continue;
+    if (isSchoolMoocCode(offer.code) || isExternalOnlineCode(offer.code)) continue;
+    const id = courseIdentity(offer);
+    if (presetIds.has(id) || scopedIds.has(id)) continue;
+
+    const rows = offer.rows.filter(
+      (r) => !isMinorTextRow(r) && !isPeRow(r) && !(isOnlineRows([r]) && !hasTimedRows([r])),
+    );
+    if (!rows.length) continue;
+
+    if (
+      query.trim() &&
+      !hasAllQ(
+        [
+          offer.name,
+          offer.code,
+          offer.teacher,
+          offer.category,
+          offer.exam,
+          ...rows.flatMap((r) => [r.classCode || '', r.place, r.unit, r.campus]),
+        ],
+        query,
+      )
+    ) {
+      continue;
+    }
+
+    const group = grouped.get(id) ?? { base: offer, rows: [], teachers: [], keys: [] };
+    group.rows.push(...rows);
+    group.teachers.push(offer.teacher);
+    group.keys.push(offer.offerKey);
+    grouped.set(id, group);
+  }
+
+  return [...grouped.values()]
+    .map((group) => {
+      const offer = group.base;
+      const rows = compactCandidateRows(group.rows);
+      const campus = uniq(rows.map((r) => r.campus));
+      const places = uniq(rows.map((r) => r.place)).slice(0, 3);
+      const opts = uniq(rows.map((r) => rowOptionLabel(r)));
+      const id = courseIdentity(offer);
+
+      return {
+        kind: 'course' as const,
+        key: offer.offerKey,
+        code: offer.code,
+        name: offer.name,
+        teacher: uniq(group.teachers).join('、') || '未列教师',
+        credit: offer.credit,
+        block: offer.block,
+        category: offer.category,
+        exam: offer.exam,
+        option: opts.length > 1 ? `${opts.length} 个班` : optionLabel(offer, rows),
+        online: false,
+        webType: '' as '' | '校内网课' | '校外网课',
+        sessions: rows.map(sessionParts),
+        place: [campus.join('/'), places.join('、')].filter(Boolean).join(' · '),
+        classText: uniq(rows.map((r) => r.classText)).join('；'),
+        classScoped: false,
+        pending: false,
+        selected: state.selectedKeys.some((k) => courseIdentity(dataset.offerMap.get(k)) === id),
+      };
+    })
+    .sort((a, b) => {
+      const aSel = a.selected ? 0 : 1;
+      const bSel = b.selected ? 0 : 1;
+      if (aSel !== bSel) return aSel - bSel;
+      return a.name.localeCompare(b.name, 'zh-Hans-CN');
+    });
+}
+
 export function workflowCandidates(
   dataset: IndexedDataset,
   state: UserState,
