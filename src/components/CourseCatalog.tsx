@@ -99,9 +99,7 @@ function groupByOffer(
 }
 
 function compactPeriodText(sessions: readonly SessionPart[]): string {
-  return sessions
-    .map((s) => `${s.period.replace(/节\]$/, ']')} ${s.weeks.replace(/周$/, 'w')}`)
-    .join(' / ');
+  return [...new Set(sessions.map((s) => s.period).filter(Boolean))].join(' / ');
 }
 
 interface TeacherBucket {
@@ -964,12 +962,7 @@ export function CourseCatalog({
               const online = isOnlineRows(o.rows);
               const exam = examLabel({ exam: o.exam, category: o.category, online });
               const timeStr = rows.length
-                ? rows
-                    .map(
-                      (r) =>
-                        `${formatPeriod(r).replace(/节\]$/, ']')} ${r.weeksRaw ? `${r.weeksRaw}w` : ''}`,
-                    )
-                    .join(' / ')
+                ? [...new Set(rows.map((r) => formatPeriod(r)))].join(' / ')
                 : online
                   ? '线上'
                   : '无固定';

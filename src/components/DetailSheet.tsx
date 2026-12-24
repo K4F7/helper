@@ -60,10 +60,7 @@ export function DetailSheet({
           <dd className="m-0 font-semibold text-ink">{exam || '未标明'}</dd>
 
           <dt className="text-muted">时间</dt>
-          <dd className="tabular-nums m-0 font-semibold text-brand">
-            {formatPeriod(row)}
-            {row.weeksRaw ? ` · ${row.weeksRaw}周` : ''}
-          </dd>
+          <dd className="tabular-nums m-0 font-semibold text-brand">{formatPeriod(row)}</dd>
 
           <dt className="text-muted">地点</dt>
           <dd className="m-0 text-ink">{[row.campus, row.place].filter(Boolean).join(' · ') || '—'}</dd>
@@ -132,9 +129,7 @@ export function DetailSheet({
         {choices.map((group, idx) => {
           const r = group[0];
           const opt = rowOptionLabel(r);
-          const times = group
-            .map((x) => `${formatPeriod(x)}${x.weeksRaw ? ` · ${x.weeksRaw}周` : ''}`)
-            .join(' / ');
+          const times = [...new Set(group.map((x) => formatPeriod(x)))].join(' / ');
           const places = [
             ...new Set(
               group

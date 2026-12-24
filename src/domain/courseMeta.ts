@@ -24,11 +24,20 @@ export function isAmbiguousSameCourseGroup(rows: readonly ScheduleRow[]): boolea
   return teachingGroups.length > 1;
 }
 
-export function formatPeriod(row: Pick<ScheduleRow, 'periodRaw' | 'weekday'>): string {
-  const raw = String(row.periodRaw || '').trim();
+export function formatPeriod(
+  row: Pick<ScheduleRow, 'periodRaw' | 'weekday'> & Partial<Pick<ScheduleRow, 'start' | 'end'>>,
+): string {
   const day = DAYS[row.weekday] || '';
+  if (day && row.start && row.end) {
+    return row.start === row.end ? `${day} 第${row.start}节` : `${day} 第${row.start}-${row.end}节`;
+  }
+  const raw = String(row.periodRaw || '').trim();
   if (!raw) return day || '无固定';
-  if (/^[一二三四五六日]\[/.test(raw)) return raw;
+  const match = raw.match(/([一二三四五六日])\[(\d+)(?:-(\d+))?节?\]/);
+  if (match) {
+    const [, d, s, e] = match;
+    return e && e !== s ? `周${d} 第${s}-${e}节` : `周${d} 第${s}节`;
+  }
   return day ? `${day} ${raw}` : raw;
 }
 

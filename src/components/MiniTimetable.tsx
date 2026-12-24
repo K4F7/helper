@@ -2,7 +2,7 @@ import { AlertCircle, AlertTriangle, Lock } from 'lucide-react';
 import { useMemo } from 'react';
 import { isMinorTextRow, rowOptionLabel } from '@/domain/classification';
 import { DAYS } from '@/domain/constants';
-import { assignBlockStacks } from '@/domain/courseMeta';
+import { assignBlockStacks, formatPeriod } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
 import { conflictWarnings, crossCampusWarnings, currentConflictKeys } from '@/domain/risks';
 import {
@@ -273,7 +273,7 @@ export function MiniTimetable({
                 key={`mb-${row.id}-${row.weekday}-${row.start}`}
                 type="button"
                 onClick={() => onOpenRow(row.id)}
-                title={`${label} · ${row.teacher || '—'} · ${row.weeksRaw}周 ${row.start}-${row.end}节`}
+                title={`${label} · ${row.teacher || '—'} · ${formatPeriod(row)}`}
                 style={{
                   gridColumn: row.weekday + 1,
                   gridRow: `${row.start + 1} / ${row.end + 2}`,
