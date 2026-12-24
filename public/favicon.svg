@@ -1,9 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="14" fill="#0f766e"/>
-  <rect x="12" y="14" width="40" height="8" rx="3" fill="#ffffff" fill-opacity="0.95"/>
-  <rect x="12" y="26" width="11" height="10" rx="2.5" fill="#ffffff" fill-opacity="0.88"/>
-  <rect x="26.5" y="26" width="11" height="24" rx="2.5" fill="#99f6e4"/>
-  <rect x="41" y="26" width="11" height="10" rx="2.5" fill="#ffffff" fill-opacity="0.88"/>
-  <rect x="12" y="40" width="11" height="10" rx="2.5" fill="#ffffff" fill-opacity="0.55"/>
-  <rect x="41" y="40" width="11" height="10" rx="2.5" fill="#ffffff" fill-opacity="0.55"/>
+  <rect width="64" height="64" rx="16" fill="#1d4ed8"/>
+  <g transform="rotate(-8 32 32)">
+    <rect x="10" y="10" width="44" height="44" rx="10" fill="#faf9f6"/>
+    <text x="32" y="45" text-anchor="middle" fill="#dc2626" font-size="34" font-weight="900" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif">课</text>
+  </g>
 </svg>
