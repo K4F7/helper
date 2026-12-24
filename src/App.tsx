@@ -1,3 +1,4 @@
+import { Monitor } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { CourseCatalog, type TimetablePreview } from '@/components/CourseCatalog';
 import { DetailSheet, type DetailDrawerState } from '@/components/DetailSheet';
@@ -15,6 +16,7 @@ export function App() {
   const [hoveredPreview, setHoveredPreview] = useState<TimetablePreview | null>(null);
   const [drawer, setDrawer] = useState<DetailDrawerState>({ kind: 'closed' });
   const [setupOpen, setSetupOpen] = useState(false);
+  const [bypassMobileNotice, setBypassMobileNotice] = useState(false);
 
   // Ctrl/Cmd + Z undo shortcut
   useEffect(() => {
@@ -37,24 +39,47 @@ export function App() {
     return <div className="min-h-screen bg-canvas" />;
   }
 
+  const mobileGate = !bypassMobileNotice ? (
+    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-canvas px-6 text-center md:hidden">
+      <div className="grid h-12 w-12 place-items-center rounded-2xl border border-line bg-surface text-brand shadow-2xs">
+        <Monitor className="h-6 w-6" />
+      </div>
+      <div className="space-y-1.5">
+        <h1 className="text-base font-semibold text-ink">本工具仅推荐在电脑打开</h1>
+        <p className="text-xs text-muted">请使用电脑浏览器访问以获得完整排课体验</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => setBypassMobileNotice(true)}
+        className="mt-1 text-xs text-muted underline underline-offset-4 transition hover:text-ink cursor-pointer"
+      >
+        仍要继续
+      </button>
+    </div>
+  ) : null;
+
   if (needsOnboarding) {
     return (
-      <OnboardingFlow
-        dataset={store.dataset}
-        importing={store.importing}
-        importError={store.importError}
-        remoteUrl={store.remoteUrl}
-        onImportFile={store.importFile}
-        onLoadRemote={store.loadRemote}
-        onSelectClass={(className) => {
-          store.loadClassByInput(className, false);
-        }}
-      />
+      <>
+        {mobileGate}
+        <OnboardingFlow
+          dataset={store.dataset}
+          importing={store.importing}
+          importError={store.importError}
+          remoteUrl={store.remoteUrl}
+          onImportFile={store.importFile}
+          onLoadRemote={store.loadRemote}
+          onSelectClass={(className) => {
+            store.loadClassByInput(className, false);
+          }}
+        />
+      </>
     );
   }
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
+      {mobileGate}
       <TopBar
         dataset={store.dataset}
         state={store.state}
