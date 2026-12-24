@@ -1336,7 +1336,7 @@ export function applyRemoveSelectedRow(
   };
 }
 
-const PRACTICE_NAME_RE = /(实践|实验|实训)$/;
+const PRACTICE_NAME_RE = /(实践|实验|实训|上机|排练)(?:[IVX\d]+|（.*?）|\(.*?\))?$/i;
 
 function isPracticeCourseName(name: string): boolean {
   return PRACTICE_NAME_RE.test(name.trim());
@@ -1371,7 +1371,17 @@ export interface PairedPartnerInfo {
   readonly isMatched: boolean;
 }
 
-/** 查找某门行政预选课的配套课程（如《需求工程》↔《需求工程建模实践》） */
+/**
+ * 查找某门行政预选课的配套课程（如：
+ * 《需求工程》↔《需求工程建模实践》、
+ * 《数据库系统原理》↔《数据库设计实践》、
+ * 《大学物理I》↔《大学物理实验I》、
+ * 《ERP-财务管理》↔《ERP实验》、
+ * 《合唱II》↔《合唱排练II》等）
+ *
+ * 注意：部分学校排课中理论与实践的上课班号（classCode）并不一致，
+ * 因此按「合班行政班一致 + 任课教师一致 + 公共前缀 + 理论/实践后缀区分」配对，避免漏配。
+ */
 export function findPairedAdminCourse(
   dataset: IndexedDataset,
   state: UserState,
@@ -1380,7 +1390,6 @@ export function findPairedAdminCourse(
 ): PairedPartnerInfo | null {
   const baseId = courseIdentity(basePreset);
   const baseIsPractice = isPracticeCourseName(basePreset.name);
-  const baseCode = offerClassCode(basePreset);
   const baseTokens = new Set(offerClassTokens(basePreset));
 
   const presets = keysForClass(dataset, state.currentClass)
@@ -1390,8 +1399,9 @@ export function findPairedAdminCourse(
   const partnerPreset = presets.find((p) => {
     if (courseIdentity(p) === baseId) return false;
     if (isPracticeCourseName(p.name) === baseIsPractice) return false;
-    if (commonPrefixLength(basePreset.name, p.name) < 2) return false;
-    if (baseCode && offerClassCode(p) && offerClassCode(p) !== baseCode) return false;
+    const pfxLen = commonPrefixLength(basePreset.name, p.name);
+    const minPfx = /^[A-Za-z0-9]/.test(basePreset.name.trim()) ? 2 : 3;
+    if (pfxLen < minPfx) return false;
     if (basePreset.teacher && p.teacher && p.teacher !== basePreset.teacher) return false;
     const pTokens = offerClassTokens(p);
     if (baseTokens.size > 0 && pTokens.length > 0 && !pTokens.some((t) => baseTokens.has(t))) {
