@@ -820,7 +820,7 @@ export function CourseCatalog({
                 外校
               </span>
             ) : null}
-            <span className="tabular-nums shrink-0 rounded-md border border-line bg-subtle px-1.5 py-px text-[11px] font-bold text-ink">
+            <span className="tabular-nums shrink-0 text-[11px] text-muted">
               {fmtCredit(item.credit)}分
             </span>
             {renderExamTag(exam)}
@@ -937,7 +937,7 @@ export function CourseCatalog({
               <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" />
             )}
             <span className="truncate text-[13px] font-semibold text-ink">{item.name}</span>
-            <span className="tabular-nums shrink-0 rounded-md border border-line bg-subtle px-1.5 py-px text-[11px] font-bold text-ink">
+            <span className="tabular-nums shrink-0 text-[11px] text-muted">
               {fmtCredit(item.credit)}分
             </span>
             {renderExamTag(exam)}
@@ -1270,7 +1270,7 @@ export function CourseCatalog({
                         <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                       )}
                       <span className="truncate text-[13px] font-semibold text-ink">{o.name}</span>
-                      <span className="tabular-nums shrink-0 rounded-md border border-line bg-subtle px-1.5 py-px text-[11px] font-bold text-ink">
+                      <span className="tabular-nums shrink-0 text-[11px] text-muted">
                         {fmtCredit(o.credit)}分
                       </span>
                       {renderExamTag(exam)}
