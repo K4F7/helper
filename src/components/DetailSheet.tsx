@@ -1,4 +1,3 @@
-import { Lock } from 'lucide-react';
 import { blockTitle, examLabel, isOnlineRows, rowBlock, rowOptionLabel } from '@/domain/classification';
 import { formatPeriod, teachingClassKey } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
@@ -70,9 +69,8 @@ export function DetailSheet({
         </dl>
 
         {isLocked ? (
-          <div className="mt-5 flex items-center gap-1.5 border-t border-line pt-4 text-xs text-muted">
-            <Lock className="h-3.5 w-3.5" />
-            行政预选课（已锁定）
+          <div className="mt-5 border-t border-line pt-4 text-xs text-muted">
+            行政预选课
           </div>
         ) : isSelected ? (
           <div className="mt-5 border-t border-line pt-4">

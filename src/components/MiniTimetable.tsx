@@ -1,4 +1,4 @@
-import { AlertCircle, AlertTriangle, Lock, Share2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { isMinorTextRow, rowOptionLabel } from '@/domain/classification';
 import { DAYS } from '@/domain/constants';
@@ -308,7 +308,6 @@ export function MiniTimetable({
                 }`}
               >
                 <div className="flex items-center gap-0.5 truncate text-[10px] font-semibold leading-tight">
-                  {isLocked ? <Lock className="h-2.5 w-2.5 shrink-0 opacity-60" /> : null}
                   <span className="truncate">{label}</span>
                 </div>
                 {row.end - row.start >= 1 ? (
