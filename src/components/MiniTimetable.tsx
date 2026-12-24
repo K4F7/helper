@@ -215,7 +215,7 @@ export function MiniTimetable({
       {/* Compact Mini Timetable (conflict visualizer) */}
       <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-2xs">
         <div className="flex items-center justify-between border-b border-line bg-subtle/70 px-3 py-1.5 text-[11px]">
-          <span className="font-semibold text-ink">冲突预览 · 第 {state.week} 周</span>
+          <span className="tabular-nums font-semibold text-ink">第 {state.week} 周</span>
           <div className="flex items-center gap-2 text-muted">
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-2 rounded-xs bg-stone-400" />
