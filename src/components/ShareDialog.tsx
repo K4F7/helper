@@ -153,6 +153,15 @@ function roundRect(
   ctx.closePath();
 }
 
+function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let out = text;
+  while (out.length > 0 && ctx.measureText(`${out}…`).width > maxWidth) {
+    out = out.slice(0, -1);
+  }
+  return `${out}…`;
+}
+
 function renderShareImageDataUrl(
   state: UserState,
   stats: ReturnType<typeof selectedStats>,
@@ -240,11 +249,6 @@ function renderShareImageDataUrl(
       ctx.fillStyle = '#f5f4f0';
       ctx.fill();
 
-      const title = item.option ? `${item.name}（${item.option}）` : item.name;
-      ctx.fillStyle = '#1c1917';
-      ctx.font = `700 14px ${fontStack}`;
-      ctx.fillText(title, padX + cardPad - 4, y + 23);
-
       // Right-aligned credit pill
       const creditLabel = `${fmtCredit(item.credit)} 分`;
       ctx.fillStyle = '#0f766e';
@@ -252,19 +256,27 @@ function renderShareImageDataUrl(
       const creditW = ctx.measureText(creditLabel).width;
       ctx.fillText(creditLabel, width - padX - cardPad + 4 - creditW, y + 23);
 
+      const title = item.option ? `${item.name}（${item.option}）` : item.name;
+      ctx.fillStyle = '#1c1917';
+      ctx.font = `700 14px ${fontStack}`;
+      const maxTitleW = width - padX * 2 - (cardPad - 4) * 2 - creditW - 14;
+      ctx.fillText(truncateText(ctx, title, maxTitleW), padX + cardPad - 4, y + 23);
+
       // Teacher + time
       const codeStr = item.code ? `${item.code}${item.classCode ? `-${item.classCode}` : ''}` : '';
-      ctx.fillStyle = '#57534e';
-      ctx.font = `500 12px ${fontStack}`;
-      const meta = [item.teacher, item.time].filter(Boolean).join('  ·  ');
-      ctx.fillText(meta, padX + cardPad - 4, y + 43);
-
+      let codeW = 0;
       if (codeStr) {
         ctx.fillStyle = '#78716c';
         ctx.font = `500 11px ${monoStack}`;
-        const codeW = ctx.measureText(codeStr).width;
+        codeW = ctx.measureText(codeStr).width;
         ctx.fillText(codeStr, width - padX - cardPad + 4 - codeW, y + 43);
       }
+
+      ctx.fillStyle = '#57534e';
+      ctx.font = `500 12px ${fontStack}`;
+      const meta = [item.teacher, item.time].filter(Boolean).join('  ·  ');
+      const maxMetaW = width - padX * 2 - (cardPad - 4) * 2 - (codeW > 0 ? codeW + 14 : 0);
+      ctx.fillText(truncateText(ctx, meta, maxMetaW), padX + cardPad - 4, y + 43);
 
       y += itemHeight;
     }

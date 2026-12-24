@@ -28,7 +28,7 @@ const SOURCE_LABEL: Record<string, string> = {
   empty: '未加载',
   'local-excel': '本地 Excel',
   'local-json': '本地 JSON',
-  'remote-json': '云端 JSON',
+  'remote-json': '内置 JSON',
 };
 
 export function SetupDialog({
@@ -88,7 +88,9 @@ export function SetupDialog({
     return [...map.entries()]
       .map(([major, classes]) => ({
         major,
-        classes: classes.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN')),
+        classes: classes.sort((a, b) =>
+          a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true }),
+        ),
       }))
       .sort((a, b) => a.major.localeCompare(b.major, 'zh-Hans-CN'));
   }, [dataset.classes, effectiveGrade]);
@@ -334,7 +336,7 @@ export function SetupDialog({
                   }}
                 >
                   <CloudDownload className="h-3.5 w-3.5" />
-                  云端课表
+                  262预排表
                 </Button>
               ) : null}
 

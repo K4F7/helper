@@ -60,7 +60,9 @@ export function OnboardingFlow({
     return [...map.entries()]
       .map(([major, classes]) => ({
         major,
-        classes: classes.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN')),
+        classes: classes.sort((a, b) =>
+          a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true }),
+        ),
       }))
       .sort((a, b) => a.major.localeCompare(b.major, 'zh-Hans-CN'));
   }, [dataset.classes, effectiveGrade]);

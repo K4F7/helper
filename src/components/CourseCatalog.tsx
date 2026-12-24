@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Lock, Search } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   examLabel,
@@ -206,7 +206,7 @@ function renderExamTag(exam: string) {
 }
 
 const TABLE_GRID_COLS =
-  'grid-cols-[minmax(180px,1.35fr)_136px_minmax(140px,1fr)_136px]';
+  'grid-cols-[minmax(180px,1.35fr)_136px_minmax(130px,0.9fr)_172px]';
 const ROW_ACTION_BTN =
   'inline-flex h-7 w-[64px] shrink-0 items-center justify-center rounded-lg border text-xs font-semibold transition';
 
@@ -337,6 +337,17 @@ export function CourseCatalog({
       state.pendingKeys,
     ],
   );
+
+  const dupOnlineNames = useMemo(() => {
+    const dups = new Set<string>();
+    if (activeTab !== 'online') return dups;
+    const seen = new Set<string>();
+    for (const c of candidates) {
+      if (seen.has(c.name)) dups.add(c.name);
+      else seen.add(c.name);
+    }
+    return dups;
+  }, [activeTab, candidates]);
 
   const renderExpandedPicker = (
     item: CandidateItem,
@@ -520,9 +531,7 @@ export function CourseCatalog({
                     ) : (
                       <span className="truncate font-bold leading-tight">{bucket.teacher}</span>
                     )}
-                    {isLocked ? (
-                      <Lock className="h-3 w-3 shrink-0 opacity-70" />
-                    ) : isPicked ? (
+                    {isPicked ? (
                       <Check className="h-3.5 w-3.5 shrink-0" />
                     ) : !isSingleOffer ? (
                       <ChevronDown
@@ -826,7 +835,18 @@ export function CourseCatalog({
             {renderExamTag(exam)}
           </div>
 
-          <div className="truncate font-medium text-ink">{teacherText}</div>
+          <div className="truncate font-medium text-ink" title={item.code || undefined}>
+            {activeTab === 'online' && dupOnlineNames.has(item.name) && item.code ? (
+              <span>
+                {teacherText}
+                <span className="ml-1 font-mono text-[10px] font-normal text-muted">
+                  {item.code.slice(-4)}
+                </span>
+              </span>
+            ) : (
+              teacherText
+            )}
+          </div>
 
           <div className="tabular-nums truncate">
             {activeTab === 'online' ? (
@@ -873,7 +893,9 @@ export function CourseCatalog({
             ) : null}
 
             {isLocked ? (
-              <Lock className="h-3.5 w-3.5 text-muted" />
+              <span className={`${ROW_ACTION_BTN} border-line bg-subtle font-medium text-muted`}>
+                已预选
+              </span>
             ) : (
               <button
                 type="button"
@@ -1016,7 +1038,7 @@ export function CourseCatalog({
   return (
     <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xs lg:h-[calc(100vh-64px)]">
       {/* Official Workflow Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto border-b border-line bg-subtle/60 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-subtle/60 px-3 py-2">
         {tabs.map((t) => {
           const active = activeTab === t.id;
           return (
@@ -1032,9 +1054,11 @@ export function CourseCatalog({
                   setSportFilter('');
                   setTeacherDayFilter(0);
                   setRound2ExtraLimit(80);
+                  onHoverPreview(null);
+                  if (searchQuery) onSearchChange('');
                   onTabChange(t.id);
                 }}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                   active
                     ? 'border-brand bg-brand text-white'
                     : 'border-line bg-surface text-ink hover:border-brand/60'
@@ -1274,6 +1298,21 @@ export function CourseCatalog({
                         {fmtCredit(o.credit)}分
                       </span>
                       {renderExamTag(exam)}
+                    </div>
+
+                    <div className="truncate font-medium text-ink">
+                      {currentOffer ? (
+                        currentOffer.teacher || '—'
+                      ) : (
+                        <span className="text-muted">已退选</span>
+                      )}
+                    </div>
+
+                    <div className="tabular-nums truncate">
+                      <span className={currentOffer ? 'text-brand' : 'text-muted'}>{timeStr}</span>
+                    </div>
+
+                    <div className="flex shrink-0 items-center justify-end gap-1.5">
                       {isSwapped ? (
                         <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
                           已换班
@@ -1290,21 +1329,6 @@ export function CourseCatalog({
                           {needsPartnerSync ? '待配对' : '配套'}
                         </span>
                       ) : null}
-                    </div>
-
-                    <div className="truncate font-medium text-ink">
-                      {currentOffer ? (
-                        currentOffer.teacher || '—'
-                      ) : (
-                        <span className="text-muted">已退选</span>
-                      )}
-                    </div>
-
-                    <div className="tabular-nums truncate">
-                      <span className={currentOffer ? 'text-brand' : 'text-muted'}>{timeStr}</span>
-                    </div>
-
-                    <div className="flex shrink-0 items-center justify-end gap-1.5">
                       {currentOffer ? (
                         canSwap ? (
                           <button
@@ -1340,7 +1364,7 @@ export function CourseCatalog({
                                 : 'border-brand bg-brand-soft text-brand hover:bg-brand hover:text-white'
                             }`}
                           >
-                            {isExpanded ? '收起同类' : '换班'}
+                            {isExpanded ? '收起' : '换班'}
                           </button>
                           <button
                             type="button"

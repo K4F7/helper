@@ -79,9 +79,9 @@ export function TopBar({
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
         </button>
 
-        {/* Center: 3-part Semester Credit Budget + tiny collapsible rules dropdown */}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-3 text-xs">
-          <div className="tabular-nums flex flex-wrap items-center gap-2">
+        {/* Center: 3-part Semester Credit Budget */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 text-xs">
+          <div className="tabular-nums flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 whitespace-nowrap">
             <span className="text-muted">
               预选 <strong className="text-ink">{fmtCredit(stats.lockedCredits)}</strong>
             </span>
@@ -94,7 +94,7 @@ export function TopBar({
               {fmtCredit(stats.credits)}
             </span>
             <span className="text-muted">/</span>
-            <label className="inline-flex items-center gap-1 text-muted">
+            <label className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-muted">
               上限
               <input
                 type="number"
@@ -109,7 +109,7 @@ export function TopBar({
             </label>
           </div>
 
-          <div className="hidden h-2 w-32 overflow-hidden rounded-full bg-line sm:flex">
+          <div className="hidden h-2 w-24 overflow-hidden rounded-full bg-line sm:flex xl:w-32">
             <div className="h-full bg-stone-500 transition-all" style={{ width: `${lockedPct}%` }} />
             <div
               className={`h-full transition-all ${overLimit ? 'bg-danger' : 'bg-brand'}`}
@@ -118,7 +118,7 @@ export function TopBar({
           </div>
 
           <span
-            className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+            className={`tabular-nums shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${
               overLimit ? 'bg-danger-soft text-danger' : 'bg-brand-soft text-brand'
             }`}
           >
@@ -159,7 +159,7 @@ export function TopBar({
                   </li>
                   <li>
                     <strong className="text-ink">行政预选：</strong>
-                    教务预置必修课已自动锁定为基底，不退选。
+                    教务预置必修课已作为基底，可在「行政预选」中换班（支持配套课程同班联动）。
                   </li>
                   <li>
                     <strong className="text-ink">跨校区：</strong>
