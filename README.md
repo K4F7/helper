@@ -23,7 +23,7 @@
 ├── package.json
 ├── vite.config.ts
 ├── tsconfig.json
-├── wrangler.jsonc              # Cloudflare Workers Static Assets 配置（pick.sein.moe）
+├── cloudflare.config.ts        # Cloudflare Workers Static Assets 配置（pick.sein.moe）
 ├── docs/
 │   └── data-schema.md          # 标准 JSON Schema 与 262 预排课表列映射说明
 └── src/
@@ -78,7 +78,7 @@ pnpm install
 pnpm dev
 ```
 
-类型检查、测试、代码检查与生产构建（输出 `dist/`）：
+类型检查、测试、代码检查与生产构建（输出 `.cloudflare/output/`）：
 
 ```bash
 pnpm typecheck
@@ -91,10 +91,10 @@ pnpm build
 
 - `public/courses-262.json` 被 `.gitignore` 排除，不会提交到 Git 仓库。
 - 在页面通过「切换班级 → 课表数据 → 导出 JSON」生成标准 JSON，放置到 `public/courses-262.json`（或上传至 R2 / 其他静态源并通过环境变量 `VITE_REMOTE_DATASET_URL` 覆盖）。
-- 使用项目本地 Wrangler 部署静态资源至 Cloudflare Workers Static Assets（配置见 `wrangler.jsonc`）：
+- 使用项目本地 `cf` CLI（配置见 `cloudflare.config.ts` 与 `@cloudflare/vite-plugin`）部署静态资源至 Cloudflare Workers Static Assets。首次部署需先通过 `npx cf auth login` 登录（`cf` 与 Wrangler 凭证独立，CI 可设置 `CLOUDFLARE_API_TOKEN`）：
 
 ```bash
-pnpm deploy
+pnpm run deploy
 ```
 
 > 默认 `fetch(url)` 遵循静态资源 `ETag` / `cache-control: public, max-age=0, must-revalidate` 策略，更新发布后用户刷新即可获取新版本。
