@@ -146,7 +146,7 @@ export function TopBar({
                   </li>
                   <li>
                     <strong className="text-ink">外校网络通识（16开头）：</strong>
-                    累计认定不超过 2 学分。
+                    全大学累计认定不超过 2 学分（无补考）；请先核对往期是否已修满该 2 分额度及已修通识模块，避免白修。
                   </li>
                   <li>
                     <strong className="text-ink">考核方式：</strong>
