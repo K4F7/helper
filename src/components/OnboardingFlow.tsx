@@ -171,16 +171,23 @@ export function OnboardingFlow({
               </div>
 
               {remoteUrl ? (
-                <Button
-                  className="w-full"
-                  disabled={importing}
-                  onClick={() => {
-                    void onLoadRemote();
-                  }}
-                >
-                  <CloudDownload className="h-3.5 w-3.5" />
-                  使用云端预置课表
-                </Button>
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center gap-3 text-[11px] text-muted">
+                    <span className="h-px flex-1 bg-line" />
+                    <span>或直接加载</span>
+                    <span className="h-px flex-1 bg-line" />
+                  </div>
+                  <Button
+                    className="w-full"
+                    disabled={importing}
+                    onClick={() => {
+                      void onLoadRemote();
+                    }}
+                  >
+                    <CloudDownload className="h-3.5 w-3.5" />
+                    {importing ? '加载中...' : '使用本版预排课表（262学期 JSON）'}
+                  </Button>
+                </div>
               ) : null}
 
               {importError ? (

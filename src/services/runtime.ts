@@ -9,11 +9,12 @@ import { parseUploadedFile } from './excelParser';
 
 export const appRuntime = ManagedRuntime.make(BrowserDatasetRepositoryLive);
 
-export const REMOTE_DATASET_URL: string | undefined =
-  (import.meta.env.VITE_REMOTE_DATASET_URL as string | undefined) || undefined;
+export const REMOTE_DATASET_URL: string =
+  (import.meta.env.VITE_REMOTE_DATASET_URL as string | undefined) || '/courses-262.json';
 
 export function runLoadInitialDataset(): Promise<CourseDataset> {
-  return appRuntime.runPromise(loadInitialDataset(REMOTE_DATASET_URL));
+  // Prefer user's local IndexedDB dataset; keep onboarding Step 1 optional for remote JSON source
+  return appRuntime.runPromise(loadInitialDataset(undefined));
 }
 
 export function runImportAndSaveFile(file: File): Promise<CourseDataset> {
@@ -30,7 +31,7 @@ export function runLoadRemoteDataset(url: string): Promise<CourseDataset> {
   const program = Effect.gen(function* () {
     const repo = yield* DatasetRepository;
     const dataset = yield* repo.loadRemote(url);
-    yield* repo.clearLocal();
+    yield* repo.saveLocal(dataset);
     return dataset;
   });
   return appRuntime.runPromise(program);

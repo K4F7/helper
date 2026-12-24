@@ -249,7 +249,7 @@ function buildClassIndex(schedule: readonly ScheduleRow[]): ClassEntry[] {
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-Hans-CN'));
 }
 
-function parseWorkbookToDataset(
+export function parseWorkbookToDataset(
   XLSX: typeof import('xlsx'),
   buffer: ArrayBuffer,
   fileName: string,

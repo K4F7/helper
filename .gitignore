@@ -8,3 +8,4 @@ dist/
 *.csv
 data/courses.json
 data/local/
+public/courses-*.json
