@@ -14,6 +14,7 @@ import {
   directSelectCandidate,
   EMPTY_FILTERS,
   findEquivalentDuplicate,
+  findMatchingPartnerOffering,
   findPairedAdminCourse,
   findSessionConflicts,
   keysForClass,
@@ -61,6 +62,9 @@ interface GroupedOfferRow {
   readonly sessions: SessionPart[];
   readonly conflicts: string[];
   readonly isCrossCampus: boolean;
+  readonly partnerConflicts?: string[];
+  readonly partnerLabel?: string;
+  readonly partnerTime?: string;
 }
 
 function groupByOffer(
@@ -143,7 +147,9 @@ function groupOffersByTeacher(
         return (as?.weekday || 9) - (cs?.weekday || 9) || (as?.start || 99) - (cs?.start || 99);
       });
       const pickedOffer = sortedOffers.find((o) => selectedKeys.includes(o.offerKey)) ?? null;
-      const freeCount = sortedOffers.filter((o) => o.conflicts.length === 0).length;
+      const freeCount = sortedOffers.filter(
+        (o) => o.conflicts.length === 0 && !(o.partnerConflicts?.length),
+      ).length;
       return {
         bucketKey,
         teacher: b.teacher,
@@ -375,7 +381,17 @@ export function CourseCatalog({
                 activeOffer && timeText.length <= 16 ? shortPlace(activeOffer.sessions) : '';
 
               const tooltipText = activeOffer
-                ? [...new Set(activeOffer.sessions.map((s) => s.place).filter(Boolean))].join('；')
+                ? [
+                    ...[...new Set(activeOffer.sessions.map((s) => s.place).filter(Boolean))],
+                    activeOffer.partnerTime
+                      ? `配套${activeOffer.partnerLabel || ''}：${activeOffer.partnerTime}`
+                      : '',
+                    activeOffer.partnerConflicts?.length
+                      ? `配套${activeOffer.partnerLabel || ''}冲突：${activeOffer.partnerConflicts.join('、')}`
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join('；')
                 : `${bucket.teacher} 共 ${bucket.offers.length} 个时间段，点击筛选`;
 
               return (
@@ -451,7 +467,20 @@ export function CourseCatalog({
                         }`}
                       />
                     ) : allConflict ? (
-                      <span className="shrink-0 text-[10px] font-semibold text-danger">撞课</span>
+                      <span
+                        className="shrink-0 text-[10px] font-semibold text-danger"
+                        title={
+                          singleOffer?.partnerConflicts?.length
+                            ? `配套${singleOffer.partnerLabel || ''}与 ${singleOffer.partnerConflicts.join('、')} 冲突`
+                            : singleOffer?.conflicts.length
+                              ? `与 ${singleOffer.conflicts.join('、')} 冲突`
+                              : undefined
+                        }
+                      >
+                        {singleOffer && singleOffer.conflicts.length === 0 && singleOffer.partnerConflicts?.length
+                          ? `${singleOffer.partnerLabel || '配套'}撞`
+                          : '撞课'}
+                      </span>
                     ) : singleOffer?.isCrossCampus && activeTab !== 'online' ? (
                       <span className="shrink-0 text-[10px] font-medium text-warn">跨区</span>
                     ) : null}
@@ -550,9 +579,19 @@ export function CourseCatalog({
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                 {filteredOffers.map((g) => {
                   const isPicked = state.selectedKeys.includes(g.offerKey);
-                  const hasConflict = !isPicked && g.conflicts.length > 0;
+                  const hasSelfConflict = g.conflicts.length > 0;
+                  const hasPartnerConflict = Boolean(g.partnerConflicts?.length);
+                  const hasConflict = !isPicked && (hasSelfConflict || hasPartnerConflict);
                   const placeShort = shortPlace(g.sessions);
-                  const fullPlace = [...new Set(g.sessions.map((s) => s.place).filter(Boolean))].join('；');
+                  const fullPlace = [
+                    ...[...new Set(g.sessions.map((s) => s.place).filter(Boolean))],
+                    g.partnerTime ? `配套${g.partnerLabel || ''}：${g.partnerTime}` : '',
+                    hasPartnerConflict
+                      ? `配套${g.partnerLabel || ''}与 ${g.partnerConflicts!.join('、')} 冲突`
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join('；');
 
                   return (
                     <button
@@ -601,10 +640,16 @@ export function CourseCatalog({
                           <Check className="h-3.5 w-3.5 shrink-0" />
                         ) : hasConflict ? (
                           <span
-                            title={`与 ${g.conflicts.join('、')} 冲突`}
+                            title={
+                              hasSelfConflict
+                                ? `与 ${g.conflicts.join('、')} 冲突`
+                                : `配套${g.partnerLabel || ''}与 ${g.partnerConflicts!.join('、')} 冲突`
+                            }
                             className="shrink-0 text-[10px] font-semibold text-danger"
                           >
-                            撞课
+                            {!hasSelfConflict && hasPartnerConflict
+                              ? `${g.partnerLabel || '配套'}撞`
+                              : '撞课'}
                           </span>
                         ) : null}
                       </div>
@@ -1031,14 +1076,45 @@ export function CourseCatalog({
               const needsPartnerSync = Boolean(paired && partnerOffer && !paired.isMatched);
 
               const siblingItem = adminCourseCandidate(dataset, state, o);
-              const siblingGroups = groupByOffer(siblingItem, pickedRows, mainCampus, lockedSet).filter(
-                (g) => {
-                  if (state.selectedKeys.includes(g.offerKey)) return true;
-                  if (hideConflicts && g.conflicts.length > 0) return false;
-                  if (sameCampusOnly && g.isCrossCampus) return false;
-                  return true;
-                },
-              );
+              const baseSiblingGroups = groupByOffer(siblingItem, pickedRows, mainCampus, lockedSet);
+              const enrichedSiblingGroups = paired
+                ? baseSiblingGroups.map((g) => {
+                    const candOffer = dataset.offerMap.get(g.offerKey);
+                    const matched = candOffer
+                      ? findMatchingPartnerOffering(dataset, candOffer, paired.partnerPreset)
+                      : null;
+                    if (!matched) return g;
+                    const mRows = compactRows(matched.rows);
+                    const mSessions = mRows.map(sessionParts);
+                    const mLabel = paired.partnerIsPractice ? '实践' : '理论';
+                    // Check partner conflicts against schedule, excluding both this course's old class and partner's old class
+                    const remainingPicked = pickedRows.filter(
+                      (r) =>
+                        r.offerKey !== currentOffer?.offerKey &&
+                        r.offerKey !== paired.partnerCurrentOffering?.offerKey,
+                    );
+                    const pConflicts = findSessionConflicts(remainingPicked, mSessions, {
+                      offerKey: matched.offerKey,
+                      code: matched.code,
+                      name: matched.name,
+                      block: matched.block,
+                    });
+                    return {
+                      ...g,
+                      partnerConflicts: pConflicts,
+                      partnerLabel: mLabel,
+                      partnerTime: compactPeriodText(mSessions),
+                    };
+                  })
+                : baseSiblingGroups;
+              const siblingGroups = enrichedSiblingGroups.filter((g) => {
+                if (state.selectedKeys.includes(g.offerKey)) return true;
+                if (hideConflicts && (g.conflicts.length > 0 || (g.partnerConflicts?.length ?? 0) > 0)) {
+                  return false;
+                }
+                if (sameCampusOnly && g.isCrossCampus) return false;
+                return true;
+              });
               const canSwap = siblingGroups.length > 1;
               const isExpanded = expandedKey === adminRowKey;
 
