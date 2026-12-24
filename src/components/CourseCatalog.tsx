@@ -468,6 +468,10 @@ export function CourseCatalog({
               <span className="font-medium text-brand">
                 {compactPeriodText(pickedGroup.sessions)}
               </span>
+            ) : sharedTime ? (
+              <span className={freeCount > 0 ? 'text-brand' : 'text-danger'}>
+                {freeCount > 0 ? sharedTime : `${sharedTime} · 冲突`}
+              </span>
             ) : freeCount > 0 ? (
               <span className="text-muted">{freeCount} 个无冲突</span>
             ) : (
@@ -500,44 +504,34 @@ export function CourseCatalog({
 
         {isExpanded ? (
           <div className="space-y-2.5 border-t border-line/60 bg-subtle/45 px-4 py-3">
-            {/* Inline quick-filter bar: Sport filter pills (for PE) OR shared-time info */}
-            {distinctOptions.length > 1 || sharedTime ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                {distinctOptions.length > 1 ? (
-                  <div className="flex flex-wrap items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setSportFilter('')}
-                      className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
-                        sportFilter === ''
-                          ? 'bg-brand text-white'
-                          : 'border border-line bg-surface text-muted hover:text-ink'
-                      }`}
-                    >
-                      全部 ({teacherBuckets.length})
-                    </button>
-                    {distinctOptions.map((optName) => (
-                      <button
-                        key={optName}
-                        type="button"
-                        onClick={() => setSportFilter(sportFilter === optName ? '' : optName)}
-                        className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
-                          sportFilter === optName
-                            ? 'bg-brand text-white'
-                            : 'border border-line bg-surface text-ink hover:border-brand/60'
-                        }`}
-                      >
-                        {optName}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-
-                {sharedTime ? (
-                  <span className="tabular-nums shrink-0 font-semibold text-brand">
-                    {sharedTime}
-                  </span>
-                ) : null}
+            {/* Inline quick-filter bar: Sport filter pills (for PE) */}
+            {distinctOptions.length > 1 ? (
+              <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setSportFilter('')}
+                  className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
+                    sportFilter === ''
+                      ? 'bg-brand text-white'
+                      : 'border border-line bg-surface text-muted hover:text-ink'
+                  }`}
+                >
+                  全部 ({teacherBuckets.length})
+                </button>
+                {distinctOptions.map((optName) => (
+                  <button
+                    key={optName}
+                    type="button"
+                    onClick={() => setSportFilter(sportFilter === optName ? '' : optName)}
+                    className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
+                      sportFilter === optName
+                        ? 'bg-brand text-white'
+                        : 'border border-line bg-surface text-ink hover:border-brand/60'
+                    }`}
+                  >
+                    {optName}
+                  </button>
+                ))}
               </div>
             ) : null}
 
@@ -547,29 +541,43 @@ export function CourseCatalog({
                 {displayedBuckets.map((bucket) => {
                   const isSingleOffer = bucket.offers.length === 1;
                   const singleOffer = isSingleOffer ? bucket.offers[0] : null;
+                  const activeOffer = bucket.pickedOffer ?? singleOffer;
                   const isPicked = Boolean(bucket.pickedOffer);
                   const isFocused = effectiveTeacherBucket?.bucketKey === bucket.bucketKey;
                   const isLocked = Boolean(singleOffer && lockedSet.has(singleOffer.offerKey));
                   const allConflict = !isPicked && bucket.freeCount === 0;
 
-                  const subText = isPicked && bucket.pickedOffer
-                    ? sharedTime
-                      ? bucket.option
-                        ? bucket.teacher
-                        : shortPlace(bucket.pickedOffer.sessions) || '已选'
-                      : compactPeriodText(bucket.pickedOffer.sessions)
-                    : isSingleOffer && singleOffer
-                      ? sharedTime
-                        ? bucket.option
-                          ? bucket.teacher
-                          : shortPlace(singleOffer.sessions) || singleOffer.campus || '—'
-                        : singleOffer.sessions.some((s) => s.weekday > 0)
-                          ? compactPeriodText(singleOffer.sessions)
-                          : '线上'
-                      : `${bucket.offers.length} 个时间${bucket.freeCount < bucket.offers.length ? ` · ${bucket.freeCount}空闲` : ''}`;
+                  const dayLabels = ['', '一', '二', '三', '四', '五', '六', '日'];
+                  const bucketDays = [
+                    ...new Set(
+                      bucket.offers
+                        .flatMap((o) => o.sessions.map((s) => s.weekday))
+                        .filter((d) => d >= 1 && d <= 7),
+                    ),
+                  ].sort((a, b) => a - b);
 
-                  const tooltipText = isSingleOffer && singleOffer
-                    ? [...new Set(singleOffer.sessions.map((s) => s.place).filter(Boolean))].join('；')
+                  const hasTimedActive = Boolean(
+                    activeOffer && activeOffer.sessions.some((s) => s.weekday > 0),
+                  );
+                  const timeText = activeOffer
+                    ? hasTimedActive
+                      ? compactPeriodText(activeOffer.sessions)
+                      : '线上'
+                    : `${
+                        bucketDays.length > 0 && bucketDays.length <= 3
+                          ? `周${bucketDays.map((d) => dayLabels[d]).join('/')} · `
+                          : ''
+                      }${bucket.offers.length}个时间${
+                        bucket.freeCount < bucket.offers.length ? `(${bucket.freeCount}空)` : ''
+                      }`;
+
+                  const placeText =
+                    activeOffer && timeText.length <= 16 ? shortPlace(activeOffer.sessions) : '';
+
+                  const tooltipText = activeOffer
+                    ? [...new Set(activeOffer.sessions.map((s) => s.place).filter(Boolean))].join(
+                        '；',
+                      )
                     : `${bucket.teacher} 共 ${bucket.offers.length} 个时间段，点击筛选`;
 
                   return (
@@ -612,9 +620,20 @@ export function CourseCatalog({
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className="truncate font-bold leading-tight">
-                          {bucket.option ? bucket.option : bucket.teacher}
-                        </span>
+                        {bucket.option ? (
+                          <div className="flex min-w-0 items-baseline gap-1.5">
+                            <span className="truncate font-bold leading-tight">{bucket.option}</span>
+                            <span
+                              className={`shrink-0 text-[11px] font-medium leading-tight ${
+                                isPicked ? 'text-white/85' : 'text-muted'
+                              }`}
+                            >
+                              {bucket.teacher}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="truncate font-bold leading-tight">{bucket.teacher}</span>
+                        )}
                         {isLocked ? (
                           <Lock className="h-3 w-3 shrink-0 opacity-70" />
                         ) : isPicked ? (
@@ -633,14 +652,24 @@ export function CourseCatalog({
                       </div>
 
                       <div
-                        className={`tabular-nums flex items-center justify-between gap-1 text-[11px] leading-tight ${
-                          isPicked ? 'text-white/90' : !isSingleOffer ? 'font-medium text-brand' : 'text-muted'
+                        className={`tabular-nums flex items-center justify-between gap-1.5 text-[11px] leading-tight ${
+                          isPicked
+                            ? 'text-white/95'
+                            : allConflict
+                              ? 'text-danger/90'
+                              : hasTimedActive || !isSingleOffer
+                                ? 'font-medium text-brand'
+                                : 'text-muted'
                         }`}
                       >
-                        <span className="truncate">{subText}</span>
-                        {sharedTime && bucket.option && isSingleOffer && singleOffer ? (
-                          <span className="max-w-[52%] truncate text-[10px] opacity-75">
-                            {shortPlace(singleOffer.sessions)}
+                        <span className={placeText ? 'shrink-0' : 'truncate'}>{timeText}</span>
+                        {placeText ? (
+                          <span
+                            className={`truncate text-right text-[10px] font-normal ${
+                              isPicked ? 'text-white/75' : 'text-muted'
+                            }`}
+                          >
+                            {placeText}
                           </span>
                         ) : null}
                       </div>
