@@ -9,6 +9,43 @@ export function isExternalOnlineCode(code: string | undefined): boolean {
   return String(code || '').trim().startsWith('16');
 }
 
+export type ExternalOnlinePlatform = 'erya' | 'zhihuishu' | '';
+
+export function externalPlatformOf(
+  code: string | undefined,
+  name: string | undefined,
+): ExternalOnlinePlatform {
+  if (!isExternalOnlineCode(code)) return '';
+  const text = String(name || '');
+  if (/尔雅/.test(text)) return 'erya';
+  if (/智慧树/.test(text)) return 'zhihuishu';
+  return '';
+}
+
+export function stripOnlinePlatformSuffix(name: string): string {
+  return String(name || '')
+    .replace(/\s*[（(]\s*(?:超星)?(?:尔雅|智慧树)网络课程\s*[)）]\s*$/u, '')
+    .trim();
+}
+
+export const GENERAL_MODULE_OPTIONS: ReadonlyArray<{
+  readonly block: string;
+  readonly short: string;
+}> = [
+  { block: '历史、政治与社会选修', short: '历史政治' },
+  { block: '哲学、思维与语言选修', short: '哲学语言' },
+  { block: '科学、技术与方法选修', short: '科学技术' },
+  { block: '美育选修', short: '美育' },
+];
+
+const GENERAL_MODULE_SHORT_MAP = new Map(
+  GENERAL_MODULE_OPTIONS.map((item) => [item.block, item.short]),
+);
+
+export function generalModuleShortLabel(block: string | undefined): string {
+  return GENERAL_MODULE_SHORT_MAP.get(String(block || '').trim()) || '';
+}
+
 export type WorkflowGroup = 'locked' | 'round1' | 'round2' | 'online';
 
 export function isMajorElectiveRow(row: Pick<ScheduleRow, 'category' | 'block'>): boolean {
@@ -17,6 +54,7 @@ export function isMajorElectiveRow(row: Pick<ScheduleRow, 'category' | 'block'>)
     cat.includes('专业方向') ||
     cat.includes('学科开放') ||
     cat.includes('专业限选') ||
+    cat.includes('专业选修') ||
     row.block === '专业方向选修课' ||
     row.block === '学科开放选修课'
   );

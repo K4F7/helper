@@ -127,24 +127,20 @@ export function MiniTimetable({
       block: preview.block,
     };
 
-    const seen = new Set<string>();
-    const out: Array<{
-      weekday: number;
-      start: number;
-      end: number;
-      name: string;
-      collides: boolean;
-    }> = [];
+    const bySlot = new Map<
+      string,
+      { weekday: number; start: number; end: number; name: string; collides: boolean }
+    >();
 
     for (const s of preview.sessions) {
       if (!weekdays.includes(s.weekday) || !s.start || !s.end) continue;
       const key = `${s.weekday}-${s.start}-${s.end}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
 
       let collides = false;
+      const excluded = preview.excludeOfferKeys ? new Set(preview.excludeOfferKeys) : null;
       for (const r of allSelectedRows) {
-        if (!r.weekday || !r.start || !r.end) continue;
+        if (isMinorTextRow(r) || !r.weekday || !r.start || !r.end) continue;
+        if (excluded?.has(r.offerKey)) continue;
         if (!lockedSet.has(r.offerKey) && isSameExclusiveCourse(r, previewTarget)) continue;
         if (r.weekday !== s.weekday) continue;
         if (Math.max(s.start, r.start) > Math.min(s.end, r.end)) continue;
@@ -157,15 +153,20 @@ export function MiniTimetable({
           break;
         }
       }
-      out.push({
-        weekday: s.weekday,
-        start: s.start,
-        end: s.end,
-        name: preview.name,
-        collides,
-      });
+      const existing = bySlot.get(key);
+      if (existing) {
+        if (collides) existing.collides = true;
+      } else {
+        bySlot.set(key, {
+          weekday: s.weekday,
+          start: s.start,
+          end: s.end,
+          name: preview.name,
+          collides,
+        });
+      }
     }
-    return out;
+    return [...bySlot.values()];
   }, [allSelectedRows, lockedSet, preview, weekdays]);
 
   // Split swapped admin courses (must drop old class first, then pick new class) vs regular self-picked courses
@@ -416,6 +417,7 @@ export function MiniTimetable({
                           <button
                             type="button"
                             title="移除此换班（可在行政预选恢复原班）"
+                            aria-label={`移除 ${item.name} 换班`}
                             onClick={() => onRemoveKey(item.key)}
                             className="text-muted hover:text-danger cursor-pointer"
                           >
@@ -481,6 +483,8 @@ export function MiniTimetable({
                         </span>
                         <button
                           type="button"
+                          title={`退选 ${item.name}`}
+                          aria-label={`退选 ${item.name}`}
                           onClick={() =>
                             item.kind === 'general' ? onRemoveMooc(item.key) : onRemoveKey(item.key)
                           }

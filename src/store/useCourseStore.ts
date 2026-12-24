@@ -40,18 +40,41 @@ function loadPersistedUserState(): { state: UserState; needsLockedHydration: boo
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { state: createDefaultState(), needsLockedHydration: false };
     const parsed = JSON.parse(raw) as Partial<UserState>;
-    let creditLimit = parsed.creditLimit ?? DEFAULT_CREDIT_LIMIT;
+    const strArr = (v: unknown): string[] =>
+      Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    const safeWeek =
+      typeof parsed.week === 'number' && Number.isFinite(parsed.week)
+        ? Math.max(1, Math.min(20, Math.round(parsed.week)))
+        : 1;
+    let creditLimit =
+      typeof parsed.creditLimit === 'number' && Number.isFinite(parsed.creditLimit)
+        ? Math.max(0, Math.min(60, parsed.creditLimit))
+        : DEFAULT_CREDIT_LIMIT;
     if (!localStorage.getItem(CAP26_MIGRATED_KEY)) {
       if (creditLimit === 30) {
         creditLimit = DEFAULT_CREDIT_LIMIT;
       }
-      localStorage.setItem(CAP26_MIGRATED_KEY, '1');
+      try {
+        localStorage.setItem(CAP26_MIGRATED_KEY, '1');
+      } catch {
+        // Ignore storage quota errors so persisted state still loads
+      }
     }
     return {
       state: {
         ...createDefaultState(),
         ...parsed,
+        week: safeWeek,
         creditLimit,
+        currentClass: typeof parsed.currentClass === 'string' ? parsed.currentClass : '',
+        requiredSeededClass:
+          typeof parsed.requiredSeededClass === 'string' ? parsed.requiredSeededClass : '',
+        lockedKeys: strArr(parsed.lockedKeys),
+        selectedKeys: strArr(parsed.selectedKeys),
+        selectedRowIds: strArr(parsed.selectedRowIds),
+        hiddenPendingRowIds: strArr(parsed.hiddenPendingRowIds),
+        pendingKeys: strArr(parsed.pendingKeys),
+        selectedMooc: strArr(parsed.selectedMooc),
         history: [],
       },
       needsLockedHydration: parsed.lockedKeys === undefined,
@@ -86,7 +109,12 @@ export function useCourseStore() {
   const [filters, setFilters] = useState<CandidateFilters>({ campus: '', exam: '' });
   const [searchQuery, setSearchQuery] = useState('');
 
+  const didMountRef = useRef(false);
   useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
     savePersistedUserState(state);
   }, [state]);
 
@@ -160,7 +188,11 @@ export function useCourseStore() {
   }, []);
 
   const clearDataset = useCallback(async () => {
-    await runClearLocalDataset();
+    try {
+      await runClearLocalDataset();
+    } catch {
+      // Proceed to clear in-memory state even when IndexedDB is unavailable
+    }
     setDataset(buildIndexedDataset(createEmptyDataset()));
     setState(createDefaultState());
     setNoticeMessage('已清空本地导入的课表数据');

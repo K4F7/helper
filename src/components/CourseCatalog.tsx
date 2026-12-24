@@ -2,9 +2,13 @@ import { AlertTriangle, Check, ChevronDown, ChevronRight, RotateCcw, Search, Sta
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   examLabel,
+  externalPlatformOf,
+  GENERAL_MODULE_OPTIONS,
+  generalModuleShortLabel,
   isExternalOnlineCode,
   isOnlineRows,
   isSchoolMoocCode,
+  stripOnlinePlatformSuffix,
 } from '@/domain/classification';
 import { DEFAULT_CREDIT_LIMIT, EQUIVALENT_COURSE_PAIRS, EXTERNAL_ONLINE_CREDIT_LIMIT } from '@/domain/constants';
 import { compactRows, courseIdentity, formatPeriod, sessionParts } from '@/domain/courseMeta';
@@ -38,6 +42,7 @@ export interface TimetablePreview {
   readonly name: string;
   readonly teacher: string;
   readonly sessions: readonly SessionPart[];
+  readonly excludeOfferKeys?: readonly string[];
 }
 
 interface CourseCatalogProps {
@@ -243,12 +248,14 @@ export const CourseCatalog = memo(function CourseCatalog({
 }: CourseCatalogProps) {
   const [hideConflicts, setHideConflicts] = useState(false);
   const [sameCampusOnly, setSameCampusOnly] = useState(true);
-  const [onlineFilter, setOnlineFilter] = useState<'all' | '15' | '16'>('all');
+  const [onlineFilter, setOnlineFilter] = useState<'all' | '15' | 'erya' | 'zhihuishu'>('all');
+  const [moduleFilter, setModuleFilter] = useState<string>('');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [focusedTeacherKey, setFocusedTeacherKey] = useState<string | null>(null);
   const [sportFilter, setSportFilter] = useState<string>('');
   const [teacherDayFilter, setTeacherDayFilter] = useState<number>(0);
   const [round2ExtraLimit, setRound2ExtraLimit] = useState(80);
+  const [listLimit, setListLimit] = useState(150);
   const [dismissedCards, setDismissedCards] = useState<Set<string>>(() =>
     loadStringSet(DISMISSED_CARDS_KEY),
   );
@@ -256,6 +263,7 @@ export const CourseCatalog = memo(function CourseCatalog({
     loadStringSet(STARRED_CARDS_KEY),
   );
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const slashTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     try {
@@ -275,7 +283,8 @@ export const CourseCatalog = memo(function CourseCatalog({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.isComposing || e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"]')) return;
       const el = document.activeElement as HTMLElement | null;
       const tag = (el?.tagName || '').toUpperCase();
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || el?.isContentEditable) return;
@@ -283,13 +292,17 @@ export const CourseCatalog = memo(function CourseCatalog({
       e.preventDefault();
       e.stopPropagation();
       const input = searchInputRef.current;
-      window.setTimeout(() => {
+      if (slashTimerRef.current !== null) window.clearTimeout(slashTimerRef.current);
+      slashTimerRef.current = window.setTimeout(() => {
         input.focus();
         input.select();
       }, 0);
     };
     window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      if (slashTimerRef.current !== null) window.clearTimeout(slashTimerRef.current);
+    };
   }, [activeTab]);
 
   const toggleDismissCard = (cardKey: string) => {
@@ -423,14 +436,16 @@ export const CourseCatalog = memo(function CourseCatalog({
       const r2 = workflowCandidates(dataset, state, 'round2', '', EMPTY_FILTERS);
       const on = workflowCandidates(dataset, state, 'online', '', EMPTY_FILTERS);
       const on15 = on.filter((item) => isSchoolMoocCode(item.code)).length;
-      const on16 = on.filter((item) => isExternalOnlineCode(item.code)).length;
+      const onErya = on.filter((item) => externalPlatformOf(item.code, item.name) === 'erya').length;
+      const onZhs = on.filter((item) => externalPlatformOf(item.code, item.name) === 'zhihuishu').length;
       const op = round2ExtraCandidates(dataset, state, '');
       return {
         round1: r1.length,
         round2: r2.length,
         online: on.length,
         online15: on15,
-        online16: on16,
+        onlineErya: onErya,
+        onlineZhs: onZhs,
         open: op.length,
       };
     },
@@ -452,21 +467,43 @@ export const CourseCatalog = memo(function CourseCatalog({
 
   const tabCounts = { ...staticTabCounts, retake: retakeCount };
 
-  const staticCandidates = useMemo(
+  const baseTabList = useMemo(
     () => {
       if (activeTab === 'locked' || activeTab === 'retake') return [];
       if (activeTab === 'open') {
         return round2ExtraCandidates(dataset, state, searchQuery);
       }
       const list = workflowCandidates(dataset, state, activeTab, searchQuery, EMPTY_FILTERS);
-      if (activeTab !== 'online' || onlineFilter === 'all') return list;
-      return list.filter((item) =>
-        onlineFilter === '15' ? isSchoolMoocCode(item.code) : isExternalOnlineCode(item.code),
-      );
+      if (activeTab === 'online' && onlineFilter !== 'all') {
+        return list.filter((item) => {
+          if (onlineFilter === '15') return isSchoolMoocCode(item.code);
+          return externalPlatformOf(item.code, item.name) === onlineFilter;
+        });
+      }
+      return list;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [activeTab, dataset, onlineFilter, searchQuery, state.currentClass, state.lockedKeys],
   );
+
+  const moduleCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    if (activeTab !== 'round2' && activeTab !== 'online') return counts;
+    for (const item of baseTabList) {
+      counts[item.block] = (counts[item.block] || 0) + 1;
+    }
+    return counts;
+  }, [activeTab, baseTabList]);
+
+  const effectiveModuleFilter =
+    moduleFilter && (moduleCounts[moduleFilter] || 0) > 0 ? moduleFilter : '';
+
+  const staticCandidates = useMemo(() => {
+    if ((activeTab === 'round2' || activeTab === 'online') && effectiveModuleFilter) {
+      return baseTabList.filter((item) => item.block === effectiveModuleFilter);
+    }
+    return baseTabList;
+  }, [activeTab, baseTabList, effectiveModuleFilter]);
 
   const retakeList = useMemo(
     () => (activeTab === 'retake' ? retakeCandidates(dataset, state, searchQuery) : []),
@@ -481,8 +518,11 @@ export const CourseCatalog = memo(function CourseCatalog({
     if (activeTab !== 'online') return dups;
     const seen = new Set<string>();
     for (const c of candidates) {
-      if (seen.has(c.name)) dups.add(c.name);
-      else seen.add(c.name);
+      const display = externalPlatformOf(c.code, c.name)
+        ? stripOnlinePlatformSuffix(c.name)
+        : c.name;
+      if (seen.has(display)) dups.add(display);
+      else seen.add(display);
     }
     return dups;
   }, [activeTab, candidates]);
@@ -490,9 +530,10 @@ export const CourseCatalog = memo(function CourseCatalog({
   const renderExpandedPicker = (
     item: CandidateItem,
     visibleGroups: GroupedOfferRow[],
-    options?: { swapOnly?: boolean; allowCrossScope?: boolean },
+    options?: { swapOnly?: boolean; allowCrossScope?: boolean; excludeOfferKeys?: readonly string[] },
   ) => {
     const swapOnly = Boolean(options?.swapOnly);
+    const excludeOfferKeys = options?.excludeOfferKeys;
     const allowCross = Boolean(
       options?.allowCrossScope || activeTab === 'retake' || activeTab === 'open',
     );
@@ -664,6 +705,7 @@ export const CourseCatalog = memo(function CourseCatalog({
                           name: bucket.option ? `${item.name} · ${bucket.option}` : item.name,
                           teacher: bucket.teacher,
                           sessions: previewSessions,
+                          excludeOfferKeys,
                         });
                       }
                     }}
@@ -940,6 +982,7 @@ export const CourseCatalog = memo(function CourseCatalog({
                               name: g.option ? `${item.name} · ${g.option}` : item.name,
                               teacher: g.teacher,
                               sessions: g.sessions,
+                              excludeOfferKeys,
                             });
                           }
                         }}
@@ -1067,6 +1110,10 @@ export const CourseCatalog = memo(function CourseCatalog({
     const exam = examLabel(item);
     const isExt = isExternalOnlineCode(item.code);
     const isMooc = isSchoolMoocCode(item.code);
+    const extPlatform = externalPlatformOf(item.code, item.name);
+    const displayName = activeTab === 'online' && extPlatform ? stripOnlinePlatformSuffix(item.name) : item.name;
+    const moduleShort =
+      activeTab === 'round2' || activeTab === 'online' ? generalModuleShortLabel(item.block) : '';
     const dupEquivalent = equivalentDupMap.get(item.code.trim()) ?? null;
 
     const allGroups = groupByOffer(item, pickedRows, mainCampus, lockedSet);
@@ -1085,8 +1132,6 @@ export const CourseCatalog = memo(function CourseCatalog({
     const isGeneralAdded = item.kind === 'general' && selectedMoocSet.has(item.key);
     const alreadySelected = Boolean(pickedGroup || isDirectSelected || isGeneralAdded);
     const exceedsCap = !alreadySelected && item.credit > remainingCredits;
-    const exceedsExtCap =
-      isExt && !alreadySelected && extOnlineCredits + item.credit > EXTERNAL_ONLINE_CREDIT_LIMIT;
 
     // Case A: Single class or online direct course -> 1-line direct selection
     if (item.kind === 'general' || isDirect || visibleGroups.length <= 1) {
@@ -1137,14 +1182,21 @@ export const CourseCatalog = memo(function CourseCatalog({
         >
           <div className="flex min-w-0 items-center gap-1.5">
             <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate text-[13px] font-semibold text-ink">{item.name}</span>
+            <span className="truncate text-[13px] font-semibold text-ink" title={item.name}>
+              {displayName}
+            </span>
+            {moduleShort ? (
+              <span className="shrink-0 rounded bg-subtle px-1.5 py-0.5 text-[10px] font-medium text-muted">
+                {moduleShort}
+              </span>
+            ) : null}
             {activeTab !== 'online' && isMooc ? (
               <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
                 校级
               </span>
             ) : activeTab !== 'online' && isExt ? (
               <span className="shrink-0 rounded bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold text-warn">
-                外校
+                {extPlatform === 'erya' ? '尔雅' : extPlatform === 'zhihuishu' ? '智慧树' : '外校'}
               </span>
             ) : null}
             <span className="tabular-nums shrink-0 text-[11px] text-muted">
@@ -1154,7 +1206,7 @@ export const CourseCatalog = memo(function CourseCatalog({
           </div>
 
           <div className="truncate font-medium text-ink" title={item.code || undefined}>
-            {activeTab === 'online' && dupOnlineNames.has(item.name) && item.code ? (
+            {activeTab === 'online' && dupOnlineNames.has(displayName) && item.code ? (
               <span>
                 {teacherText}
                 <span className="ml-1 font-mono text-[10px] font-normal text-muted">
@@ -1168,7 +1220,15 @@ export const CourseCatalog = memo(function CourseCatalog({
 
           <div className="tabular-nums truncate">
             {activeTab === 'online' ? (
-              isExt ? (
+              extPlatform === 'erya' ? (
+                <span className="inline-flex rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  尔雅
+                </span>
+              ) : extPlatform === 'zhihuishu' ? (
+                <span className="inline-flex rounded bg-warn-soft px-1.5 py-0.5 text-[11px] font-semibold text-warn">
+                  智慧树
+                </span>
+              ) : isExt ? (
                 <span className="inline-flex rounded bg-warn-soft px-1.5 py-0.5 text-[11px] font-semibold text-warn">
                   外校网课
                 </span>
@@ -1204,9 +1264,7 @@ export const CourseCatalog = memo(function CourseCatalog({
                 撞课
               </span>
             ) : null}
-            {exceedsExtCap ? (
-              <span className="text-[11px] font-semibold text-danger">超2分</span>
-            ) : exceedsCap ? (
+            {exceedsCap ? (
               <span className="text-[11px] font-medium text-danger">超限</span>
             ) : null}
 
@@ -1276,7 +1334,14 @@ export const CourseCatalog = memo(function CourseCatalog({
             ) : (
               <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" />
             )}
-            <span className="truncate text-[13px] font-semibold text-ink">{item.name}</span>
+            <span className="truncate text-[13px] font-semibold text-ink" title={item.name}>
+              {displayName}
+            </span>
+            {moduleShort ? (
+              <span className="shrink-0 rounded bg-subtle px-1.5 py-0.5 text-[10px] font-medium text-muted">
+                {moduleShort}
+              </span>
+            ) : null}
             <span className="tabular-nums shrink-0 text-[11px] text-muted">
               {fmtCredit(item.credit)}分
             </span>
@@ -1366,8 +1431,10 @@ export const CourseCatalog = memo(function CourseCatalog({
                   setExpandedKey(null);
                   setFocusedTeacherKey(null);
                   setSportFilter('');
+                  setModuleFilter('');
                   setTeacherDayFilter(0);
                   setRound2ExtraLimit(80);
+                  setListLimit(150);
                   onHoverPreview(null);
                   if (searchQuery) onSearchChange('');
                   onTabChange(t.id);
@@ -1422,26 +1489,32 @@ export const CourseCatalog = memo(function CourseCatalog({
           </div>
 
           {activeTab === 'online' ? (
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
               <div className="inline-flex rounded-lg border border-line bg-subtle p-0.5">
                 {(
                   [
                     ['all', `全部 ${tabCounts.online}`],
                     ['15', `校级慕课 ${tabCounts.online15}`],
-                    ['16', `外校网课 ${tabCounts.online16}`],
+                    ['erya', `尔雅 ${tabCounts.onlineErya}`],
+                    ['zhihuishu', `智慧树 ${tabCounts.onlineZhs}`],
                   ] as const
                 ).map(([val, text]) => (
                   <button
                     key={val}
                     type="button"
-                    onClick={() => setOnlineFilter(val)}
-                    className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                    onClick={() => {
+                      setOnlineFilter(val);
+                      setModuleFilter('');
+                    }}
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
                       onlineFilter === val
-                        ? val === '16'
-                          ? 'bg-warn-soft font-semibold text-warn shadow-2xs'
-                          : val === '15'
-                            ? 'bg-brand-soft font-semibold text-brand shadow-2xs'
-                            : 'bg-surface font-semibold text-ink shadow-2xs'
+                        ? val === 'erya'
+                          ? 'bg-emerald-50 font-semibold text-emerald-700 shadow-2xs'
+                          : val === 'zhihuishu'
+                            ? 'bg-warn-soft font-semibold text-warn shadow-2xs'
+                            : val === '15'
+                              ? 'bg-brand-soft font-semibold text-brand shadow-2xs'
+                              : 'bg-surface font-semibold text-ink shadow-2xs'
                         : 'text-muted hover:text-ink'
                     }`}
                   >
@@ -1450,11 +1523,10 @@ export const CourseCatalog = memo(function CourseCatalog({
                 ))}
               </div>
               <span
-                className={`tabular-nums text-[11px] font-semibold ${
-                  extOnlineCredits > EXTERNAL_ONLINE_CREDIT_LIMIT ? 'text-danger' : 'text-muted'
-                }`}
+                title="毕业学分不设上限；四年最高按 2 学分计入课程与推免加权"
+                className="tabular-nums text-[11px] text-muted"
               >
-                外校 {fmtCredit(extOnlineCredits)}/{EXTERNAL_ONLINE_CREDIT_LIMIT}分
+                外校加权 {fmtCredit(Math.min(extOnlineCredits, EXTERNAL_ONLINE_CREDIT_LIMIT))}/{EXTERNAL_ONLINE_CREDIT_LIMIT}分
               </span>
             </div>
           ) : (
@@ -1481,6 +1553,44 @@ export const CourseCatalog = memo(function CourseCatalog({
               ) : null}
             </div>
           )}
+        </div>
+      ) : null}
+
+      {/* Compact General-Education Module Filter Bar (round2 & online) */}
+      {(activeTab === 'round2' || activeTab === 'online') &&
+      GENERAL_MODULE_OPTIONS.some((opt) => (moduleCounts[opt.block] || 0) > 0) ? (
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-line/70 bg-subtle/30 px-4 py-1.5 text-[11px]">
+          <span className="mr-0.5 text-muted">模块</span>
+          <button
+            type="button"
+            onClick={() => setModuleFilter('')}
+            className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
+              effectiveModuleFilter === ''
+                ? 'bg-brand text-white'
+                : 'border border-line bg-surface text-muted hover:text-ink'
+            }`}
+          >
+            全部 ({baseTabList.length})
+          </button>
+          {GENERAL_MODULE_OPTIONS.map((opt) => {
+            const count = moduleCounts[opt.block] || 0;
+            if (count === 0) return null;
+            const active = effectiveModuleFilter === opt.block;
+            return (
+              <button
+                key={opt.block}
+                type="button"
+                onClick={() => setModuleFilter(active ? '' : opt.block)}
+                className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
+                  active
+                    ? 'bg-brand text-white'
+                    : 'border border-line bg-surface text-ink hover:border-brand/60'
+                }`}
+              >
+                {opt.short} <span className={active ? 'opacity-80' : 'text-muted'}>{count}</span>
+              </button>
+            );
+          })}
         </div>
       ) : null}
 
@@ -1561,7 +1671,17 @@ export const CourseCatalog = memo(function CourseCatalog({
               const needsPartnerSync = Boolean(selfShouldFollow && syncTargetOffer);
 
               const siblingItem = adminCourseCandidate(dataset, state, o);
-              const baseSiblingGroups = groupByOffer(siblingItem, pickedRows, mainCampus, lockedSet);
+              const swapBasePicked = pickedRows.filter(
+                (r) =>
+                  r.offerKey !== currentOffer?.offerKey &&
+                  r.offerKey !== paired?.partnerCurrentOffering?.offerKey,
+              );
+              const baseSiblingGroups = groupByOffer(
+                siblingItem,
+                swapBasePicked,
+                mainCampus,
+                lockedSet,
+              );
               const enrichedSiblingGroups = paired
                 ? baseSiblingGroups.map((g) => {
                     const candOffer = dataset.offerMap.get(g.offerKey);
@@ -1572,13 +1692,7 @@ export const CourseCatalog = memo(function CourseCatalog({
                     const mRows = compactRows(matched.rows);
                     const mSessions = mRows.map(sessionParts);
                     const mLabel = paired.partnerIsPractice ? '实践' : '理论';
-                    // Check partner conflicts against schedule, excluding both this course's old class and partner's old class
-                    const remainingPicked = pickedRows.filter(
-                      (r) =>
-                        r.offerKey !== currentOffer?.offerKey &&
-                        r.offerKey !== paired.partnerCurrentOffering?.offerKey,
-                    );
-                    const pConflicts = findSessionConflicts(remainingPicked, mSessions, {
+                    const pConflicts = findSessionConflicts(swapBasePicked, mSessions, {
                       offerKey: matched.offerKey,
                       code: matched.code,
                       name: matched.name,
@@ -1714,22 +1828,24 @@ export const CourseCatalog = memo(function CourseCatalog({
                         </>
                       ) : (
                         <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setExpandedKey(isExpanded ? null : adminRowKey);
-                              setFocusedTeacherKey(null);
-                              setSportFilter('');
-                              setTeacherDayFilter(0);
-                            }}
-                            className={`${ROW_ACTION_BTN} cursor-pointer ${
-                              isExpanded
-                                ? 'border-brand bg-brand text-white'
-                                : 'border-brand bg-brand-soft text-brand hover:bg-brand hover:text-white'
-                            }`}
-                          >
-                            {isExpanded ? '收起' : '换班'}
-                          </button>
+                          {canSwap ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExpandedKey(isExpanded ? null : adminRowKey);
+                                setFocusedTeacherKey(null);
+                                setSportFilter('');
+                                setTeacherDayFilter(0);
+                              }}
+                              className={`${ROW_ACTION_BTN} cursor-pointer ${
+                                isExpanded
+                                  ? 'border-brand bg-brand text-white'
+                                  : 'border-brand bg-brand-soft text-brand hover:bg-brand hover:text-white'
+                              }`}
+                            >
+                              {isExpanded ? '收起' : '换班'}
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             onClick={() => onRestoreAdminPreset(o.offerKey)}
@@ -1753,6 +1869,7 @@ export const CourseCatalog = memo(function CourseCatalog({
                             name: syncTargetOffer.name,
                             teacher: syncTargetOffer.teacher,
                             sessions: syncSessions,
+                            excludeOfferKeys: currentOffer ? [currentOffer.offerKey] : undefined,
                           });
                         }
                       }}
@@ -1798,8 +1915,16 @@ export const CourseCatalog = memo(function CourseCatalog({
                     </div>
                   ) : null}
 
-                  {isExpanded && siblingItem
-                    ? renderExpandedPicker(siblingItem, siblingGroups, { swapOnly: true })
+                  {isExpanded && canSwap && siblingItem
+                    ? renderExpandedPicker(siblingItem, siblingGroups, {
+                        swapOnly: true,
+                        excludeOfferKeys: [
+                          ...(currentOffer ? [currentOffer.offerKey] : []),
+                          ...(paired?.partnerCurrentOffering
+                            ? [paired.partnerCurrentOffering.offerKey]
+                            : []),
+                        ],
+                      })
                     : null}
                 </div>
               );
@@ -1827,7 +1952,20 @@ export const CourseCatalog = memo(function CourseCatalog({
             <div className="py-12 text-center text-xs text-muted">无匹配的其他开放课程</div>
           )
         ) : candidates.length > 0 ? (
-          candidates.slice(0, 150).map((item) => renderCourseRow(item))
+          <>
+            {candidates.slice(0, listLimit).map((item) => renderCourseRow(item))}
+            {candidates.length > listLimit ? (
+              <div className="px-4 py-2.5 text-center">
+                <button
+                  type="button"
+                  onClick={() => setListLimit((n) => n + 100)}
+                  className="rounded-lg border border-line bg-subtle px-3 py-1.5 text-xs font-medium text-ink transition hover:border-brand hover:text-brand cursor-pointer"
+                >
+                  加载更多（剩余 {candidates.length - listLimit} 门）
+                </button>
+              </div>
+            ) : null}
+          </>
         ) : activeTab === 'retake' && !searchQuery.trim() ? (
           <div className="py-12 text-center text-xs text-muted">
             输入课程名或代码搜索全校开课（不限年级/专业）

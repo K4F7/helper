@@ -19,37 +19,53 @@ function openDb(): Promise<IDBDatabase> {
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('无法打开 IndexedDB'));
+    req.onblocked = () => reject(new Error('IndexedDB 被其他标签页阻塞'));
   });
 }
 
 async function idbGet<T>(key: string): Promise<T | null> {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readonly');
-    const req = tx.objectStore(STORE_NAME).get(key);
-    req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
-    req.onerror = () => reject(req.error ?? new Error('读取本地课表缓存失败'));
-  });
+  try {
+    return await new Promise<T | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(key);
+      req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
+      req.onerror = () => reject(req.error ?? new Error('读取本地课表缓存失败'));
+      tx.onabort = () => reject(tx.error ?? new Error('读取本地课表缓存中止'));
+    });
+  } finally {
+    db.close();
+  }
 }
 
 async function idbSet<T>(key: string, value: T): Promise<void> {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).put(value, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error('写入本地课表缓存失败'));
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('写入本地课表缓存失败'));
+      tx.onabort = () => reject(tx.error ?? new Error('写入本地课表缓存中止'));
+    });
+  } finally {
+    db.close();
+  }
 }
 
 async function idbDelete(key: string): Promise<void> {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).delete(key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error('清除本地课表缓存失败'));
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('清除本地课表缓存失败'));
+      tx.onabort = () => reject(tx.error ?? new Error('清除本地课表缓存中止'));
+    });
+  } finally {
+    db.close();
+  }
 }
 
 export interface DatasetRepositoryShape {
@@ -98,40 +114,56 @@ export const BrowserDatasetRepositoryLive = Layer.succeed(DatasetRepository, {
 
   loadRemote: (url) =>
     Effect.gen(function* () {
-      const response = yield* Effect.tryPromise({
-        try: () => fetch(url),
-        catch: (cause) => new RemoteDatasetError({ message: `拉取云端课表失败：${url}`, cause }),
-      });
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), 15_000);
+      try {
+        const response = yield* Effect.tryPromise({
+          try: () => fetch(url, { signal: ctrl.signal }),
+          catch: (cause) => new RemoteDatasetError({ message: `拉取云端课表失败：${url}`, cause }),
+        });
 
-      if (!response.ok) {
-        return yield* Effect.fail(
-          new RemoteDatasetError({
-            message: `云端课表不可用（HTTP ${response.status}）`,
-            status: response.status,
-          }),
+        if (!response.ok) {
+          return yield* Effect.fail(
+            new RemoteDatasetError({
+              message: `云端课表不可用（HTTP ${response.status}）`,
+              status: response.status,
+            }),
+          );
+        }
+
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        if (contentType.includes('text/html')) {
+          return yield* Effect.fail(
+            new RemoteDatasetError({
+              message: '未找到云端课表 JSON 文件（服务端返回了 HTML 页面）',
+              status: response.status,
+            }),
+          );
+        }
+
+        const raw = yield* Effect.tryPromise({
+          try: () => response.json() as Promise<unknown>,
+          catch: (cause) => new RemoteDatasetError({ message: '云端课表 JSON 解析失败', cause }),
+        });
+
+        const decoded = yield* Schema.decodeUnknownEffect(CourseDatasetSchema)(raw).pipe(
+          Effect.mapError(
+            (cause) => new RemoteDatasetError({ message: '云端课表 JSON Schema 校验失败', cause }),
+          ),
         );
+
+        return {
+          ...decoded,
+          meta: {
+            label: decoded.meta?.label || '云端预置课表',
+            source: 'remote-json' as const,
+            updatedAt: decoded.meta?.updatedAt || new Date().toISOString(),
+            fileName: decoded.meta?.fileName,
+          },
+        };
+      } finally {
+        window.clearTimeout(timer);
       }
-
-      const raw = yield* Effect.tryPromise({
-        try: () => response.json() as Promise<unknown>,
-        catch: (cause) => new RemoteDatasetError({ message: '云端课表 JSON 解析失败', cause }),
-      });
-
-      const decoded = yield* Schema.decodeUnknownEffect(CourseDatasetSchema)(raw).pipe(
-        Effect.mapError(
-          (cause) => new RemoteDatasetError({ message: '云端课表 JSON Schema 校验失败', cause }),
-        ),
-      );
-
-      return {
-        ...decoded,
-        meta: {
-          label: decoded.meta?.label || '云端预置课表',
-          source: 'remote-json' as const,
-          updatedAt: decoded.meta?.updatedAt || new Date().toISOString(),
-          fileName: decoded.meta?.fileName,
-        },
-      };
     }),
 });
 

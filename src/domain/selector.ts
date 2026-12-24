@@ -500,15 +500,16 @@ export function teachingClassLabel(
 const keysForClassCache = new WeakMap<IndexedDataset, Map<string, string[]>>();
 
 export function keysForClass(dataset: IndexedDataset, query: string): string[] {
+  const cacheKey = query.trim();
   let byQuery = keysForClassCache.get(dataset);
   if (!byQuery) {
     byQuery = new Map();
     keysForClassCache.set(dataset, byQuery);
   }
-  const cached = byQuery.get(query);
-  if (cached) return cached;
+  const cached = byQuery.get(cacheKey);
+  if (cached) return [...cached];
 
-  const matched = dataset.schedule.filter((r) => rowMatchesClassQuery(r, query) && isRequiredAutoCourse(r));
+  const matched = dataset.schedule.filter((r) => rowMatchesClassQuery(r, cacheKey) && isRequiredAutoCourse(r));
   const groups = new Map<string, IndexedScheduleRow[]>();
   for (const row of matched) {
     const key = courseIdentity(row);
@@ -522,8 +523,8 @@ export function keysForClass(dataset: IndexedDataset, query: string): string[] {
     keys.push(...rows.map((r) => r.offerKey));
   }
   const result = uniq(keys);
-  byQuery.set(query, result);
-  return result;
+  byQuery.set(cacheKey, result);
+  return [...result];
 }
 
 export function requiredPendingKeysForClass(dataset: IndexedDataset, query: string): string[] {
@@ -663,8 +664,11 @@ export function selectedStats(dataset: IndexedDataset, state: UserState): {
 
   const presetIds = adminPresetCourseIds(dataset, state);
   for (const o of off) {
-    const key = `${o.code || ''}|${o.name || ''}`;
-    if (!key.trim() || seen.has(key)) continue;
+    const code = (o.code || '').trim();
+    const name = (o.name || '').trim();
+    if (!code && !name) continue;
+    const key = `${code}|${name}`;
+    if (seen.has(key)) continue;
     seen.add(key);
     const c = Number(o.credit) || 0;
     credits += c;
@@ -682,7 +686,9 @@ export function selectedStats(dataset: IndexedDataset, state: UserState): {
   }
 
   for (const g of mo) {
-    const key = `mooc|${g.code || g.gid}|${g.name}`;
+    const code = (g.code || '').trim();
+    const name = (g.name || '').trim();
+    const key = code || name ? `${code}|${name}` : `mooc|${g.gid}`;
     if (seen.has(key)) continue;
     seen.add(key);
     const c = Number(g.credit) || 0;
@@ -1129,7 +1135,7 @@ export function workflowCandidates(
   });
 }
 
-/** 计算已选的 16 开头外校网络通识课总学分（官方上限 2 学分） */
+/** 计算已选的 16 开头外校网络通识课总学分（毕业学分不设上限，四年最高 2 学分计入加权） */
 export function selectedExternalOnlineCredits(dataset: IndexedDataset, state: UserState): number {
   const seen = new Set<string>();
   let total = 0;
@@ -1379,17 +1385,24 @@ export function applyLoadClass(
   const keep = append
     ? state.selectedKeys.filter((k) => offerAllowedForActiveClass(dataset.offerMap.get(k), nextBase))
     : [];
+  const keepSet = new Set(keep);
   const keepPending = append ? pendingOfferKeys(dataset, nextBase) : [];
+  const nextLocked = append
+    ? uniq([...state.lockedKeys.filter((k) => keepSet.has(k)), ...keys])
+    : keys;
 
   return {
     ...nextBase,
-    lockedKeys: append ? uniq([...state.lockedKeys, ...keys]) : keys,
+    lockedKeys: nextLocked,
     selectedKeys: append ? uniq([...keep, ...keys]) : keys,
     pendingKeys: uniq([...(append ? keepPending : []), ...pending]),
-    selectedRowIds: state.selectedRowIds.filter((id) => {
-      const row = getRowByIdMap(dataset).get(String(id));
-      return Boolean(row && rowAllowedForActiveClass(row, nextBase));
-    }),
+    selectedRowIds: append
+      ? state.selectedRowIds.filter((id) => {
+          const row = getRowByIdMap(dataset).get(String(id));
+          return Boolean(row && rowAllowedForActiveClass(row, nextBase));
+        })
+      : [],
+    hiddenPendingRowIds: append ? state.hiddenPendingRowIds : [],
   };
 }
 
@@ -1534,6 +1547,9 @@ export function applySelectKey(
     return state;
   }
   const picked = rowId !== undefined ? getRowByIdMap(dataset).get(String(rowId)) : undefined;
+  if (rowId !== undefined && (!picked || courseIdentity(picked) !== courseIdentity(base))) {
+    return state;
+  }
   const groupRows = picked
     ? allowCrossScope
       ? (getOffersByCourseIdMap(dataset).get(courseIdentity(picked)) ?? [])
@@ -1616,7 +1632,13 @@ export function applyRemoveSelectedRow(
   if (!row || state.lockedKeys.includes(row.offerKey)) return state;
   const base = dataset.offerMap.get(row.offerKey);
   const id = courseIdentity(base);
-  const removeIds = new Set(teachingClassRows(dataset, state, row).map((x) => String(x.id)));
+  const targetTcKey = teachingClassKey(row);
+  const removeIds = new Set(
+    (getOffersByCourseIdMap(dataset).get(id) ?? [])
+      .flatMap((o) => o.rows)
+      .filter((x) => teachingClassKey(x) === targetTcKey && !state.lockedKeys.includes(x.offerKey))
+      .map((x) => String(x.id)),
+  );
   const current = selectedRows(dataset, state).filter(
     (x) => courseIdentity(dataset.offerMap.get(x.offerKey)) === id,
   );

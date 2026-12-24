@@ -46,6 +46,14 @@ export function CopyCodeChip({ code, className }: CopyCodeChipProps) {
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    setCopied(false);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, [code]);
+
+  useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };

@@ -66,16 +66,23 @@ export function expandWeeks(raw: string): number[] {
   const cleaned = raw.replace(/周/g, '').trim();
   if (!cleaned) return [];
 
-  const globalParity = cleaned.includes('单') ? 'odd' : cleaned.includes('双') ? 'even' : null;
   const parts = cleaned.split(/[,，、;；]+/).filter(Boolean);
+  const partParities = parts.map((p) =>
+    p.includes('单') ? 'odd' : p.includes('双') ? 'even' : null,
+  );
+  // Only inherit trailing parity across all-single lists (e.g. "1,2,3,4(单)"), never across mixed ranges like "2,3-9(单)"
+  const allSingle = parts.every((p) => /^\d+$/.test(p.replace(/[()（）单双]/g, '').trim()));
+  const distinctParities = new Set(partParities.filter(Boolean));
+  const trailingParity =
+    allSingle && distinctParities.size === 1 && partParities[partParities.length - 1] !== null
+      ? partParities[partParities.length - 1]
+      : null;
+
   const weeks = new Set<number>();
 
-  for (const part of parts) {
-    const localParity = part.includes('单')
-      ? 'odd'
-      : part.includes('双')
-        ? 'even'
-        : globalParity;
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i];
+    const localParity = partParities[i] ?? trailingParity;
     const stripped = part.replace(/[()（）单双]/g, '').trim();
     const rangeMatch = stripped.match(/^(\d+)\s*[-~—至]\s*(\d+)$/);
 
@@ -94,6 +101,8 @@ export function expandWeeks(raw: string): number[] {
 
     const single = Number(stripped);
     if (Number.isInteger(single) && single > 0 && single <= 30) {
+      if (localParity === 'odd' && single % 2 === 0) continue;
+      if (localParity === 'even' && single % 2 === 1) continue;
       weeks.add(single);
     }
   }
@@ -123,7 +132,7 @@ export function parseTimePlaceSessions(rawText: string): ParsedSession[] {
   if (!normalized) return [];
 
   const sessionRegex =
-    /((?:\d+(?:\s*[-~]\s*\d+)?(?:\([单双]\)|[单双])?(?:\s*,\s*\d+(?:\s*[-~]\s*\d+)?(?:\([单双]\)|[单双])?)*)\s*(?:\([单双]\)|[单双])?\s*周?(?:\([单双]\)|[单双])?)\s+([一二三四五六日天])\s*\[(\d+)(?:\s*[-~]\s*(\d+))?节?\]\s*([^,;；]*)/g;
+    /((?:\d+(?:\s*[-~—至]\s*\d+)?(?:\([单双]\)|[单双])?(?:\s*,\s*\d+(?:\s*[-~—至]\s*\d+)?(?:\([单双]\)|[单双])?)*)\s*(?:\([单双]\)|[单双])?\s*周?(?:\([单双]\)|[单双])?)\s+([一二三四五六日天])\s*\[(\d+)(?:\s*[-~—至]\s*(\d+))?节?\]\s*([^,，;；]*)/g;
 
   const sessions: ParsedSession[] = [];
   for (const match of normalized.matchAll(sessionRegex)) {
@@ -205,6 +214,8 @@ function findHeaderRowAndMap(matrix: unknown[][]): {
           !usedCols.has(idx) &&
           !header.includes('容量') &&
           !header.includes('人数') &&
+          !header.includes('考试') &&
+          !header.includes('考场') &&
           aliases.some((alias) => header.includes(alias)),
       );
       if (fuzzyIdx !== -1) {
@@ -423,7 +434,25 @@ export function parseWorkbookToDataset(
   };
 }
 
+const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
+
+function decodeCsvText(buffer: ArrayBuffer): string {
+  const utf8 = new TextDecoder('utf-8').decode(buffer).replace(/^\uFEFF/, '');
+  if (!utf8.includes('\uFFFD')) return utf8;
+  try {
+    return new TextDecoder('gbk').decode(buffer).replace(/^\uFEFF/, '');
+  } catch {
+    return utf8;
+  }
+}
+
 export const parseUploadedFile = Effect.fn('parseUploadedFile')(function* (file: File) {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return yield* Effect.fail(
+      new ExcelParseError({ message: '文件超过 30 MB 上限，请确认是否选对了排课表' }),
+    );
+  }
+
   const lowerName = file.name.toLowerCase();
 
   if (lowerName.endsWith('.json')) {
@@ -432,7 +461,7 @@ export const parseUploadedFile = Effect.fn('parseUploadedFile')(function* (file:
       catch: (cause) => new ExcelParseError({ message: '读取 JSON 文件失败', cause }),
     });
     const rawJson = yield* Effect.try({
-      try: () => JSON.parse(text) as unknown,
+      try: () => JSON.parse(text.replace(/^\uFEFF/, '')) as unknown,
       catch: (cause) => new ExcelParseError({ message: 'JSON 格式无效，无法解析', cause }),
     });
     const decoded = yield* Schema.decodeUnknownEffect(CourseDatasetSchema)(rawJson).pipe(
@@ -461,7 +490,15 @@ export const parseUploadedFile = Effect.fn('parseUploadedFile')(function* (file:
       catch: (cause) => new ExcelParseError({ message: '加载 Excel 解析引擎失败', cause }),
     });
     return yield* Effect.try({
-      try: () => parseWorkbookToDataset(XLSX, buffer, file.name),
+      try: () => {
+        if (lowerName.endsWith('.csv')) {
+          const text = decodeCsvText(buffer);
+          const csvWb = XLSX.read(text, { type: 'string', raw: true });
+          const out = XLSX.write(csvWb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+          return parseWorkbookToDataset(XLSX, out, file.name);
+        }
+        return parseWorkbookToDataset(XLSX, buffer, file.name);
+      },
       catch: (cause) =>
         new ExcelParseError({
           message: cause instanceof Error ? cause.message : '解析 Excel 课表失败',
@@ -476,6 +513,7 @@ export const parseUploadedFile = Effect.fn('parseUploadedFile')(function* (file:
 });
 
 export function exportDatasetToJsonFile(dataset: CourseDataset) {
+  const safeLabel = (dataset.meta?.label || 'courses-export').replace(/[\\/:*?"<>|\s]+/g, '_');
   const cleanPayload: CourseDataset = {
     ...dataset,
     meta: {
@@ -490,7 +528,7 @@ export function exportDatasetToJsonFile(dataset: CourseDataset) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${cleanPayload.meta?.label || 'courses'}.json`;
+  link.download = `${safeLabel || 'courses'}.json`;
   link.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

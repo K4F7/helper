@@ -32,6 +32,13 @@ export function OnboardingFlow({
   const [selectedGrade, setSelectedGrade] = useState('');
   const [selectedMajor, setSelectedMajor] = useState('');
   const [query, setQuery] = useState('');
+  const [prevDataset, setPrevDataset] = useState(dataset);
+  if (dataset !== prevDataset) {
+    setPrevDataset(dataset);
+    setSelectedGrade('');
+    setSelectedMajor('');
+    setQuery('');
+  }
 
   // Extract all available grades sorted descending (26, 25, 24, 23...)
   const grades = useMemo(() => {
@@ -135,7 +142,11 @@ export function OnboardingFlow({
                   e.preventDefault();
                   setDragging(true);
                 }}
-                onDragLeave={() => setDragging(false)}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setDragging(false);
+                  }
+                }}
                 onDrop={(e) => {
                   e.preventDefault();
                   setDragging(false);
@@ -284,6 +295,12 @@ export function OnboardingFlow({
                         <X className="h-3.5 w-3.5" />
                       </button>
                     ) : null}
+                  </div>
+                ) : null}
+
+                {importError ? (
+                  <div className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-xs text-danger">
+                    {importError}
                   </div>
                 ) : null}
               </div>

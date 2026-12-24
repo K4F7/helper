@@ -19,7 +19,7 @@ function sharedWeeks(a: ScheduleRow, b: ScheduleRow): { overlaps: boolean; weeks
 
 function formatWeeksLabel(weeks: readonly number[]): string {
   const nums = uniqNumbers(weeks);
-  if (nums.length >= 2) {
+  if (nums.length >= 3) {
     const isStep2 = nums.every((n, i) => i === 0 || n - nums[i - 1] === 2);
     if (isStep2) {
       const parity = nums[0] % 2 === 0 ? '双' : '单';
@@ -104,17 +104,23 @@ export function currentConflictKeys(rows: readonly ScheduleRow[]): Set<string> {
 
 export function crossCampusWarnings(rows: readonly ScheduleRow[]): string[] {
   const sorted = rows
-    .filter((r) => r.weekday && r.start && r.campus)
+    .filter((r) => r.weekday && r.start && r.end && r.campus)
     .sort((a, b) => a.weekday - b.weekday || a.start - b.start);
 
-  const out: string[] = [];
-  for (let i = 1; i < sorted.length; i += 1) {
-    const prev = sorted[i - 1];
-    const curr = sorted[i];
-    if (prev.weekday === curr.weekday && prev.campus !== curr.campus && curr.start - prev.end <= 2) {
-      out.push(`${DAYS[curr.weekday]} ${prev.periodRaw} ${prev.campus} → ${curr.periodRaw} ${curr.campus}`);
+  const out = new Set<string>();
+  for (let i = 0; i < sorted.length; i += 1) {
+    const prev = sorted[i];
+    for (let j = i + 1; j < sorted.length; j += 1) {
+      const curr = sorted[j];
+      if (curr.weekday !== prev.weekday) break;
+      const gap = curr.start - prev.end;
+      if (gap > 2) break;
+      // Skip overlapping slots (already flagged as time conflicts) or non-overlapping weeks
+      if (gap <= 0 || prev.campus === curr.campus) continue;
+      if (!sharedWeeks(prev, curr).overlaps) continue;
+      out.add(`${DAYS[curr.weekday]} ${prev.periodRaw} ${prev.campus} → ${curr.periodRaw} ${curr.campus}`);
     }
   }
 
-  return out;
+  return [...out];
 }

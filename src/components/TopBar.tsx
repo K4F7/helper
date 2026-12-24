@@ -36,8 +36,18 @@ export const TopBar = memo(function TopBar({
         setShowFeedback(false);
       }
     };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowRules(false);
+        setShowFeedback(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
   }, []);
 
   const classMeta = useMemo(() => parseClassMeta(state.currentClass), [state.currentClass]);
@@ -161,6 +171,9 @@ export const TopBar = memo(function TopBar({
                 setShowFeedback(false);
               }}
               title="选课规则与数据说明"
+              aria-label="选课规则与数据说明"
+              aria-expanded={showRules}
+              aria-haspopup="menu"
               className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] transition cursor-pointer ${
                 showRules
                   ? 'border-brand bg-brand-soft text-brand'
@@ -172,7 +185,7 @@ export const TopBar = memo(function TopBar({
             </button>
 
             {showRules ? (
-              <div className="absolute right-0 top-9 z-50 w-80 space-y-2 rounded-xl border border-line bg-surface p-3.5 text-xs shadow-xl">
+              <div className="absolute right-0 top-9 z-50 max-h-[70vh] w-80 space-y-2 overflow-y-auto rounded-xl border border-line bg-surface p-3.5 text-xs shadow-xl">
                 <div className="font-semibold text-ink">选课规则与表内说明</div>
                 <ul className="m-0 list-disc space-y-1.5 pl-4 text-[11px] leading-relaxed text-muted">
                   <li>
@@ -192,8 +205,12 @@ export const TopBar = memo(function TopBar({
                     可跨年级搜索本学期全校开课（如插班大一），学分计入 26 分上限；正选走「重修选课」或「外年级/专业」通道（仅输课程名/代码）。
                   </li>
                   <li>
-                    <strong className="text-ink">外校网络通识（16开头）：</strong>
-                    全大学累计认定不超过 2 学分（无补考）；请先核对往期是否已修满该 2 分额度及已修通识模块，避免白修。
+                    <strong className="text-ink">外校网课（16开头）与校级慕课（15开头）：</strong>
+                    毕业学分均不设上限（多修都计入通识毕业学分）；限制的是计入加权成绩的权重上限——外校网课（尔雅/智慧树）四年最高按 2 学分计入课程与推免加权；校级慕课 2026 新规改为四年最高按 5 学分计入课程加权、3 学分计入推免加权。两者均无补考且挂科计记录（3 学分及以上校级慕课常需线下期末考）。
+                  </li>
+                  <li>
+                    <strong className="text-ink">26 级大一《国家安全教育》二选一：</strong>
+                    线下课（1006001621）与线上课（1002300011）互斥，仅在 12/30 12:30–14:00 选其一。
                   </li>
                   <li>
                     <strong className="text-ink">考核方式：</strong>
@@ -213,6 +230,9 @@ export const TopBar = memo(function TopBar({
                 setShowRules(false);
               }}
               title="问题反馈"
+              aria-label="问题反馈"
+              aria-expanded={showFeedback}
+              aria-haspopup="menu"
               className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] transition cursor-pointer ${
                 showFeedback
                   ? 'border-brand bg-brand-soft text-brand'

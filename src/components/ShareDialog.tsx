@@ -38,11 +38,18 @@ function roundRect(
 
 function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
   if (ctx.measureText(text).width <= maxWidth) return text;
-  let out = text;
-  while (out.length > 0 && ctx.measureText(`${out}…`).width > maxWidth) {
-    out = out.slice(0, -1);
+  const chars = [...text];
+  let lo = 0;
+  let hi = chars.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ctx.measureText(`${chars.slice(0, mid).join('')}…`).width <= maxWidth) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
   }
-  return `${out}…`;
+  return `${chars.slice(0, lo).join('')}…`;
 }
 
 function renderShareCanvas(
@@ -97,18 +104,17 @@ function renderShareCanvas(
   const monoStack = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
   // Title
+  const maxHeaderTextW = width - padX * 2 - 14;
   ctx.fillStyle = '#1c1917';
   ctx.font = `700 19px ${fontStack}`;
-  ctx.fillText(state.currentClass ? `选课清单 · ${state.currentClass}` : '选课清单', padX + 14, 45);
+  const headerTitle = state.currentClass ? `选课清单 · ${state.currentClass}` : '选课清单';
+  ctx.fillText(truncateText(ctx, headerTitle, maxHeaderTextW), padX + 14, 45);
 
   // Credit summary
   ctx.fillStyle = '#57534e';
   ctx.font = `500 12px ${fontStack}`;
-  ctx.fillText(
-    `总学分 ${fmtCredit(stats.credits)} / ${state.creditLimit} 分  ·  预选 ${fmtCredit(stats.lockedCredits)} 分 + 自选 ${fmtCredit(stats.electiveCredits)} 分`,
-    padX + 14,
-    66,
-  );
+  const creditSummary = `总学分 ${fmtCredit(stats.credits)} / ${state.creditLimit} 分  ·  预选 ${fmtCredit(stats.lockedCredits)} 分 + 自选 ${fmtCredit(stats.electiveCredits)} 分`;
+  ctx.fillText(truncateText(ctx, creditSummary, maxHeaderTextW), padX + 14, 66);
 
   // Divider
   ctx.strokeStyle = '#e7e5e4';
@@ -282,9 +288,10 @@ export function ShareDialog({ open, dataset, state, onClose }: ShareDialogProps)
       return;
     }
     try {
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-      if (!blob) throw new Error('no blob');
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      const blobPromise = new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('no blob'))), 'image/png'),
+      );
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
       setCopiedImage(true);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => setCopiedImage(false), 2000);
@@ -313,6 +320,8 @@ export function ShareDialog({ open, dataset, state, onClose }: ShareDialogProps)
       onOpenChange={(o) => {
         if (!o) {
           setCopyError(null);
+          setCopiedImage(false);
+          setSavedImage(false);
           onClose();
         }
       }}

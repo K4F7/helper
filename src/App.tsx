@@ -22,22 +22,39 @@ export function App() {
     setSetupOpen(true);
   }, [store.setImportError]);
 
-  // Ctrl/Cmd + Z undo shortcut
+  const hasDataset = store.dataset.schedule.length > 0;
+  const needsOnboarding = !hasDataset || !store.state.currentClass;
+
+  // Ctrl/Cmd + Z undo shortcut (disabled in inputs, modals, or onboarding)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (document.activeElement?.tagName || '').toUpperCase();
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        store.undo();
+      if (
+        e.isComposing ||
+        e.altKey ||
+        !(e.ctrlKey || e.metaKey) ||
+        e.shiftKey ||
+        e.key.toLowerCase() !== 'z'
+      ) {
+        return;
       }
+      if (
+        needsOnboarding ||
+        setupOpen ||
+        drawer.kind !== 'closed' ||
+        document.querySelector('[role="dialog"]')
+      ) {
+        return;
+      }
+      const el = document.activeElement as HTMLElement | null;
+      const tag = (el?.tagName || '').toUpperCase();
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || el?.isContentEditable) return;
+      if (store.state.history.length === 0) return;
+      e.preventDefault();
+      store.undo();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [store]);
-
-  const hasDataset = store.dataset.schedule.length > 0;
-  const needsOnboarding = !hasDataset || !store.state.currentClass;
+  }, [drawer.kind, needsOnboarding, setupOpen, store.state.history.length, store.undo]);
 
   if (store.datasetLoading) {
     return <div className="min-h-screen bg-canvas" />;

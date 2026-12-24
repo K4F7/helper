@@ -67,6 +67,7 @@ export function SetupDialog({
       setQuery('');
       setPendingClass(null);
       setConfirmClear(false);
+      setDragging(false);
     }
   }
 
@@ -147,7 +148,11 @@ export function SetupDialog({
         <div className="inline-flex rounded-lg border border-line bg-subtle p-0.5 text-xs">
           <button
             type="button"
-            onClick={() => setTab('class')}
+            onClick={() => {
+              setTab('class');
+              setPendingClass(null);
+              setConfirmClear(false);
+            }}
             className={`rounded-md px-3 py-1 font-medium transition cursor-pointer ${
               tab === 'class' ? 'bg-surface text-ink shadow-2xs' : 'text-muted hover:text-ink'
             }`}
@@ -156,7 +161,11 @@ export function SetupDialog({
           </button>
           <button
             type="button"
-            onClick={() => setTab('data')}
+            onClick={() => {
+              setTab('data');
+              setPendingClass(null);
+              setConfirmClear(false);
+            }}
             className={`rounded-md px-3 py-1 font-medium transition cursor-pointer ${
               tab === 'data' ? 'bg-surface text-ink shadow-2xs' : 'text-muted hover:text-ink'
             }`}
@@ -178,6 +187,8 @@ export function SetupDialog({
                     onClick={() => {
                       setSelectedGrade(g);
                       setSelectedMajor('');
+                      setPendingClass(null);
+                      setQuery('');
                     }}
                     className={`rounded-md border px-2.5 py-0.5 text-xs font-semibold transition cursor-pointer ${
                       effectiveGrade === g
@@ -311,7 +322,11 @@ export function SetupDialog({
               e.preventDefault();
               setDragging(true);
             }}
-            onDragLeave={() => setDragging(false)}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setDragging(false);
+              }
+            }}
             onDrop={(e) => {
               e.preventDefault();
               setDragging(false);
@@ -393,9 +408,10 @@ export function SetupDialog({
                     size="sm"
                     variant="danger"
                     onClick={() => {
-                      void onClearDataset();
-                      setConfirmClear(false);
-                      onClose();
+                      void onClearDataset().then(() => {
+                        setConfirmClear(false);
+                        onClose();
+                      });
                     }}
                   >
                     确认
