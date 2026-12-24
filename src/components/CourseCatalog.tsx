@@ -282,12 +282,16 @@ export function CourseCatalog({
       const r1 = workflowCandidates(dataset, state, 'round1', '', EMPTY_FILTERS);
       const r2 = workflowCandidates(dataset, state, 'round2', '', EMPTY_FILTERS);
       const on = workflowCandidates(dataset, state, 'online', '', EMPTY_FILTERS);
+      const on15 = on.filter((item) => isSchoolMoocCode(item.code)).length;
+      const on16 = on.filter((item) => isExternalOnlineCode(item.code)).length;
       const rk = retakeCandidates(dataset, state, '');
       const op = round2ExtraCandidates(dataset, state, '');
       return {
         round1: r1.length,
         round2: r2.length,
         online: on.length,
+        online15: on15,
+        online16: on16,
         retake: rk.length,
         open: op.length,
       };
@@ -804,6 +808,15 @@ export function CourseCatalog({
         >
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-[13px] font-semibold text-ink">{item.name}</span>
+            {isMooc ? (
+              <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
+                校级
+              </span>
+            ) : isExt ? (
+              <span className="shrink-0 rounded bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold text-warn">
+                外校
+              </span>
+            ) : null}
             <span className="tabular-nums shrink-0 text-[11px] text-muted">
               {fmtCredit(item.credit)}分
             </span>
@@ -1042,18 +1055,22 @@ export function CourseCatalog({
               <div className="inline-flex rounded-lg border border-line bg-subtle p-0.5">
                 {(
                   [
-                    ['all', '全部'],
-                    ['15', '15校级慕课'],
-                    ['16', '16外校网课'],
+                    ['all', `全部 ${tabCounts.online}`],
+                    ['15', `校级慕课 ${tabCounts.online15}`],
+                    ['16', `外校网课 ${tabCounts.online16}`],
                   ] as const
                 ).map(([val, text]) => (
                   <button
                     key={val}
                     type="button"
                     onClick={() => setOnlineFilter(val)}
-                    className={`rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                    className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium transition cursor-pointer ${
                       onlineFilter === val
-                        ? 'bg-surface text-ink shadow-2xs'
+                        ? val === '16'
+                          ? 'bg-warn-soft font-semibold text-warn shadow-2xs'
+                          : val === '15'
+                            ? 'bg-brand-soft font-semibold text-brand shadow-2xs'
+                            : 'bg-surface font-semibold text-ink shadow-2xs'
                         : 'text-muted hover:text-ink'
                     }`}
                   >
