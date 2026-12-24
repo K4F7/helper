@@ -221,13 +221,14 @@ export function useCourseStore() {
   );
 
   const selectKey = useCallback(
-    (offerKey: string, rowId?: string | number) =>
-      setState((prev) => applySelectKey(dataset, prev, offerKey, rowId)),
+    (offerKey: string, rowId?: string | number, allowCrossScope = false) =>
+      setState((prev) => applySelectKey(dataset, prev, offerKey, rowId, allowCrossScope)),
     [dataset],
   );
 
   const addKey = useCallback(
-    (offerKey: string) => setState((prev) => applyAddKey(dataset, prev, offerKey)),
+    (offerKey: string, allowCrossScope = false) =>
+      setState((prev) => applyAddKey(dataset, prev, offerKey, allowCrossScope)),
     [dataset],
   );
 

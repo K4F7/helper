@@ -145,6 +145,10 @@ export function TopBar({
                     选课指南规定不允许跨校区选课。
                   </li>
                   <li>
+                    <strong className="text-ink">重修选课：</strong>
+                    可跨年级搜索本学期全校开课（如插班大一），学分计入 26 分上限；正选走「重修选课」或「外年级/专业」通道（仅输课程名/代码）。
+                  </li>
+                  <li>
                     <strong className="text-ink">外校网络通识（16开头）：</strong>
                     全大学累计认定不超过 2 学分（无补考）；请先核对往期是否已修满该 2 分额度及已修通识模块，避免白修。
                   </li>

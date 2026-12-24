@@ -345,16 +345,14 @@ export function resolveClassInput(dataset: IndexedDataset, query: string): { res
 }
 
 export function selectedOfferings(dataset: IndexedDataset, state: UserState): CourseOffering[] {
-  const presetIds = adminPresetCourseIds(dataset, state);
   return state.selectedKeys
     .map((key) => dataset.offerMap.get(key))
     .filter((o): o is CourseOffering =>
-      Boolean(o && offerAllowedForActiveClass(o, state, EMPTY_FILTERS, presetIds)),
+      Boolean(o && o.rows.some((r) => !isMinorTextRow(r))),
     );
 }
 
 export function selectedRows(dataset: IndexedDataset, state: UserState): IndexedScheduleRow[] {
-  const presetIds = adminPresetCourseIds(dataset, state);
   const keySet = new Set(state.selectedKeys);
   const rowSet = new Set(state.selectedRowIds.map(String));
   const offersWithPickedRows = new Set(
@@ -363,7 +361,7 @@ export function selectedRows(dataset: IndexedDataset, state: UserState): Indexed
   return dataset.schedule.filter(
     (r) =>
       keySet.has(r.offerKey) &&
-      rowAllowedForActiveClass(r, state, presetIds) &&
+      !isMinorTextRow(r) &&
       (!offersWithPickedRows.has(r.offerKey) || rowSet.has(String(r.id))),
   );
 }
@@ -749,7 +747,7 @@ export function directSelectCandidate(item: CandidateItem): boolean {
   );
 }
 
-export type WorkflowTab = 'locked' | 'round1' | 'round2' | 'online';
+export type WorkflowTab = 'locked' | 'round1' | 'round2' | 'online' | 'retake';
 
 export function offeringWorkflowTab(offering: CourseOffering, lockedSet: ReadonlySet<string>): WorkflowTab {
   if (lockedSet.has(offering.offerKey)) return 'locked';
@@ -766,10 +764,119 @@ export function offeringWorkflowTab(offering: CourseOffering, lockedSet: Readonl
   return 'round2';
 }
 
+/** 判断某门已选课程是否属于重修/跨年级选课（不在本班正常作用域内） */
+export function isCrossScopeSelectedOffering(
+  dataset: IndexedDataset,
+  state: UserState,
+  offer: CourseOffering,
+): boolean {
+  if (state.lockedKeys.includes(offer.offerKey)) return false;
+  const presetIds = adminPresetCourseIds(dataset, state);
+  return !offerAllowedForActiveClass(offer, state, EMPTY_FILTERS, presetIds);
+}
+
+/**
+ * 重修选课候选（官方附件1/附件6：可跨年级/专业按课程名或代码搜索全校本学期开课）。
+ * - 未输入关键词时：仅返回当前已选的跨年级/重修课程（保持列表干净）。
+ * - 输入关键词后：搜索全校所有开课班级（不限年级与专业，仅排除辅修文本行）。
+ */
+export function retakeCandidates(
+  dataset: IndexedDataset,
+  state: UserState,
+  query: string,
+): CandidateItem[] {
+  const lockedSet = new Set(state.lockedKeys);
+  const trimmed = norm(query);
+  const selectedCrossIds = new Set<string>();
+  for (const k of state.selectedKeys) {
+    const o = dataset.offerMap.get(k);
+    if (o && isCrossScopeSelectedOffering(dataset, state, o)) {
+      selectedCrossIds.add(courseIdentity(o));
+    }
+  }
+
+  if (!trimmed && selectedCrossIds.size === 0) return [];
+
+  const grouped = new Map<
+    string,
+    { base: CourseOffering; rows: IndexedScheduleRow[]; teachers: string[]; keys: string[] }
+  >();
+
+  for (const offer of dataset.offerings) {
+    if (lockedSet.has(offer.offerKey)) continue;
+    const id = courseIdentity(offer);
+    const rows = offer.rows.filter((r) => !isMinorTextRow(r));
+    if (!rows.length) continue;
+
+    if (!trimmed) {
+      if (!selectedCrossIds.has(id)) continue;
+    } else {
+      const matched = hasAllQ(
+        [
+          offer.name,
+          offer.code,
+          offer.teacher,
+          offer.category,
+          offer.exam,
+          ...rows.flatMap((r) => [r.classCode || '', r.place, r.unit, r.campus]),
+        ],
+        query,
+      );
+      if (!matched) continue;
+    }
+
+    const group = grouped.get(id) ?? { base: offer, rows: [], teachers: [], keys: [] };
+    group.rows.push(...rows);
+    group.teachers.push(offer.teacher);
+    group.keys.push(offer.offerKey);
+    grouped.set(id, group);
+  }
+
+  return [...grouped.values()]
+    .map((group) => {
+      const offer = group.base;
+      const rows = compactCandidateRows(group.rows);
+      const campus = uniq(rows.map((r) => r.campus));
+      const places = uniq(rows.map((r) => r.place)).slice(0, 3);
+      const isExt = isExternalOnlineCode(offer.code);
+      const isMooc = isSchoolMoocCode(offer.code);
+      const online = isExt || isMooc || isOnlineRows(rows);
+      const opts = uniq(rows.map((r) => rowOptionLabel(r)));
+      const id = courseIdentity(offer);
+
+      return {
+        kind: 'course' as const,
+        key: offer.offerKey,
+        code: offer.code,
+        name: offer.name,
+        teacher: uniq(group.teachers).join('、') || '未列教师',
+        credit: offer.credit,
+        block: offer.block,
+        category: offer.category,
+        exam: offer.exam,
+        option: opts.length > 1 ? `${opts.length} 个项目/班` : optionLabel(offer, rows),
+        online,
+        webType: (isExt ? '校外网课' : isMooc || online ? '校内网课' : '') as '' | '校内网课' | '校外网课',
+        sessions: rows.map(sessionParts),
+        place: [campus.join('/'), places.join('、')].filter(Boolean).join(' · '),
+        classText: uniq(rows.map((r) => r.classText)).join('；'),
+        classScoped: false,
+        pending: false,
+        selected: state.selectedKeys.some((k) => courseIdentity(dataset.offerMap.get(k)) === id),
+      };
+    })
+    .sort((a, b) => {
+      const aSel = a.selected ? 0 : 1;
+      const bSel = b.selected ? 0 : 1;
+      if (aSel !== bSel) return aSel - bSel;
+      return a.name.localeCompare(b.name, 'zh-Hans-CN');
+    });
+}
+
 export function workflowCandidates(
   dataset: IndexedDataset,
   state: UserState,
-  tab: Exclude<WorkflowTab, 'locked'>,
+  tab: Exclude<WorkflowTab, 'locked' | 'retake'>,
   query: string,
   filters: CandidateFilters = EMPTY_FILTERS,
 ): CandidateItem[] {
@@ -1250,12 +1357,26 @@ export function applySelectKey(
   state: UserState,
   offerKey: string,
   rowId?: string | number,
+  allowCrossScope = false,
 ): UserState {
   const base = dataset.offerMap.get(offerKey);
+  if (!base) return state;
   const unlockedIds = unlockedAdminCourseIds(dataset, state);
-  if (!base || !offerAllowedForActiveClass(base, state, EMPTY_FILTERS, unlockedIds)) return state;
+  if (!allowCrossScope && !offerAllowedForActiveClass(base, state, EMPTY_FILTERS, unlockedIds)) {
+    return state;
+  }
   const picked = rowId !== undefined ? dataset.schedule.find((x) => String(x.id) === String(rowId)) : undefined;
-  const groupRows = picked ? teachingClassRows(dataset, state, picked) : [];
+  const groupRows = picked
+    ? allowCrossScope
+      ? dataset.schedule
+          .filter((x) => teachingClassKey(x) === teachingClassKey(picked) && !isMinorTextRow(x))
+          .sort(
+            (a, b) =>
+              (a.weekday || 9) - (b.weekday || 9) ||
+              (a.start || 99) - (b.start || 99),
+          )
+      : teachingClassRows(dataset, state, picked)
+    : [];
   const rowIds = picked ? groupRows.map((x) => String(x.id)) : [];
   const keys = picked ? uniq(groupRows.map((x) => x.offerKey)) : [offerKey];
 
@@ -1273,10 +1394,14 @@ export function applyAddKey(
   dataset: IndexedDataset,
   state: UserState,
   offerKey: string,
+  allowCrossScope = false,
 ): UserState {
   const next = dataset.offerMap.get(offerKey);
+  if (!next) return state;
   const unlockedIds = unlockedAdminCourseIds(dataset, state);
-  if (!next || !offerAllowedForActiveClass(next, state, EMPTY_FILTERS, unlockedIds)) return state;
+  if (!allowCrossScope && !offerAllowedForActiveClass(next, state, EMPTY_FILTERS, unlockedIds)) {
+    return state;
+  }
   return {
     ...state,
     history: pushUndo(state),

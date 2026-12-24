@@ -18,6 +18,7 @@ import {
   findSessionConflicts,
   keysForClass,
   primaryCampusForState,
+  retakeCandidates,
   selectedExternalOnlineCredits,
   selectedRows,
   selectedStats,
@@ -43,8 +44,8 @@ interface CourseCatalogProps {
   searchQuery: string;
   onTabChange: (tab: WorkflowTab) => void;
   onSearchChange: (q: string) => void;
-  onSelectKey: (offerKey: string, rowId?: string | number) => void;
-  onAddKey: (offerKey: string) => void;
+  onSelectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
+  onAddKey: (offerKey: string, allowCrossScope?: boolean) => void;
   onRemoveKey: (offerKey: string) => void;
   onAddMooc: (gid: string) => void;
   onRemoveMooc: (gid: string) => void;
@@ -249,15 +250,20 @@ export function CourseCatalog({
     const r1 = workflowCandidates(dataset, state, 'round1', '', EMPTY_FILTERS);
     const r2 = workflowCandidates(dataset, state, 'round2', '', EMPTY_FILTERS);
     const on = workflowCandidates(dataset, state, 'online', '', EMPTY_FILTERS);
+    const rk = retakeCandidates(dataset, state, '');
     return {
       round1: r1.length,
       round2: r2.length,
       online: on.length,
+      retake: rk.length,
     };
   }, [dataset, state]);
 
   const candidates = useMemo(() => {
     if (activeTab === 'locked') return [];
+    if (activeTab === 'retake') {
+      return retakeCandidates(dataset, state, searchQuery);
+    }
     const list = workflowCandidates(dataset, state, activeTab, searchQuery, EMPTY_FILTERS);
     if (activeTab !== 'online' || onlineFilter === 'all') return list;
     return list.filter((item) =>
@@ -400,7 +406,7 @@ export function CourseCatalog({
                       } else if (isPicked) {
                         onRemoveKey(singleOffer.offerKey);
                       } else {
-                        onSelectKey(singleOffer.offerKey, singleOffer.sessions[0]?.rowId);
+                        onSelectKey(singleOffer.offerKey, singleOffer.sessions[0]?.rowId, activeTab === 'retake');
                       }
                     } else {
                       setFocusedTeacherKey(isFocused ? null : bucket.bucketKey);
@@ -572,7 +578,7 @@ export function CourseCatalog({
                         } else if (isPicked) {
                           onRemoveKey(g.offerKey);
                         } else {
-                          onSelectKey(g.offerKey, g.sessions[0]?.rowId);
+                          onSelectKey(g.offerKey, g.sessions[0]?.rowId, activeTab === 'retake');
                         }
                       }}
                       className={`flex flex-col justify-between gap-0.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
@@ -741,10 +747,10 @@ export function CourseCatalog({
                     else onAddMooc(item.key);
                   } else if (isDirect) {
                     if (item.selected) onRemoveKey(item.key);
-                    else onAddKey(item.key);
+                    else onAddKey(item.key, activeTab === 'retake');
                   } else if (single) {
                     if (alreadySelected) onRemoveKey(single.offerKey);
-                    else onSelectKey(single.offerKey, single.sessions[0]?.rowId);
+                    else onSelectKey(single.offerKey, single.sessions[0]?.rowId, activeTab === 'retake');
                   }
                 }}
                 className={`h-7 min-w-[52px] rounded-lg border px-2.5 text-xs font-semibold transition cursor-pointer ${
@@ -867,6 +873,7 @@ export function CourseCatalog({
     { id: 'round1', label: '第一轮 · 专业/体育', meta: String(tabCounts.round1) },
     { id: 'round2', label: '第二轮 · 线下公选', meta: String(tabCounts.round2) },
     { id: 'online', label: '网课 · 慕课/外校', meta: String(tabCounts.online) },
+    { id: 'retake', label: '重修选课', meta: tabCounts.retake > 0 ? String(tabCounts.retake) : '' },
   ];
 
   return (
@@ -896,9 +903,11 @@ export function CourseCatalog({
             >
               {t.locked ? <Lock className="h-3 w-3" /> : null}
               <span>{t.label}</span>
-              <span className={`tabular-nums text-[11px] ${active ? 'opacity-80' : 'text-muted'}`}>
-                {t.meta}
-              </span>
+              {t.meta ? (
+                <span className={`tabular-nums text-[11px] ${active ? 'opacity-80' : 'text-muted'}`}>
+                  {t.meta}
+                </span>
+              ) : null}
             </button>
           );
         })}
@@ -912,7 +921,11 @@ export function CourseCatalog({
             <Input
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="搜课程 / 老师"
+              placeholder={
+                activeTab === 'retake'
+                  ? '搜课程名 / 代码 / 老师（如 微积分II）'
+                  : '搜课程 / 老师'
+              }
               className="pl-8"
             />
           </div>
@@ -1229,6 +1242,10 @@ export function CourseCatalog({
           )
         ) : candidates.length > 0 ? (
           candidates.slice(0, 150).map(renderCourseRow)
+        ) : activeTab === 'retake' && !searchQuery.trim() ? (
+          <div className="py-12 text-center text-xs text-muted">
+            输入课程名或代码搜索全校开课（不限年级/专业）
+          </div>
         ) : (
           <div className="py-12 text-center text-xs text-muted">本阶段无匹配课程</div>
         )}
