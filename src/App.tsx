@@ -102,7 +102,6 @@ export function App() {
         onSelectKey={store.selectKey}
         onHidePendingRow={store.hidePendingRow}
         onRemoveSelectedRow={store.removeSelectedRow}
-        onToggleLockKey={store.toggleLockKey}
       />
 
       <SetupDialog

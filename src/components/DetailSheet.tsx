@@ -1,4 +1,4 @@
-import { Lock, Unlock } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { blockTitle, examLabel, isOnlineRows, rowBlock, rowOptionLabel } from '@/domain/classification';
 import { formatPeriod, teachingClassKey } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
@@ -21,7 +21,6 @@ interface DetailSheetProps {
   onSelectKey: (offerKey: string, rowId: string | number) => void;
   onHidePendingRow: (rowId: string | number) => void;
   onRemoveSelectedRow: (rowId: string | number) => void;
-  onToggleLockKey: (offerKey: string) => void;
 }
 
 export function DetailSheet({
@@ -32,7 +31,6 @@ export function DetailSheet({
   onSelectKey,
   onHidePendingRow,
   onRemoveSelectedRow,
-  onToggleLockKey,
 }: DetailSheetProps) {
   if (drawer.kind === 'closed') {
     return null;
@@ -72,15 +70,9 @@ export function DetailSheet({
         </dl>
 
         {isLocked ? (
-          <div className="mt-5 flex items-center justify-between gap-2 border-t border-line pt-4 text-xs text-muted">
-            <span className="inline-flex items-center gap-1.5">
-              <Lock className="h-3.5 w-3.5" />
-              行政预选课（已锁定）
-            </span>
-            <Button variant="default" size="sm" onClick={() => onToggleLockKey(row.offerKey)}>
-              <Unlock className="h-3.5 w-3.5" />
-              解锁
-            </Button>
+          <div className="mt-5 flex items-center gap-1.5 border-t border-line pt-4 text-xs text-muted">
+            <Lock className="h-3.5 w-3.5" />
+            行政预选课（已锁定）
           </div>
         ) : isSelected ? (
           <div className="mt-5 border-t border-line pt-4">
