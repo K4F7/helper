@@ -1,5 +1,4 @@
 import { Effect, Schema } from 'effect';
-import * as XLSX from 'xlsx';
 import { DEFAULT_BLOCKS } from '@/domain/constants';
 import { inferRowType, normalizeBlocks, rowBlock } from '@/domain/classification';
 import { CourseDatasetSchema, type ClassEntry, type CourseDataset, type ScheduleRow } from '@/domain/types';
@@ -124,11 +123,11 @@ export function parseTimePlaceSessions(rawText: string): ParsedSession[] {
   if (!normalized) return [];
 
   const sessionRegex =
-    /((?:\d+(?:\s*[-~]\s*\d+)?(?:\([单双]\)|[单双])?(?:\s*,\s*\d+(?:\s*[-~]\s*\d+)?(?:\([单双]\)|[单双])?)*)\s*(?:\([单双]\)|[单双])?)\s*周?\s*([一二三四五六日天])\s*\[(\d+)(?:\s*[-~]\s*(\d+))?节?\]\s*([^,;；]*)/g;
+    /((?:\d+(?:\s*[-~]\s*\d+)?(?:\([单双]\)|[单双])?(?:\s*,\s*\d+(?:\s*[-~]\s*\d+)?(?:\([单双]\)|[单双])?)*)\s*(?:\([单双]\)|[单双])?\s*周?(?:\([单双]\)|[单双])?)\s+([一二三四五六日天])\s*\[(\d+)(?:\s*[-~]\s*(\d+))?节?\]\s*([^,;；]*)/g;
 
   const sessions: ParsedSession[] = [];
   for (const match of normalized.matchAll(sessionRegex)) {
-    const weeksRaw = match[1].replace(/\s+/g, '');
+    const weeksRaw = match[1].replace(/\s+/g, '').replace(/周/g, '');
     const dayChar = match[2];
     const start = Number(match[3]);
     const end = match[4] ? Number(match[4]) : start;
@@ -147,7 +146,26 @@ export function parseTimePlaceSessions(rawText: string): ParsedSession[] {
     });
   }
 
-  return sessions;
+  if (sessions.length > 0) return sessions;
+
+  // Handle week-only / untimed entries such as "2-9周 []" or "1-8周 [ ]"
+  const untimedMatch = normalized.match(/^(.+?)\s*周?\s*\[\s*\]\s*(.*)$/);
+  if (untimedMatch) {
+    const weeksRaw = untimedMatch[1].replace(/\s+/g, '').replace(/周/g, '');
+    return [
+      {
+        weeksRaw,
+        weeks: expandWeeks(weeksRaw),
+        weekday: 0,
+        start: 0,
+        end: 0,
+        periodRaw: '',
+        place: untimedMatch[2].trim(),
+      },
+    ];
+  }
+
+  return [];
 }
 
 function findHeaderRowAndMap(matrix: unknown[][]): {
@@ -207,7 +225,11 @@ function buildClassIndex(schedule: readonly ScheduleRow[]): ClassEntry[] {
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-Hans-CN'));
 }
 
-function parseWorkbookToDataset(buffer: ArrayBuffer, fileName: string): CourseDataset {
+function parseWorkbookToDataset(
+  XLSX: typeof import('xlsx'),
+  buffer: ArrayBuffer,
+  fileName: string,
+): CourseDataset {
   const workbook = XLSX.read(buffer, { type: 'array' });
   if (!workbook.SheetNames.length) {
     throw new Error('Excel 文件中没有任何工作表');
@@ -410,8 +432,12 @@ export const parseUploadedFile = Effect.fn('parseUploadedFile')(function* (file:
       try: () => file.arrayBuffer(),
       catch: (cause) => new ExcelParseError({ message: '读取 Excel 文件内容失败', cause }),
     });
+    const XLSX = yield* Effect.tryPromise({
+      try: () => import('xlsx'),
+      catch: (cause) => new ExcelParseError({ message: '加载 Excel 解析引擎失败', cause }),
+    });
     return yield* Effect.try({
-      try: () => parseWorkbookToDataset(buffer, file.name),
+      try: () => parseWorkbookToDataset(XLSX, buffer, file.name),
       catch: (cause) =>
         new ExcelParseError({
           message: cause instanceof Error ? cause.message : '解析 Excel 课表失败',
