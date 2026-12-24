@@ -1186,19 +1186,6 @@ export function CourseCatalog({
                           ) : null}
                           <button
                             type="button"
-                            onClick={() => {
-                              onRemoveKey(currentOffer.offerKey);
-                              setExpandedKey(adminRowKey);
-                              setFocusedTeacherKey(null);
-                              setSportFilter('');
-                              setTeacherDayFilter(0);
-                            }}
-                            className="h-7 rounded-lg border border-danger-border bg-surface px-2.5 text-xs font-semibold text-danger transition hover:bg-danger-soft cursor-pointer"
-                          >
-                            退选
-                          </button>
-                          <button
-                            type="button"
                             title="重新锁定"
                             onClick={() => {
                               setExpandedKey(null);
