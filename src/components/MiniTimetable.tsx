@@ -6,34 +6,34 @@ import { assignBlockStacks, formatPeriod } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
 import { conflictWarnings, crossCampusWarnings, currentConflictKeys } from '@/domain/risks';
 import { buildSelectionSummary, formatCourseCode } from '@/domain/selectionSummary';
-import {
-  isSameExclusiveCourse,
-  selectedRows,
-  selectedStats,
-  visibleRows,
-  weekOK,
-} from '@/domain/selector';
+import { isSameExclusiveCourse, selectedRows, selectedStats, weekOK } from '@/domain/selector';
 import type { GridScheduleRow, IndexedDataset, UserState } from '@/domain/types';
 import { CopyCodeChip } from './CopyCodeChip';
-import type { TimetablePreview } from './catalog/catalogHelpers';
+import type { SlotFilter, TimetablePreview } from './catalog/catalogHelpers';
 import { ShareDialog } from './ShareDialog';
 
 interface MiniTimetableProps {
   dataset: IndexedDataset;
   state: UserState;
   preview: TimetablePreview | null;
+  slotFilter: SlotFilter | null;
+  onSelectSlotFilter: (slot: SlotFilter | null) => void;
   onOpenRow: (rowId: string | number) => void;
   onRemoveKey: (offerKey: string) => void;
   onRemoveMooc: (gid: string) => void;
+  onRestoreAdminPreset: (presetOfferKey: string) => void;
 }
 
 export function MiniTimetable({
   dataset,
   state,
   preview,
+  slotFilter,
+  onSelectSlotFilter,
   onOpenRow,
   onRemoveKey,
   onRemoveMooc,
+  onRestoreAdminPreset,
 }: MiniTimetableProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const lockedSet = useMemo(() => new Set(state.lockedKeys), [state.lockedKeys]);
@@ -42,14 +42,17 @@ export function MiniTimetable({
     () => selectedRows(dataset, state),
     [dataset, state.selectedKeys, state.selectedRowIds],
   );
-  const visible = useMemo(() => visibleRows(dataset, state), [dataset, state]);
-  const conflictKeys = useMemo(() => currentConflictKeys(visible), [visible]);
+  const currentWeekRows = useMemo(
+    () => allSelectedRows.filter((r) => weekOK(r, state.week)),
+    [allSelectedRows, state.week],
+  );
+  const conflictKeys = useMemo(() => currentConflictKeys(currentWeekRows), [currentWeekRows]);
   const allConflictKeys = useMemo(() => currentConflictKeys(allSelectedRows), [allSelectedRows]);
   const conflicts = useMemo(
     () => conflictWarnings(allSelectedRows, state.week),
     [allSelectedRows, state.week],
   );
-  const cross = useMemo(() => crossCampusWarnings(visible), [visible]);
+  const cross = useMemo(() => crossCampusWarnings(allSelectedRows), [allSelectedRows]);
   const hasSat = useMemo(
     () =>
       allSelectedRows.some(
@@ -170,9 +173,9 @@ export function MiniTimetable({
     return [...bySlot.values()];
   }, [allSelectedRows, lockedSet, preview, weekdays]);
 
-  // Split swapped admin courses (must drop old class first, then pick new class) vs regular self-picked courses
+  // Split swapped admin courses (drop old then pick new), dropped admin courses (must restore/re-pick), and self-picked electives
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
-  const { selfPicked, swappedAdmin, selfPickedCredits } = useMemo(
+  const { selfPicked, swappedAdmin, droppedAdmin, selfPickedCredits } = useMemo(
     () => buildSelectionSummary(dataset, state),
     [
       dataset,
@@ -188,9 +191,18 @@ export function MiniTimetable({
 
   return (
     <aside className="flex flex-col gap-2.5 xl:h-[calc(100vh-64px)] xl:overflow-y-auto">
-      {/* Alerts (only rendered if conflict / over-cap / cross-campus) */}
-      {overLimit || conflicts.length > 0 || cross.length > 0 ? (
+      {/* Alerts (only rendered if conflict / over-cap / cross-campus / dropped admin) */}
+      {overLimit || conflicts.length > 0 || cross.length > 0 || droppedAdmin.length > 0 ? (
         <div className="space-y-1.5">
+          {droppedAdmin.length > 0 ? (
+            <div className="flex items-start gap-1.5 rounded-lg border border-warn-border bg-warn-soft px-2.5 py-1.5 text-xs text-warn">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                <strong>行政课未选回：</strong>
+                {droppedAdmin.map((d) => d.name).join('、')}
+              </span>
+            </div>
+          ) : null}
           {overLimit ? (
             <div className="flex items-center gap-1.5 rounded-lg border border-danger-border bg-danger-soft px-2.5 py-1.5 text-xs text-danger">
               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
@@ -271,15 +283,41 @@ export function MiniTimetable({
 
           {periods.flatMap((period) => {
             const sep = period === 5 || period === 9;
-            return weekdays.map((day, idx) => (
-              <div
-                key={`mc-${day}-${period}`}
-                className={`border-r border-line/50 ${
-                  idx === weekdays.length - 1 ? 'border-r-0' : ''
-                } ${sep ? 'border-b-2 border-b-line-strong/70' : 'border-b border-b-line/45'}`}
-                style={{ gridColumn: idx + 2, gridRow: period + 1 }}
-              />
-            ));
+            return weekdays.map((day, idx) => {
+              const isSlotActive =
+                slotFilter !== null &&
+                (slotFilter.weekday === 0 || slotFilter.weekday === day) &&
+                slotFilter.start > 0 &&
+                slotFilter.end > 0 &&
+                period >= slotFilter.start &&
+                period <= slotFilter.end;
+              const isExactClicked =
+                slotFilter !== null &&
+                slotFilter.weekday === day &&
+                slotFilter.start === period &&
+                slotFilter.end === period;
+              return (
+                <button
+                  key={`mc-${day}-${period}`}
+                  type="button"
+                  aria-label={`筛选${DAYS[day]}第${period}节课程`}
+                  title={`点击筛选 ${DAYS[day]} 第${period}节课程`}
+                  onClick={() =>
+                    onSelectSlotFilter(
+                      isExactClicked ? null : { weekday: day, start: period, end: period },
+                    )
+                  }
+                  style={{ gridColumn: idx + 2, gridRow: period + 1 }}
+                  className={`border-r border-line/50 transition cursor-pointer ${
+                    idx === weekdays.length - 1 ? 'border-r-0' : ''
+                  } ${sep ? 'border-b-2 border-b-line-strong/70' : 'border-b border-b-line/45'} ${
+                    isSlotActive
+                      ? 'bg-brand-soft/80 ring-1 ring-inset ring-brand/60'
+                      : 'hover:bg-brand-soft/35'
+                  }`}
+                />
+              );
+            });
           })}
 
           {blocks.map((row) => {
@@ -366,19 +404,33 @@ export function MiniTimetable({
         ) : null}
       </div>
 
-      {/* Admin swaps & self-selected electives list */}
+      {/* Admin swaps, dropped admin reminders & self-selected electives list */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xs">
         <div className="flex items-center justify-between gap-2 border-b border-line bg-subtle/70 px-3 py-1.5 text-[11px]">
           <span className="font-semibold text-ink">
-            {swappedAdmin.length > 0 ? '选课清单' : '本次自选'}
+            {swappedAdmin.length > 0 || droppedAdmin.length > 0 ? '选课清单' : '本次自选'}
           </span>
           <div className="flex items-center gap-2">
-            {swappedAdmin.length > 0 ? (
+            {swappedAdmin.length > 0 || droppedAdmin.length > 0 ? (
               <span className="tabular-nums font-semibold text-muted">
-                换班 <span className="text-ink">{swappedAdmin.length}</span>
+                {droppedAdmin.length > 0 ? (
+                  <>
+                    未补 <span className="text-warn">{droppedAdmin.length}</span>
+                    {swappedAdmin.length > 0 || selfPicked.length > 0 ? (
+                      <span className="mx-1 text-line-strong">·</span>
+                    ) : null}
+                  </>
+                ) : null}
+                {swappedAdmin.length > 0 ? (
+                  <>
+                    换班 <span className="text-ink">{swappedAdmin.length}</span>
+                    {selfPicked.length > 0 ? (
+                      <span className="mx-1 text-line-strong">·</span>
+                    ) : null}
+                  </>
+                ) : null}
                 {selfPicked.length > 0 ? (
                   <>
-                    <span className="mx-1 text-line-strong">·</span>
                     自选 <span className="text-brand">{selfPicked.length}</span>
                   </>
                 ) : null}
@@ -400,8 +452,39 @@ export function MiniTimetable({
         </div>
 
         <div className="flex-1 overflow-y-auto">
+          {droppedAdmin.length > 0 ? (
+            <div className="divide-y divide-line/45 bg-warn-soft/30">
+              {droppedAdmin.map((item) => (
+                <div
+                  key={`drop-${item.key}`}
+                  className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex h-[18px] shrink-0 items-center justify-center rounded bg-warn-soft px-1 text-[10px] font-bold text-warn">
+                        未补
+                      </span>
+                      <span className="truncate font-semibold text-ink">{item.name}</span>
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-muted">
+                      原：{item.teacher} · {item.time}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRestoreAdminPreset(item.key)}
+                    className="h-6 shrink-0 rounded-md border border-warn-border bg-surface px-2 text-[11px] font-semibold text-warn transition hover:bg-warn-soft cursor-pointer"
+                  >
+                    恢复原班
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
           {swappedAdmin.length > 0 ? (
             <div className="divide-y divide-line/45">
+              {droppedAdmin.length > 0 ? <div className="mx-3 border-t border-line/60" /> : null}
               {swappedAdmin.map((item) => {
                 const oldCodeStr = formatCourseCode(item.oldCode, item.oldClassCode);
                 const newCodeStr = formatCourseCode(item.code, item.classCode);
@@ -462,7 +545,9 @@ export function MiniTimetable({
 
           {selfPicked.length > 0 ? (
             <div>
-              {swappedAdmin.length > 0 ? <div className="mx-3 border-t border-line/60" /> : null}
+              {swappedAdmin.length > 0 || droppedAdmin.length > 0 ? (
+                <div className="mx-3 border-t border-line/60" />
+              ) : null}
               <div className="divide-y divide-line/45">
                 {selfPicked.map((item) => {
                   const codeStr = formatCourseCode(item.code, item.classCode);
@@ -499,7 +584,7 @@ export function MiniTimetable({
                 })}
               </div>
             </div>
-          ) : swappedAdmin.length === 0 ? (
+          ) : swappedAdmin.length === 0 && droppedAdmin.length === 0 ? (
             <div className="px-3 py-5 text-center text-xs text-muted">尚未自选课程</div>
           ) : null}
         </div>

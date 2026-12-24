@@ -33,7 +33,61 @@ interface TeacherBucket {
   readonly pickedOffer: GroupedOfferRow | null;
 }
 
-export const TABLE_GRID_COLS = 'grid-cols-[minmax(180px,1.35fr)_132px_minmax(120px,0.85fr)_236px]';
+export interface SlotFilter {
+  readonly weekday: number; // 0 = any day, 1..7 = Mon..Sun
+  readonly start: number; // 0 = any period
+  readonly end: number; // 0 = any period
+}
+
+export type CreditFilter = 'all' | 'fit' | 'le1' | '1.5' | '2' | 'ge3';
+export type ExamFilter = 'all' | '考查' | '考试';
+
+export function sessionMatchesSlot(session: SessionPart, slot: SlotFilter | null): boolean {
+  if (!slot || (slot.weekday === 0 && slot.start === 0)) return true;
+  if (session.weekday <= 0 || session.start <= 0 || session.end <= 0) return false;
+  if (slot.weekday > 0 && session.weekday !== slot.weekday) return false;
+  if (slot.start > 0 && slot.end > 0) {
+    return Math.max(session.start, slot.start) <= Math.min(session.end, slot.end);
+  }
+  return true;
+}
+
+export function creditMatchesFilter(
+  credit: number,
+  filter: CreditFilter,
+  remainingCredits: number,
+): boolean {
+  switch (filter) {
+    case 'fit':
+      return credit <= remainingCredits + 1e-6;
+    case 'le1':
+      return credit <= 1 + 1e-6;
+    case '1.5':
+      return Math.abs(credit - 1.5) < 1e-6;
+    case '2':
+      return Math.abs(credit - 2) < 1e-6;
+    case 'ge3':
+      return credit >= 3 - 1e-6;
+    default:
+      return true;
+  }
+}
+
+export type SlotPreset = 'all' | 'am' | 'pm' | 'eve' | 'custom';
+
+export function slotPresetOf(slot: SlotFilter | null): SlotPreset {
+  if (!slot || slot.start === 0) return 'all';
+  if (slot.start === 1 && slot.end === 5) return 'am';
+  if (slot.start === 6 && slot.end === 9) return 'pm';
+  if (slot.start === 10 && slot.end === 13) return 'eve';
+  return 'custom';
+}
+
+export function formatPeriodRangeLabel(start: number, end: number): string {
+  return start === end ? `第${start}节` : `第${start}-${end}节`;
+}
+
+export const TABLE_GRID_COLS = 'grid-cols-[minmax(180px,1.35fr)_132px_minmax(120px,0.85fr)_252px]';
 
 export const ROW_ACTION_BTN =
   'inline-flex h-7 w-[64px] shrink-0 items-center justify-center rounded-lg border text-xs font-semibold transition';

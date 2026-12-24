@@ -39,6 +39,7 @@ export function buildSelectionSummary(
 ): {
   selfPicked: SelectionEntry[];
   swappedAdmin: SwappedAdminEntry[];
+  droppedAdmin: SelectionEntry[];
   selfPickedCredits: number;
 } {
   const lockedSet = new Set(state.lockedKeys);
@@ -58,6 +59,7 @@ export function buildSelectionSummary(
   const mo = selectedGeneral(dataset, state);
   const selfPicked: SelectionEntry[] = [];
   const swappedAdmin: SwappedAdminEntry[] = [];
+  const droppedAdmin: SelectionEntry[] = [];
   const seen = new Set<string>();
 
   for (const o of off) {
@@ -119,8 +121,25 @@ export function buildSelectionSummary(
     });
   }
 
+  for (const [id, presetOffer] of presetById) {
+    if (seen.has(id)) continue;
+    const firstRow = presetOffer.rows[0];
+    droppedAdmin.push({
+      kind: 'course',
+      key: presetOffer.offerKey,
+      code: presetOffer.code || '',
+      classCode: String(firstRow?.classCode || '').trim(),
+      name: presetOffer.name,
+      option: String(firstRow?.className || '').trim(),
+      teacher: presetOffer.teacher || '—',
+      credit: presetOffer.credit,
+      time: offeringTimeLabel(presetOffer),
+      place: offeringPlaceLabel(presetOffer),
+    });
+  }
+
   const selfPickedCredits = selfPicked.reduce((sum, item) => sum + (Number(item.credit) || 0), 0);
-  return { selfPicked, swappedAdmin, selfPickedCredits };
+  return { selfPicked, swappedAdmin, droppedAdmin, selfPickedCredits };
 }
 
 export function formatCourseCode(code: string, classCode: string): string {

@@ -32,6 +32,7 @@ interface AdminPresetListProps {
   sportFilter: string;
   teacherDayFilter: number;
   cardMarks: ReturnType<typeof useCardMarks>;
+  onEditNote: (cardKey: string, title: string) => void;
   onToggleExpand: (adminRowKey: string) => void;
   onSetFocusedTeacherKey: (key: string | null) => void;
   onSetSportFilter: (sport: string) => void;
@@ -58,6 +59,7 @@ export function AdminPresetList({
   sportFilter,
   teacherDayFilter,
   cardMarks,
+  onEditNote,
   onToggleExpand,
   onSetFocusedTeacherKey,
   onSetSportFilter,
@@ -376,6 +378,7 @@ export function AdminPresetList({
                 sportFilter={sportFilter}
                 teacherDayFilter={teacherDayFilter}
                 cardMarks={cardMarks}
+                onEditNote={onEditNote}
                 onSetFocusedTeacherKey={onSetFocusedTeacherKey}
                 onSetSportFilter={onSetSportFilter}
                 onSetTeacherDayFilter={onSetTeacherDayFilter}

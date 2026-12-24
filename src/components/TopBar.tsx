@@ -228,10 +228,6 @@ export const TopBar = memo(function TopBar({
                     <strong className="text-ink">26 级大一《国家安全教育》二选一：</strong>
                     线下课（1006001621）与线上课（1002300011）互斥，仅在 12/30 12:30–14:00 选其一。
                   </li>
-                  <li>
-                    <strong className="text-ink">考核方式：</strong>
-                    当前 262 预排表未导出「考试/考查」列；导入含该列的表格会自动显示标签。
-                  </li>
                 </ul>
               </div>
             ) : null}

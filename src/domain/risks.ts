@@ -1,3 +1,9 @@
+import {
+  isExternalOnlineCode,
+  isMinorTextRow,
+  isOnlineRows,
+  isSchoolMoocCode,
+} from './classification';
 import { DAYS } from './constants';
 import { compactPeriods, uniq, uniqNumbers } from './format';
 import type { ScheduleRow } from './types';
@@ -106,25 +112,57 @@ export function currentConflictKeys(rows: readonly ScheduleRow[]): Set<string> {
 }
 
 export function crossCampusWarnings(rows: readonly ScheduleRow[]): string[] {
-  const sorted = rows
-    .filter((r) => r.weekday && r.start && r.end && r.campus)
+  const physical = rows.filter(
+    (r) =>
+      !isMinorTextRow(r) &&
+      !isSchoolMoocCode(r.code) &&
+      !isExternalOnlineCode(r.code) &&
+      !isOnlineRows([r]) &&
+      Boolean(r.campus?.trim()),
+  );
+  const campuses = uniq(physical.map((r) => r.campus.trim()));
+  if (campuses.length < 2) return [];
+
+  const timed = physical
+    .filter((r) => r.weekday >= 1 && r.weekday <= 7 && r.start > 0 && r.end > 0)
     .sort((a, b) => a.weekday - b.weekday || a.start - b.start);
 
   const out = new Set<string>();
-  for (let i = 0; i < sorted.length; i += 1) {
-    const prev = sorted[i];
-    for (let j = i + 1; j < sorted.length; j += 1) {
-      const curr = sorted[j];
+  const coveredPairs = new Set<string>();
+  const pairKey = (a: string, b: string) => [a, b].sort().join('|');
+
+  for (let i = 0; i < timed.length; i += 1) {
+    const prev = timed[i];
+    const prevCampus = prev.campus.trim();
+    for (let j = i + 1; j < timed.length; j += 1) {
+      const curr = timed[j];
       if (curr.weekday !== prev.weekday) break;
       const gap = curr.start - prev.end;
       if (gap > 2) break;
+      const currCampus = curr.campus.trim();
       // Skip overlapping slots (already flagged as time conflicts) or non-overlapping weeks
-      if (gap <= 0 || prev.campus === curr.campus) continue;
+      if (gap <= 0 || prevCampus === currCampus) continue;
       if (!sharedWeeks(prev, curr).overlaps) continue;
+      coveredPairs.add(pairKey(prevCampus, currCampus));
       out.add(
-        `${DAYS[curr.weekday]} ${prev.periodRaw} ${prev.campus} → ${curr.periodRaw} ${curr.campus}`,
+        `${DAYS[curr.weekday]} ${prev.periodRaw} ${prevCampus} → ${curr.periodRaw} ${currCampus}`,
       );
     }
+  }
+
+  let hasUncoveredPair = false;
+  for (let i = 0; i < campuses.length; i += 1) {
+    for (let j = i + 1; j < campuses.length; j += 1) {
+      if (!coveredPairs.has(pairKey(campuses[i], campuses[j]))) {
+        hasUncoveredPair = true;
+        break;
+      }
+    }
+    if (hasUncoveredPair) break;
+  }
+
+  if (hasUncoveredPair) {
+    out.add(`不允许跨校区：${campuses.join(' / ')}`);
   }
 
   return [...out];

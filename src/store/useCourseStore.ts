@@ -16,7 +16,7 @@ import {
   resolveClassInput,
   takeSnapshot,
 } from '@/domain/selector';
-import type { IndexedDataset, UserState } from '@/domain/types';
+import type { IndexedDataset, PriorProgressPatch, UserState } from '@/domain/types';
 import { exportDatasetToJsonFile } from '@/services/excelParser';
 import {
   REMOTE_DATASET_URL,
@@ -27,11 +27,73 @@ import {
 } from '@/services/runtime';
 
 const CAP26_MIGRATED_KEY = `${STORAGE_KEY}:cap26-migrated`;
+const PRIOR_PROGRESS_KEY = `${STORAGE_KEY}:prior-progress`;
+const MAX_PRIOR_CREDITS = 30;
+
+function clampPriorCredits(value: unknown): number {
+  const num = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(num) ? Math.max(0, Math.min(MAX_PRIOR_CREDITS, num)) : 0;
+}
+
+function loadPriorProgress(): {
+  priorExternalOnlineCredits: number;
+  priorSchoolMoocCredits: number;
+  completedModules: string[];
+} {
+  const strArr = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  try {
+    const raw = localStorage.getItem(PRIOR_PROGRESS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as PriorProgressPatch;
+      return {
+        priorExternalOnlineCredits: clampPriorCredits(parsed.priorExternalOnlineCredits),
+        priorSchoolMoocCredits: clampPriorCredits(parsed.priorSchoolMoocCredits),
+        completedModules: [...new Set(strArr(parsed.completedModules))],
+      };
+    }
+  } catch {
+    // Fall back to empty defaults
+  }
+  return { priorExternalOnlineCredits: 0, priorSchoolMoocCredits: 0, completedModules: [] };
+}
+
+function savePriorProgress(state: UserState) {
+  try {
+    localStorage.setItem(
+      PRIOR_PROGRESS_KEY,
+      JSON.stringify({
+        priorExternalOnlineCredits: state.priorExternalOnlineCredits,
+        priorSchoolMoocCredits: state.priorSchoolMoocCredits,
+        completedModules: [...state.completedModules],
+      }),
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function resetKeepPrior(prev: UserState): UserState {
+  return {
+    ...createDefaultState(),
+    priorExternalOnlineCredits: prev.priorExternalOnlineCredits,
+    priorSchoolMoocCredits: prev.priorSchoolMoocCredits,
+    completedModules: prev.completedModules,
+  };
+}
 
 function loadPersistedUserState(): { state: UserState; needsLockedHydration: boolean } {
+  const prior = loadPriorProgress();
+  const fallback = (): { state: UserState; needsLockedHydration: boolean } => ({
+    state: {
+      ...createDefaultState(),
+      ...prior,
+    },
+    needsLockedHydration: false,
+  });
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { state: createDefaultState(), needsLockedHydration: false };
+    if (!raw) return fallback();
     const parsed = JSON.parse(raw) as Partial<UserState>;
     const strArr = (v: unknown): string[] =>
       Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
@@ -68,12 +130,13 @@ function loadPersistedUserState(): { state: UserState; needsLockedHydration: boo
         hiddenPendingRowIds: strArr(parsed.hiddenPendingRowIds),
         pendingKeys: strArr(parsed.pendingKeys),
         selectedMooc: strArr(parsed.selectedMooc),
+        ...prior,
         history: [],
       },
       needsLockedHydration: parsed.lockedKeys === undefined,
     };
   } catch {
-    return { state: createDefaultState(), needsLockedHydration: false };
+    return fallback();
   }
 }
 
@@ -108,6 +171,7 @@ export function useCourseStore() {
       return;
     }
     savePersistedUserState(state);
+    savePriorProgress(state);
   }, [state]);
 
   useEffect(() => {
@@ -148,7 +212,7 @@ export function useCourseStore() {
         return false;
       }
       setDataset(buildIndexedDataset(result.data));
-      setState(createDefaultState());
+      setState((prev) => resetKeepPrior(prev));
       return true;
     } finally {
       setImporting(false);
@@ -166,7 +230,7 @@ export function useCourseStore() {
         return false;
       }
       setDataset(buildIndexedDataset(result.data));
-      setState(createDefaultState());
+      setState((prev) => resetKeepPrior(prev));
       return true;
     } finally {
       setImporting(false);
@@ -176,7 +240,7 @@ export function useCourseStore() {
   const clearDataset = useCallback(async () => {
     await runClearLocalDataset();
     setDataset(buildIndexedDataset(createEmptyDataset()));
-    setState(createDefaultState());
+    setState((prev) => resetKeepPrior(prev));
   }, []);
 
   const exportJson = useCallback(() => {
@@ -194,6 +258,24 @@ export function useCourseStore() {
       Math.min(60, Number.isFinite(limit) ? limit : DEFAULT_CREDIT_LIMIT),
     );
     setState((prev) => ({ ...prev, creditLimit: clamped }));
+  }, []);
+
+  const setPriorProgress = useCallback((patch: PriorProgressPatch) => {
+    setState((prev) => ({
+      ...prev,
+      priorExternalOnlineCredits:
+        patch.priorExternalOnlineCredits !== undefined
+          ? clampPriorCredits(patch.priorExternalOnlineCredits)
+          : prev.priorExternalOnlineCredits,
+      priorSchoolMoocCredits:
+        patch.priorSchoolMoocCredits !== undefined
+          ? clampPriorCredits(patch.priorSchoolMoocCredits)
+          : prev.priorSchoolMoocCredits,
+      completedModules:
+        patch.completedModules !== undefined
+          ? [...new Set(patch.completedModules)]
+          : prev.completedModules,
+    }));
   }, []);
 
   const loadClassByInput = useCallback(
@@ -281,6 +363,7 @@ export function useCourseStore() {
     exportJson,
     setWeek,
     setCreditLimit,
+    setPriorProgress,
     loadClassByInput,
     selectKey,
     selectAdminPartner,

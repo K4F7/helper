@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 const DISMISSED_CARDS_KEY = 'course-helper-v4:dismissed-cards';
 const STARRED_CARDS_KEY = 'course-helper-v4:starred-cards';
+const CARD_NOTES_KEY = 'course-helper-v4:card-notes';
 
 function loadStringSet(storageKey: string): Set<string> {
   try {
@@ -14,6 +15,22 @@ function loadStringSet(storageKey: string): Set<string> {
   }
 }
 
+function loadNotesMap(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(CARD_NOTES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'string' && v.trim()) out[k] = v.trim();
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 export function useCardMarks() {
   const [dismissedCards, setDismissedCards] = useState<Set<string>>(() =>
     loadStringSet(DISMISSED_CARDS_KEY),
@@ -21,6 +38,7 @@ export function useCardMarks() {
   const [starredCards, setStarredCards] = useState<Set<string>>(() =>
     loadStringSet(STARRED_CARDS_KEY),
   );
+  const [notes, setNotes] = useState<Record<string, string>>(loadNotesMap);
 
   useEffect(() => {
     try {
@@ -37,6 +55,30 @@ export function useCardMarks() {
       // Ignore storage quota errors
     }
   }, [starredCards]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CARD_NOTES_KEY, JSON.stringify(notes));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [notes]);
+
+  const setNote = useCallback((cardKey: string, text: string) => {
+    const trimmed = text.trim();
+    setNotes((prev) => {
+      if (!trimmed) {
+        if (!(cardKey in prev)) return prev;
+        const next = { ...prev };
+        delete next[cardKey];
+        return next;
+      }
+      if (prev[cardKey] === trimmed) return prev;
+      return { ...prev, [cardKey]: trimmed };
+    });
+  }, []);
+
+  const getNote = useCallback((cardKey: string) => notes[cardKey] || '', [notes]);
 
   const toggleDismissCard = useCallback(
     (cardKey: string) => {
@@ -116,6 +158,9 @@ export function useCardMarks() {
   return {
     dismissedCards,
     starredCards,
+    notes,
+    getNote,
+    setNote,
     toggleDismissCard,
     toggleStarCard,
     clearDismissCard,

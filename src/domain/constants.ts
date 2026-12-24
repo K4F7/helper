@@ -4,6 +4,10 @@ export const DEFAULT_CREDIT_LIMIT = 26;
 
 export const EXTERNAL_ONLINE_CREDIT_LIMIT = 2;
 
+export const SCHOOL_MOOC_CREDIT_LIMIT = 5;
+export const SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT = 3;
+export const SCHOOL_MOOC_OFFLINE_EXAM_CREDIT = 3;
+
 /**
  * 附件5：线下课程代码 ↔ 校级慕课（或对应线下课）代码互斥映射，严禁重复选修
  */

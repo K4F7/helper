@@ -87,6 +87,12 @@ export interface DoneCourse {
   readonly note: string;
 }
 
+export interface PriorProgressPatch {
+  readonly priorExternalOnlineCredits?: number;
+  readonly priorSchoolMoocCredits?: number;
+  readonly completedModules?: readonly string[];
+}
+
 export interface UserStateSnapshot {
   readonly week: number;
   readonly creditLimit?: number;
@@ -105,6 +111,9 @@ export interface UserStateSnapshot {
 export interface UserState extends Omit<UserStateSnapshot, 'creditLimit' | 'lockedKeys'> {
   readonly creditLimit: number;
   readonly lockedKeys: readonly string[];
+  readonly priorExternalOnlineCredits: number;
+  readonly priorSchoolMoocCredits: number;
+  readonly completedModules: readonly string[];
   readonly history: readonly UserStateSnapshot[];
 }
 

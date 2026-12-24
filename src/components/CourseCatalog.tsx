@@ -1,23 +1,28 @@
-import { AlertTriangle, Search, X } from 'lucide-react';
+import { AlertTriangle, Check, Search, X } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isCrossScopeSelectedOffering,
   retakeCandidates,
   round2ExtraCandidates,
   selectedExternalOnlineCredits,
+  selectedSchoolMoocCredits,
   type WorkflowTab,
   workflowCandidates,
 } from '@/domain/candidates';
 import {
+  examLabel,
   externalPlatformOf,
   GENERAL_MODULE_OPTIONS,
   isSchoolMoocCode,
   stripOnlinePlatformSuffix,
 } from '@/domain/classification';
 import {
+  DAYS,
   DEFAULT_CREDIT_LIMIT,
   EQUIVALENT_COURSE_PAIRS,
   EXTERNAL_ONLINE_CREDIT_LIMIT,
+  SCHOOL_MOOC_CREDIT_LIMIT,
+  SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT,
 } from '@/domain/constants';
 import { courseIdentity } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
@@ -29,10 +34,22 @@ import {
   selectedRows,
   selectedStats,
 } from '@/domain/selector';
-import type { IndexedDataset, UserState } from '@/domain/types';
+import type { IndexedDataset, PriorProgressPatch, UserState } from '@/domain/types';
 import { AdminPresetList } from './catalog/AdminPresetList';
 import { CourseRow } from './catalog/CourseRow';
-import { TABLE_GRID_COLS, type TimetablePreview } from './catalog/catalogHelpers';
+import {
+  type CreditFilter,
+  creditMatchesFilter,
+  type ExamFilter,
+  formatPeriodRangeLabel,
+  type SlotFilter,
+  sessionMatchesSlot,
+  slotPresetOf,
+  TABLE_GRID_COLS,
+  type TimetablePreview,
+} from './catalog/catalogHelpers';
+import { NoteDialog } from './catalog/NoteDialog';
+import { PriorProgressPopover } from './catalog/PriorProgressPopover';
 import { useCardMarks } from './catalog/useCardMarks';
 import { Input } from './ui/input';
 
@@ -41,8 +58,11 @@ interface CourseCatalogProps {
   state: UserState;
   activeTab: WorkflowTab;
   searchQuery: string;
+  slotFilter: SlotFilter | null;
   onTabChange: (tab: WorkflowTab) => void;
   onSearchChange: (q: string) => void;
+  onSlotFilterChange: (slot: SlotFilter | null) => void;
+  onSetPriorProgress: (patch: PriorProgressPatch) => void;
   onSelectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
   onAddKey: (offerKey: string, allowCrossScope?: boolean) => void;
   onRemoveKey: (offerKey: string) => void;
@@ -58,8 +78,11 @@ export const CourseCatalog = memo(function CourseCatalog({
   state,
   activeTab,
   searchQuery,
+  slotFilter,
   onTabChange,
   onSearchChange,
+  onSlotFilterChange,
+  onSetPriorProgress,
   onSelectKey,
   onAddKey,
   onRemoveKey,
@@ -73,6 +96,9 @@ export const CourseCatalog = memo(function CourseCatalog({
   const [sameCampusOnly, setSameCampusOnly] = useState(true);
   const [onlineFilter, setOnlineFilter] = useState<'all' | '15' | 'erya' | 'zhihuishu'>('all');
   const [moduleFilter, setModuleFilter] = useState<string>('');
+  const [creditFilter, setCreditFilter] = useState<CreditFilter>('all');
+  const [examFilter, setExamFilter] = useState<ExamFilter>('all');
+  const [noteTarget, setNoteTarget] = useState<{ cardKey: string; title: string } | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [focusedTeacherKey, setFocusedTeacherKey] = useState<string | null>(null);
   const [sportFilter, setSportFilter] = useState<string>('');
@@ -157,6 +183,13 @@ export const CourseCatalog = memo(function CourseCatalog({
     () => selectedExternalOnlineCredits(dataset, state),
     [dataset, state.selectedKeys, state.selectedMooc],
   );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
+  const schoolMoocCredits = useMemo(
+    () => selectedSchoolMoocCredits(dataset, state),
+    [dataset, state.selectedKeys, state.selectedMooc],
+  );
+  const totalExtOnline = state.priorExternalOnlineCredits + extOnlineCredits;
+  const totalSchoolMooc = state.priorSchoolMoocCredits + schoolMoocCredits;
 
   const adminPresetOfferings = useMemo(() => {
     const presetKeys = keysForClass(dataset, state.currentClass);
@@ -209,6 +242,9 @@ export const CourseCatalog = memo(function CourseCatalog({
 
   const tabCounts = { ...staticTabCounts, retake: retakeCount };
 
+  const activeSlotFilter = activeTab !== 'online' && activeTab !== 'locked' ? slotFilter : null;
+  const activeSlotPreset = slotPresetOf(activeSlotFilter);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const baseTabList = useMemo(() => {
     if (activeTab === 'locked' || activeTab === 'retake') return [];
@@ -237,20 +273,51 @@ export const CourseCatalog = memo(function CourseCatalog({
   const effectiveModuleFilter =
     moduleFilter && (moduleCounts[moduleFilter] || 0) > 0 ? moduleFilter : '';
 
-  const staticCandidates = useMemo(() => {
-    if ((activeTab === 'round2' || activeTab === 'online') && effectiveModuleFilter) {
-      return baseTabList.filter((item) => item.block === effectiveModuleFilter);
-    }
-    return baseTabList;
-  }, [activeTab, baseTabList, effectiveModuleFilter]);
-
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const retakeList = useMemo(
     () => (activeTab === 'retake' ? retakeCandidates(dataset, state, searchQuery) : []),
     [activeTab, dataset, searchQuery, state.currentClass, state.lockedKeys, state.selectedKeys],
   );
 
-  const candidates = activeTab === 'retake' ? retakeList : staticCandidates;
+  const rawTabCandidates = activeTab === 'retake' ? retakeList : baseTabList;
+  const hasExamData = useMemo(
+    () =>
+      rawTabCandidates.some((item) => {
+        const label = examLabel(item);
+        return label === '考试' || label === '考查';
+      }),
+    [rawTabCandidates],
+  );
+  const effectiveExamFilter: ExamFilter = hasExamData ? examFilter : 'all';
+
+  const candidates = useMemo(() => {
+    let list = rawTabCandidates;
+    if ((activeTab === 'round2' || activeTab === 'online') && effectiveModuleFilter) {
+      list = list.filter((item) => item.block === effectiveModuleFilter);
+    }
+    if (activeSlotFilter) {
+      list = list.filter((item) =>
+        item.sessions.some((s) => sessionMatchesSlot(s, activeSlotFilter)),
+      );
+    }
+    if (creditFilter !== 'all') {
+      list = list.filter((item) =>
+        creditMatchesFilter(item.credit, creditFilter, remainingCredits),
+      );
+    }
+    if (effectiveExamFilter !== 'all') {
+      list = list.filter((item) => examLabel(item) === effectiveExamFilter);
+    }
+    return list;
+  }, [
+    activeSlotFilter,
+    activeTab,
+    creditFilter,
+    effectiveExamFilter,
+    effectiveModuleFilter,
+    rawTabCandidates,
+    remainingCredits,
+  ]);
 
   const dupOnlineNames = useMemo(() => {
     const dups = new Set<string>();
@@ -301,12 +368,14 @@ export const CourseCatalog = memo(function CourseCatalog({
         isDupOnlineName={dupOnlineNames.has(displayName)}
         hideConflicts={hideConflicts}
         sameCampusOnly={sameCampusOnly}
+        slotFilter={activeSlotFilter}
         remainingCredits={remainingCredits}
         isExpanded={expandedKey === `${item.kind}-${item.key}`}
         focusedTeacherKey={focusedTeacherKey}
         sportFilter={sportFilter}
         teacherDayFilter={teacherDayFilter}
         cardMarks={cardMarks}
+        onEditNote={(cardKey, title) => setNoteTarget({ cardKey, title })}
         onToggleExpand={handleToggleExpand}
         onSetFocusedTeacherKey={setFocusedTeacherKey}
         onSetSportFilter={setSportFilter}
@@ -368,33 +437,161 @@ export const CourseCatalog = memo(function CourseCatalog({
       </div>
 
       {/* Filter Toolbar */}
-      {activeTab !== 'locked' ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
-          <div className="relative w-full max-w-xs">
-            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
-            <Input
-              ref={searchInputRef}
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder={
-                activeTab === 'retake'
-                  ? '搜课程名 / 代码 / 老师（按 / 聚焦）'
-                  : '搜课程 / 老师（按 / 聚焦）'
-              }
-              className={searchQuery ? 'pl-8 pr-7' : 'pl-8'}
+      {activeTab === 'locked' ? (
+        <div className="flex flex-wrap items-center justify-end gap-3 border-b border-line px-4 py-2 text-xs">
+          <label className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={hideConflicts}
+              onChange={(e) => setHideConflicts(e.target.checked)}
+              className="accent-brand"
             />
-            {searchQuery ? (
-              <button
-                type="button"
-                onClick={() => {
-                  onSearchChange('');
-                  searchInputRef.current?.focus();
-                }}
-                aria-label="清空搜索"
-                className="absolute right-2 top-1.5 grid h-5 w-5 place-items-center rounded text-muted hover:bg-subtle hover:text-ink cursor-pointer"
+            只看无冲突
+          </label>
+          {mainCampus ? (
+            <label className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={sameCampusOnly}
+                onChange={(e) => setSameCampusOnly(e.target.checked)}
+                className="accent-brand"
+              />
+              {mainCampus}
+            </label>
+          ) : null}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className="relative w-56 max-w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
+              <Input
+                ref={searchInputRef}
+                value={searchQuery}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder={
+                  activeTab === 'retake'
+                    ? '搜课程名 / 代码 / 老师（按 / 聚焦）'
+                    : '搜课程 / 老师（按 / 聚焦）'
+                }
+                className={searchQuery ? 'pl-8 pr-7' : 'pl-8'}
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSearchChange('');
+                    searchInputRef.current?.focus();
+                  }}
+                  aria-label="清空搜索"
+                  className="absolute right-2 top-1.5 grid h-5 w-5 place-items-center rounded text-muted hover:bg-subtle hover:text-ink cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
+
+            {activeTab !== 'online' ? (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <select
+                  aria-label="按星期筛选"
+                  value={activeSlotFilter?.weekday ?? 0}
+                  onChange={(e) => {
+                    const day = Number(e.target.value);
+                    if (day === 0 && (!activeSlotFilter || activeSlotFilter.start === 0)) {
+                      onSlotFilterChange(null);
+                    } else {
+                      onSlotFilterChange({
+                        weekday: day,
+                        start: activeSlotFilter?.start ?? 0,
+                        end: activeSlotFilter?.end ?? 0,
+                      });
+                    }
+                  }}
+                  className="h-7 rounded-md border border-line bg-surface px-1.5 text-[11px] font-medium text-ink outline-none focus:border-brand cursor-pointer"
+                >
+                  <option value={0}>全部星期</option>
+                  {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+                    <option key={d} value={d}>
+                      {DAYS[d]}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="按时段筛选"
+                  value={activeSlotPreset}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const day = activeSlotFilter?.weekday ?? 0;
+                    if (val === 'all') {
+                      onSlotFilterChange(day > 0 ? { weekday: day, start: 0, end: 0 } : null);
+                    } else if (val === 'am') {
+                      onSlotFilterChange({ weekday: day, start: 1, end: 5 });
+                    } else if (val === 'pm') {
+                      onSlotFilterChange({ weekday: day, start: 6, end: 9 });
+                    } else if (val === 'eve') {
+                      onSlotFilterChange({ weekday: day, start: 10, end: 13 });
+                    }
+                  }}
+                  className="h-7 rounded-md border border-line bg-surface px-1.5 text-[11px] font-medium text-ink outline-none focus:border-brand cursor-pointer"
+                >
+                  <option value="all">全部时段</option>
+                  <option value="am">上午 (1-5节)</option>
+                  <option value="pm">下午 (6-9节)</option>
+                  <option value="eve">晚上 (10-13节)</option>
+                  {activeSlotFilter && activeSlotPreset === 'custom' ? (
+                    <option value="custom">
+                      {formatPeriodRangeLabel(activeSlotFilter.start, activeSlotFilter.end)}
+                    </option>
+                  ) : null}
+                </select>
+                {activeSlotFilter ? (
+                  <button
+                    type="button"
+                    onClick={() => onSlotFilterChange(null)}
+                    title="清除时段筛选"
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-brand-border bg-brand-soft px-2 text-[11px] font-semibold text-brand transition hover:brightness-95 cursor-pointer"
+                  >
+                    <span>
+                      {activeSlotFilter.weekday > 0 ? DAYS[activeSlotFilter.weekday] : ''}
+                      {activeSlotFilter.start > 0
+                        ? `${activeSlotFilter.weekday > 0 ? ' ' : ''}${formatPeriodRangeLabel(
+                            activeSlotFilter.start,
+                            activeSlotFilter.end,
+                          )}`
+                        : ''}
+                    </span>
+                    <X className="h-3 w-3" />
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            <select
+              aria-label="按学分筛选"
+              value={creditFilter}
+              onChange={(e) => setCreditFilter(e.target.value as CreditFilter)}
+              className="h-7 rounded-md border border-line bg-surface px-1.5 text-[11px] font-medium text-ink outline-none focus:border-brand cursor-pointer"
+            >
+              <option value="all">全部学分</option>
+              <option value="fit">≤ 余分 ({fmtCredit(remainingCredits)}分)</option>
+              <option value="le1">≤ 1 分</option>
+              <option value="1.5">1.5 分</option>
+              <option value="2">2 分</option>
+              <option value="ge3">≥ 3 分</option>
+            </select>
+
+            {hasExamData ? (
+              <select
+                aria-label="按考核方式筛选"
+                value={effectiveExamFilter}
+                onChange={(e) => setExamFilter(e.target.value as ExamFilter)}
+                className="h-7 rounded-md border border-line bg-surface px-1.5 text-[11px] font-medium text-ink outline-none focus:border-brand cursor-pointer"
               >
-                <X className="h-3.5 w-3.5" />
-              </button>
+                <option value="all">全部考核</option>
+                <option value="考查">只看考查</option>
+                <option value="考试">只看考试</option>
+              </select>
             ) : null}
           </div>
 
@@ -433,15 +630,39 @@ export const CourseCatalog = memo(function CourseCatalog({
                 ))}
               </div>
               <span
-                title="毕业学分不设上限；四年最高按 2 学分计入课程与推免加权"
-                className="tabular-nums text-[11px] text-muted"
+                title={`毕业学分不设上限；四年最高按 ${EXTERNAL_ONLINE_CREDIT_LIMIT} 学分计入课程与推免加权（已修 ${fmtCredit(state.priorExternalOnlineCredits)} + 本学期 ${fmtCredit(extOnlineCredits)}）`}
+                className={`tabular-nums text-[11px] ${
+                  totalExtOnline > EXTERNAL_ONLINE_CREDIT_LIMIT
+                    ? 'font-semibold text-warn'
+                    : 'text-muted'
+                }`}
               >
-                外校加权 {fmtCredit(Math.min(extOnlineCredits, EXTERNAL_ONLINE_CREDIT_LIMIT))}/
-                {EXTERNAL_ONLINE_CREDIT_LIMIT}分
+                外校 {fmtCredit(totalExtOnline)}/{EXTERNAL_ONLINE_CREDIT_LIMIT}分
               </span>
+              <span
+                title={`毕业学分不设上限；四年最高按 ${SCHOOL_MOOC_CREDIT_LIMIT} 学分计课程加权、${SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT} 学分计推免加权（已修 ${fmtCredit(state.priorSchoolMoocCredits)} + 本学期 ${fmtCredit(schoolMoocCredits)}）`}
+                className={`tabular-nums text-[11px] ${
+                  totalSchoolMooc > SCHOOL_MOOC_CREDIT_LIMIT
+                    ? 'font-semibold text-warn'
+                    : totalSchoolMooc > SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT
+                      ? 'font-medium text-warn/90'
+                      : 'text-muted'
+                }`}
+              >
+                校级 {fmtCredit(totalSchoolMooc)}/{SCHOOL_MOOC_CREDIT_LIMIT}分
+                {totalSchoolMooc > SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT
+                  ? `（推免限${SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT}）`
+                  : ''}
+              </span>
+              <PriorProgressPopover
+                priorExternalOnlineCredits={state.priorExternalOnlineCredits}
+                priorSchoolMoocCredits={state.priorSchoolMoocCredits}
+                completedModules={state.completedModules}
+                onChange={onSetPriorProgress}
+              />
             </div>
           ) : (
-            <div className="flex items-center gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs">
               <label className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -462,10 +683,18 @@ export const CourseCatalog = memo(function CourseCatalog({
                   {mainCampus}
                 </label>
               ) : null}
+              {activeTab === 'round2' ? (
+                <PriorProgressPopover
+                  priorExternalOnlineCredits={state.priorExternalOnlineCredits}
+                  priorSchoolMoocCredits={state.priorSchoolMoocCredits}
+                  completedModules={state.completedModules}
+                  onChange={onSetPriorProgress}
+                />
+              ) : null}
             </div>
           )}
         </div>
-      ) : null}
+      )}
 
       {/* Compact General-Education Module Filter Bar (round2 & online) */}
       {(activeTab === 'round2' || activeTab === 'online') &&
@@ -487,18 +716,24 @@ export const CourseCatalog = memo(function CourseCatalog({
             const count = moduleCounts[opt.block] || 0;
             if (count === 0) return null;
             const active = effectiveModuleFilter === opt.block;
+            const done = state.completedModules.includes(opt.block);
             return (
               <button
                 key={opt.block}
                 type="button"
+                title={done ? '已标记为此前已修模块' : undefined}
                 onClick={() => setModuleFilter(active ? '' : opt.block)}
-                className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
                   active
                     ? 'bg-brand text-white'
-                    : 'border border-line bg-surface text-ink hover:border-brand/60'
+                    : done
+                      ? 'border border-brand/40 bg-brand-soft/60 text-brand hover:border-brand'
+                      : 'border border-line bg-surface text-ink hover:border-brand/60'
                 }`}
               >
-                {opt.short} <span className={active ? 'opacity-80' : 'text-muted'}>{count}</span>
+                {done ? <Check className="h-3 w-3 shrink-0" /> : null}
+                <span>{opt.short}</span>
+                <span className={active ? 'opacity-80' : 'text-muted'}>{count}</span>
               </button>
             );
           })}
@@ -543,6 +778,7 @@ export const CourseCatalog = memo(function CourseCatalog({
             sportFilter={sportFilter}
             teacherDayFilter={teacherDayFilter}
             cardMarks={cardMarks}
+            onEditNote={(cardKey, title) => setNoteTarget({ cardKey, title })}
             onToggleExpand={handleToggleExpand}
             onSetFocusedTeacherKey={setFocusedTeacherKey}
             onSetSportFilter={setSportFilter}
@@ -595,6 +831,13 @@ export const CourseCatalog = memo(function CourseCatalog({
           <div className="py-12 text-center text-xs text-muted">本阶段无匹配课程</div>
         )}
       </div>
+
+      <NoteDialog
+        target={noteTarget}
+        initialValue={noteTarget ? cardMarks.getNote(noteTarget.cardKey) : ''}
+        onSave={cardMarks.setNote}
+        onClose={() => setNoteTarget(null)}
+      />
     </section>
   );
 });

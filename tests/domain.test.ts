@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { selectedExternalOnlineCredits, selectedSchoolMoocCredits } from '@/domain/candidates';
 import {
   applyRestoreAdminPreset,
   applySelectAdminPartner,
@@ -6,7 +7,13 @@ import {
   findPairedAdminCourse,
 } from '@/domain/pairing';
 import { conflictWarnings, crossCampusWarnings, currentConflictKeys } from '@/domain/risks';
-import { buildIndexedDataset, createDefaultState, selectedStats } from '@/domain/selector';
+import { buildSelectionSummary } from '@/domain/selectionSummary';
+import {
+  applyUndo,
+  buildIndexedDataset,
+  createDefaultState,
+  selectedStats,
+} from '@/domain/selector';
 import type { CourseDataset, ScheduleRow } from '@/domain/types';
 
 function makeRow(
@@ -52,7 +59,7 @@ describe('risks', () => {
     expect(conflictWarnings([a, c], 1)).toEqual(['周一 第1-2节：课程A / 课程C']);
   });
 
-  it('flags cross-campus consecutive classes only when non-overlapping, gap<=2, and weeks overlap', () => {
+  it('flags tight consecutive cross-campus classes and general cross-campus pairs across days or weeks', () => {
     const r1 = makeRow({
       id: 1,
       offerKey: 'a',
@@ -93,6 +100,16 @@ describe('risks', () => {
       campus: '西区',
       weeks: [10, 11],
     });
+    const rOtherDay = makeRow({
+      id: 6,
+      offerKey: 'f',
+      weekday: 4,
+      start: 5,
+      end: 6,
+      periodRaw: '四[5-6节]',
+      campus: '西区',
+      weeks: [1, 2],
+    });
     const rOverlapSlot = makeRow({
       id: 5,
       offerKey: 'e',
@@ -106,8 +123,9 @@ describe('risks', () => {
 
     expect(crossCampusWarnings([r1, r2])).toEqual(['周二 二[1-2节] 东区 → 二[3-4节] 西区']);
     expect(crossCampusWarnings([r1, rSameCampus])).toEqual([]);
-    expect(crossCampusWarnings([r1, rDisjointWeek])).toEqual([]);
-    expect(crossCampusWarnings([r1, rOverlapSlot])).toEqual([]);
+    expect(crossCampusWarnings([r1, rDisjointWeek])).toEqual(['不允许跨校区：东区 / 西区']);
+    expect(crossCampusWarnings([r1, rOtherDay])).toEqual(['不允许跨校区：东区 / 西区']);
+    expect(crossCampusWarnings([r1, rOverlapSlot])).toEqual(['不允许跨校区：东区 / 西区']);
   });
 });
 
@@ -268,6 +286,17 @@ describe('selectedStats', () => {
           forGrade24: true,
           searchText: '校级慕课B',
         },
+        {
+          gid: 'g3',
+          block: '科学、技术与方法选修',
+          code: '1009999999',
+          name: '其他线上课',
+          owner: '本校',
+          credit: 1,
+          online: true,
+          forGrade24: true,
+          searchText: '其他线上课',
+        },
       ],
     };
 
@@ -277,18 +306,81 @@ describe('selectedStats', () => {
       currentClass: '示例251',
       lockedKeys: ['locked-1'],
       selectedKeys: ['locked-1', 'dup-1', 'self-1'],
-      selectedMooc: ['g1', 'g2'],
+      selectedMooc: ['g1', 'g2', 'g3'],
     };
 
     expect(selectedStats(dataset, state)).toEqual({
-      credits: 6,
+      credits: 7,
       lockedCredits: 3,
-      electiveCredits: 3,
-      count: 3,
+      electiveCredits: 4,
+      count: 4,
       lockedCount: 1,
-      electiveCount: 2,
+      electiveCount: 3,
       offline: 1,
-      online: 2,
+      online: 3,
     });
+    expect(selectedExternalOnlineCredits(dataset, state)).toBe(1);
+    expect(selectedSchoolMoocCredits(dataset, state)).toBe(2);
+  });
+
+  it('preserves prior progress when undoing a course action', () => {
+    const initial = {
+      ...createDefaultState(),
+      priorExternalOnlineCredits: 0,
+      priorSchoolMoocCredits: 0,
+      completedModules: [],
+      history: [createDefaultState()],
+    };
+    const updated = {
+      ...initial,
+      priorExternalOnlineCredits: 1.5,
+      priorSchoolMoocCredits: 2,
+      completedModules: ['美育选修'],
+    };
+    const undone = applyUndo(updated);
+    expect(undone.priorExternalOnlineCredits).toBe(1.5);
+    expect(undone.priorSchoolMoocCredits).toBe(2);
+    expect(undone.completedModules).toEqual(['美育选修']);
+  });
+
+  it('reports droppedAdmin courses when an admin preset course is missing from selectedKeys', () => {
+    const dataset = buildIndexedDataset({
+      blocks: ['必修课'],
+      classes: [{ name: '示例251', count: 2 }],
+      generalCourses: [],
+      schedule: [
+        makeRow({
+          id: 1,
+          offerKey: 'adm-1',
+          code: 'C1',
+          name: '必修课A',
+          credit: 3,
+          adminClass: '示例251',
+          classText: '示例251',
+        }),
+        makeRow({
+          id: 2,
+          offerKey: 'adm-2',
+          code: 'C2',
+          name: '必修课B',
+          credit: 2,
+          adminClass: '示例251',
+          classText: '示例251',
+          weekday: 2,
+          periodRaw: '二[1-2节]',
+        }),
+      ],
+    });
+    const state = {
+      ...createDefaultState(),
+      currentClass: '示例251',
+      lockedKeys: ['adm-1'],
+      selectedKeys: ['adm-1'],
+    };
+
+    const summary = buildSelectionSummary(dataset, state);
+    expect(summary.droppedAdmin.map((x) => x.name)).toEqual(['必修课B']);
+    expect(summary.swappedAdmin).toEqual([]);
+    expect(summary.selfPicked).toEqual([]);
   });
 });

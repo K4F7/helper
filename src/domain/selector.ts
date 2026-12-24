@@ -70,6 +70,9 @@ export function createDefaultState(): UserState {
     selectedMooc: [],
     done: [],
     req: {},
+    priorExternalOnlineCredits: 0,
+    priorSchoolMoocCredits: 0,
+    completedModules: [],
     history: [],
   };
 }
@@ -893,6 +896,9 @@ export function applyUndo(state: UserState): UserState {
     ...prev,
     creditLimit: prev.creditLimit ?? state.creditLimit,
     lockedKeys: prev.lockedKeys ?? state.lockedKeys,
+    priorExternalOnlineCredits: state.priorExternalOnlineCredits,
+    priorSchoolMoocCredits: state.priorSchoolMoocCredits,
+    completedModules: state.completedModules,
     history: state.history.slice(0, -1),
   };
 }

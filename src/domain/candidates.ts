@@ -370,23 +370,36 @@ export function adminCourseCandidate(
   };
 }
 
-/** 计算已选的 16 开头外校网络通识课总学分（毕业学分不设上限，四年最高 2 学分计入加权） */
-export function selectedExternalOnlineCredits(dataset: IndexedDataset, state: UserState): number {
+function sumSelectedOnlineCredits(
+  dataset: IndexedDataset,
+  state: UserState,
+  matchCode: (code: string | undefined) => boolean,
+): number {
   const seen = new Set<string>();
   let total = 0;
   for (const o of selectedOfferings(dataset, state)) {
-    if (!isExternalOnlineCode(o.code)) continue;
+    if (!matchCode(o.code)) continue;
     const id = courseIdentity(o);
     if (seen.has(id)) continue;
     seen.add(id);
     total += o.credit;
   }
   for (const g of selectedGeneral(dataset, state)) {
-    if (!g.online) continue;
-    const id = `${g.code}|${g.name}`;
+    if (!matchCode(g.code)) continue;
+    const id = courseIdentity(g);
     if (seen.has(id)) continue;
     seen.add(id);
     total += g.credit;
   }
   return total;
+}
+
+/** 计算已选的 16 开头外校网络通识课总学分（毕业学分不设上限，四年最高 2 学分计入加权） */
+export function selectedExternalOnlineCredits(dataset: IndexedDataset, state: UserState): number {
+  return sumSelectedOnlineCredits(dataset, state, isExternalOnlineCode);
+}
+
+/** 计算已选的 15 开头校级慕课总学分（毕业学分不设上限，四年最高 5 学分计课程加权、3 学分计推免加权） */
+export function selectedSchoolMoocCredits(dataset: IndexedDataset, state: UserState): number {
+  return sumSelectedOnlineCredits(dataset, state, isSchoolMoocCode);
 }

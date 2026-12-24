@@ -1,7 +1,7 @@
 import { Monitor } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { CourseCatalog } from '@/components/CourseCatalog';
-import type { TimetablePreview } from '@/components/catalog/catalogHelpers';
+import type { SlotFilter, TimetablePreview } from '@/components/catalog/catalogHelpers';
 import { type DetailDrawerState, DetailSheet } from '@/components/DetailSheet';
 import { MiniTimetable } from '@/components/MiniTimetable';
 import { OnboardingFlow } from '@/components/OnboardingFlow';
@@ -14,6 +14,7 @@ export function App() {
   const store = useCourseStore();
 
   const [activeTab, setActiveTab] = useState<WorkflowTab>('round1');
+  const [slotFilter, setSlotFilter] = useState<SlotFilter | null>(null);
   const [hoveredPreview, setHoveredPreview] = useState<TimetablePreview | null>(null);
   const [drawer, setDrawer] = useState<DetailDrawerState>({ kind: 'closed' });
   const [setupOpen, setSetupOpen] = useState(false);
@@ -22,6 +23,12 @@ export function App() {
     store.setImportError(null);
     setSetupOpen(true);
   }, [store.setImportError]);
+  const handleSelectSlotFilter = useCallback((slot: SlotFilter | null) => {
+    setSlotFilter(slot);
+    if (slot) {
+      setActiveTab((prev) => (prev === 'locked' || prev === 'online' ? 'round2' : prev));
+    }
+  }, []);
 
   const hasDataset = store.dataset.schedule.length > 0;
   const needsOnboarding = !hasDataset || !store.state.currentClass;
@@ -99,6 +106,8 @@ export function App() {
     );
   }
 
+  const effectiveSlotFilter = activeTab !== 'online' && activeTab !== 'locked' ? slotFilter : null;
+
   return (
     <div className="min-h-screen bg-canvas text-ink">
       {mobileGate}
@@ -116,8 +125,11 @@ export function App() {
           state={store.state}
           activeTab={activeTab}
           searchQuery={store.searchQuery}
+          slotFilter={slotFilter}
           onTabChange={setActiveTab}
           onSearchChange={store.setSearchQuery}
+          onSlotFilterChange={setSlotFilter}
+          onSetPriorProgress={store.setPriorProgress}
           onSelectKey={store.selectKey}
           onAddKey={store.addKey}
           onRemoveKey={store.removeKey}
@@ -132,9 +144,12 @@ export function App() {
           dataset={store.dataset}
           state={store.state}
           preview={hoveredPreview}
+          slotFilter={effectiveSlotFilter}
+          onSelectSlotFilter={handleSelectSlotFilter}
           onOpenRow={(rowId) => setDrawer({ kind: 'row', rowId })}
           onRemoveKey={store.removeKey}
           onRemoveMooc={store.removeMooc}
+          onRestoreAdminPreset={store.restoreAdminPreset}
         />
       </main>
 

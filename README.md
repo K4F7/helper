@@ -54,8 +54,10 @@
     └── components/
         ├── ui/                 # 轻量 Radix/Tailwind 原语（Button/Badge/Input/Dialog/Sheet）
         ├── catalog/            # CourseCatalog 拆分子模块
-        │   ├── catalogHelpers.tsx      # 分组、时间压缩、网格列宽与导出类型
-        │   ├── useCardMarks.ts         # 卡片收藏/排除 localStorage Hook
+        │   ├── catalogHelpers.tsx      # 分组、时间压缩、筛选辅助与网格列宽
+        │   ├── useCardMarks.ts         # 卡片收藏/排除/备注 localStorage Hook
+        │   ├── NoteDialog.tsx          # 个人课程短备注弹窗
+        │   ├── PriorProgressPopover.tsx # 此前已修网课学分与通识模块设置
         │   ├── AdminPresetList.tsx     # 行政预选列表、换班/恢复原班、配套联动
         │   ├── CourseRow.tsx           # 单课与多教师手风琴行
         │   └── ExpandedClassPicker.tsx # 展开后的教师卡片与时段网格
