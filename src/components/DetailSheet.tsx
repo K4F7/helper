@@ -2,7 +2,7 @@ import { Lock } from 'lucide-react';
 import { blockTitle, examLabel, isOnlineRows, rowBlock, rowOptionLabel } from '@/domain/classification';
 import { formatPeriod, teachingClassKey } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
-import { rowAllowedForActiveClass, teachingClassRows } from '@/domain/selector';
+import { rowAllowedForActiveClass, teachingClassRows, unlockedAdminCourseIds } from '@/domain/selector';
 import type { IndexedDataset, IndexedScheduleRow, UserState } from '@/domain/types';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -98,8 +98,9 @@ export function DetailSheet({
       .filter(Boolean),
   );
 
+  const unlockedIds = unlockedAdminCourseIds(dataset, state);
   const matchedRows = dataset.schedule
-    .filter((r) => idSet.has(String(r.id)) && rowAllowedForActiveClass(r, state))
+    .filter((r) => idSet.has(String(r.id)) && rowAllowedForActiveClass(r, state, unlockedIds))
     .sort((a, b) =>
       String(rowOptionLabel(a) || a.teacher).localeCompare(
         String(rowOptionLabel(b) || b.teacher),

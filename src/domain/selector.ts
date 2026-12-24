@@ -234,25 +234,63 @@ export function rowMatchesActiveClass(row: ScheduleRow, state: UserState): boole
   return rowMatchesClassQuery(row, q);
 }
 
+/** 当前行政班全部行政预选课的课程身份（code|name），用于保证换班后重新锁定仍正常显示 */
+export function adminPresetCourseIds(dataset: IndexedDataset, state: UserState): Set<string> {
+  const ids = new Set<string>();
+  for (const k of keysForClass(dataset, state.currentClass)) {
+    const o = dataset.offerMap.get(k);
+    if (o) ids.add(courseIdentity(o));
+  }
+  return ids;
+}
+
+/**
+ * 已解锁的行政预选课程（按 code|name 识别）：
+ * 一旦解锁，放开该门课全部同课教学班（不同老师/不同时间），便于退选后改选其他班。
+ */
+export function unlockedAdminCourseIds(dataset: IndexedDataset, state: UserState): Set<string> {
+  const lockedCourseIds = new Set<string>();
+  for (const k of state.lockedKeys) {
+    const o = dataset.offerMap.get(k);
+    if (o) lockedCourseIds.add(courseIdentity(o));
+  }
+  const unlocked = new Set<string>();
+  for (const id of adminPresetCourseIds(dataset, state)) {
+    if (!lockedCourseIds.has(id)) {
+      unlocked.add(id);
+    }
+  }
+  return unlocked;
+}
+
 /**
  * 严格年级与专业隔离规则（绝不混年级、绝不混专业）：
  * - 16 开头外校网络通识课：按附件3，全校普通本科生开放；
+ * - 已解锁的本班行政预选课：放开同课（同 code|name）全部教学班供改选其他老师/时间；
  * - 专业方向 / 学科开放 / 专业限选：严格匹配「同年级 + 同专业」；
  * - 其余全部课程（必修、体育、公共外语、线下公选、15开头校级慕课）：严格匹配当前精确行政班（合班信息为空时全校开放）。
  */
 export function rowMatchesActiveScope(
   row: ScheduleRow,
   state: UserState,
+  unlockedAdminIds?: ReadonlySet<string>,
 ): boolean {
   if (isExternalOnlineCode(row.code)) return true;
+  if (unlockedAdminIds && unlockedAdminIds.size > 0 && unlockedAdminIds.has(courseIdentity(row))) {
+    return true;
+  }
   if (isMajorElectiveRow(row)) {
     return rowMatchesGradeMajorQuery(row, activeMajorQuery(state), activeGradeQuery(state));
   }
   return rowMatchesActiveClass(row, state);
 }
 
-export function rowAllowedForActiveClass(row: ScheduleRow, state: UserState): boolean {
-  return !isMinorTextRow(row) && rowMatchesActiveScope(row, state);
+export function rowAllowedForActiveClass(
+  row: ScheduleRow,
+  state: UserState,
+  unlockedAdminIds?: ReadonlySet<string>,
+): boolean {
+  return !isMinorTextRow(row) && rowMatchesActiveScope(row, state, unlockedAdminIds);
 }
 
 export function rowsForOfferingScoped(
@@ -260,6 +298,7 @@ export function rowsForOfferingScoped(
   state: UserState,
   filters: CandidateFilters = EMPTY_FILTERS,
   weekOnly = false,
+  unlockedAdminIds?: ReadonlySet<string>,
 ): IndexedScheduleRow[] {
   return offering.rows.filter(
     (row) =>
@@ -267,7 +306,7 @@ export function rowsForOfferingScoped(
       (!filters.campus || row.campus === filters.campus) &&
       (!filters.exam || row.exam === filters.exam) &&
       (!weekOnly || weekOK(row, state.week)) &&
-      rowMatchesActiveScope(row, state),
+      rowMatchesActiveScope(row, state, unlockedAdminIds),
   );
 }
 
@@ -275,9 +314,10 @@ export function offerAllowedForActiveClass(
   offering: CourseOffering | undefined,
   state: UserState,
   filters: CandidateFilters = EMPTY_FILTERS,
+  unlockedAdminIds?: ReadonlySet<string>,
 ): boolean {
   if (!offering) return false;
-  return rowsForOfferingScoped(offering, state, filters).length > 0;
+  return rowsForOfferingScoped(offering, state, filters, false, unlockedAdminIds).length > 0;
 }
 
 export function classHits(dataset: IndexedDataset, query: string): ClassEntry[] {
@@ -305,12 +345,16 @@ export function resolveClassInput(dataset: IndexedDataset, query: string): { res
 }
 
 export function selectedOfferings(dataset: IndexedDataset, state: UserState): CourseOffering[] {
+  const presetIds = adminPresetCourseIds(dataset, state);
   return state.selectedKeys
     .map((key) => dataset.offerMap.get(key))
-    .filter((o): o is CourseOffering => Boolean(o && offerAllowedForActiveClass(o, state)));
+    .filter((o): o is CourseOffering =>
+      Boolean(o && offerAllowedForActiveClass(o, state, EMPTY_FILTERS, presetIds)),
+    );
 }
 
 export function selectedRows(dataset: IndexedDataset, state: UserState): IndexedScheduleRow[] {
+  const presetIds = adminPresetCourseIds(dataset, state);
   const keySet = new Set(state.selectedKeys);
   const rowSet = new Set(state.selectedRowIds.map(String));
   const offersWithPickedRows = new Set(
@@ -319,16 +363,21 @@ export function selectedRows(dataset: IndexedDataset, state: UserState): Indexed
   return dataset.schedule.filter(
     (r) =>
       keySet.has(r.offerKey) &&
-      rowAllowedForActiveClass(r, state) &&
+      rowAllowedForActiveClass(r, state, presetIds) &&
       (!offersWithPickedRows.has(r.offerKey) || rowSet.has(String(r.id))),
   );
 }
 
 export function pendingOfferKeys(dataset: IndexedDataset, state: UserState): string[] {
+  const unlockedIds = unlockedAdminCourseIds(dataset, state);
   return uniq(
     state.pendingKeys.filter((key) => {
       const offer = dataset.offerMap.get(key);
-      return Boolean(offer && offerAllowedForActiveClass(offer, state) && !state.selectedKeys.includes(key));
+      return Boolean(
+        offer &&
+          offerAllowedForActiveClass(offer, state, EMPTY_FILTERS, unlockedIds) &&
+          !state.selectedKeys.includes(key),
+      );
     }),
   );
 }
@@ -362,9 +411,10 @@ export function teachingClassRows(
   state: UserState,
   row: ScheduleRow,
 ): IndexedScheduleRow[] {
+  const unlockedIds = unlockedAdminCourseIds(dataset, state);
   const key = teachingClassKey(row);
   return dataset.schedule
-    .filter((x) => teachingClassKey(x) === key && rowAllowedForActiveClass(x, state))
+    .filter((x) => teachingClassKey(x) === key && rowAllowedForActiveClass(x, state, unlockedIds))
     .sort(
       (a, b) =>
         (a.weekday || 9) - (b.weekday || 9) ||
@@ -544,6 +594,7 @@ export function selectedStats(dataset: IndexedDataset, state: UserState): {
   let offline = 0;
   let online = 0;
 
+  const presetIds = adminPresetCourseIds(dataset, state);
   for (const o of off) {
     const key = `${o.code || ''}|${o.name || ''}`;
     if (!key.trim() || seen.has(key)) continue;
@@ -558,7 +609,7 @@ export function selectedStats(dataset: IndexedDataset, state: UserState): {
       electiveCredits += c;
       electiveCount += 1;
     }
-    const rows = rowsForOfferingScoped(o, state);
+    const rows = rowsForOfferingScoped(o, state, EMPTY_FILTERS, false, presetIds);
     if (isOnlineRows(rows)) online += 1;
     else offline += 1;
   }
@@ -723,6 +774,7 @@ export function workflowCandidates(
   filters: CandidateFilters = EMPTY_FILTERS,
 ): CandidateItem[] {
   const lockedSet = new Set(state.lockedKeys);
+  const unlockedIds = unlockedAdminCourseIds(dataset, state);
   const grouped = new Map<
     string,
     { base: CourseOffering; rows: IndexedScheduleRow[]; teachers: string[]; keys: string[] }
@@ -731,7 +783,7 @@ export function workflowCandidates(
   for (const offer of dataset.offerings) {
     if (lockedSet.has(offer.offerKey)) continue;
     if (offeringWorkflowTab(offer, lockedSet) !== tab) continue;
-    const rows = rowsForOfferingScoped(offer, state, filters);
+    const rows = rowsForOfferingScoped(offer, state, filters, false, unlockedIds);
     if (
       !(
         rows.length &&
@@ -1152,6 +1204,47 @@ function dropRowIdsForExclusive(
   });
 }
 
+/** 获取某门行政预选课的同课全部教学班候选（不同老师、不同时间），用于解锁/退选后直接改选 */
+export function adminCourseCandidate(
+  dataset: IndexedDataset,
+  state: UserState,
+  baseOffer: CourseOffering,
+): CandidateItem {
+  const id = courseIdentity(baseOffer);
+  const allOffers = dataset.offerings.filter((o) => courseIdentity(o) === id);
+  const allRows = compactCandidateRows(
+    allOffers.flatMap((o) => o.rows.filter((r) => !isMinorTextRow(r))),
+  );
+  const campus = uniq(allRows.map((r) => r.campus));
+  const places = uniq(allRows.map((r) => r.place)).slice(0, 3);
+  const classTexts = uniq(allRows.map((r) => r.classText));
+  const isExt = isExternalOnlineCode(baseOffer.code);
+  const isMooc = isSchoolMoocCode(baseOffer.code);
+  const online = isExt || isMooc || isOnlineRows(allRows);
+  const opts = uniq(allRows.map((r) => rowOptionLabel(r)));
+
+  return {
+    kind: 'course',
+    key: baseOffer.offerKey,
+    code: baseOffer.code,
+    name: baseOffer.name,
+    teacher: uniq(allOffers.map((o) => o.teacher)).join('、') || '未列教师',
+    credit: baseOffer.credit,
+    block: baseOffer.block,
+    category: baseOffer.category,
+    exam: baseOffer.exam,
+    option: opts.length > 1 ? `${opts.length} 个项目/班` : optionLabel(baseOffer, allRows),
+    online,
+    webType: isExt ? '校外网课' : isMooc || online ? '校内网课' : '',
+    sessions: allRows.map(sessionParts),
+    place: [campus.join('/'), places.join('、')].filter(Boolean).join(' · '),
+    classText: classTexts.join('；'),
+    classScoped: false,
+    pending: false,
+    selected: state.selectedKeys.some((k) => courseIdentity(dataset.offerMap.get(k)) === id),
+  };
+}
+
 export function applySelectKey(
   dataset: IndexedDataset,
   state: UserState,
@@ -1159,7 +1252,8 @@ export function applySelectKey(
   rowId?: string | number,
 ): UserState {
   const base = dataset.offerMap.get(offerKey);
-  if (!base || !offerAllowedForActiveClass(base, state)) return state;
+  const unlockedIds = unlockedAdminCourseIds(dataset, state);
+  if (!base || !offerAllowedForActiveClass(base, state, EMPTY_FILTERS, unlockedIds)) return state;
   const picked = rowId !== undefined ? dataset.schedule.find((x) => String(x.id) === String(rowId)) : undefined;
   const groupRows = picked ? teachingClassRows(dataset, state, picked) : [];
   const rowIds = picked ? groupRows.map((x) => String(x.id)) : [];
@@ -1181,7 +1275,8 @@ export function applyAddKey(
   offerKey: string,
 ): UserState {
   const next = dataset.offerMap.get(offerKey);
-  if (!next || !offerAllowedForActiveClass(next, state)) return state;
+  const unlockedIds = unlockedAdminCourseIds(dataset, state);
+  if (!next || !offerAllowedForActiveClass(next, state, EMPTY_FILTERS, unlockedIds)) return state;
   return {
     ...state,
     history: pushUndo(state),
@@ -1241,14 +1336,45 @@ export function applyRemoveSelectedRow(
   };
 }
 
-export function applyToggleLockKey(state: UserState, offerKey: string): UserState {
-  const locked = state.lockedKeys.includes(offerKey);
+export function applyToggleLockKey(
+  dataset: IndexedDataset,
+  state: UserState,
+  offerKey: string,
+): UserState {
+  const base = dataset.offerMap.get(offerKey);
+  const id = base ? courseIdentity(base) : '';
+  const isLocked = id
+    ? state.lockedKeys.some((k) => {
+        const o = dataset.offerMap.get(k);
+        return k === offerKey || (o ? courseIdentity(o) === id : false);
+      })
+    : state.lockedKeys.includes(offerKey);
+
+  if (isLocked) {
+    return {
+      ...state,
+      history: pushUndo(state),
+      lockedKeys: state.lockedKeys.filter((k) => {
+        if (k === offerKey) return false;
+        if (!id) return true;
+        const o = dataset.offerMap.get(k);
+        return !o || courseIdentity(o) !== id;
+      }),
+    };
+  }
+
+  // Re-lock whichever offering of this course is currently selected (or the preset offerKey)
+  const activeKey = id
+    ? state.selectedKeys.find((k) => {
+        const o = dataset.offerMap.get(k);
+        return Boolean(o && courseIdentity(o) === id);
+      }) ?? offerKey
+    : offerKey;
+
   return {
     ...state,
     history: pushUndo(state),
-    lockedKeys: locked
-      ? state.lockedKeys.filter((k) => k !== offerKey)
-      : uniq([...state.lockedKeys, offerKey]),
+    lockedKeys: uniq([...state.lockedKeys, activeKey]),
   };
 }
 
@@ -1260,13 +1386,20 @@ export function applyToggleLockAllAdmin(dataset: IndexedDataset, state: UserStat
       lockedKeys: [],
     };
   }
-  const presetKeys = keysForClass(dataset, state.currentClass);
-  const selectedSet = new Set(state.selectedKeys);
-  const toRelock = presetKeys.filter((k) => selectedSet.has(k));
+  const presetIds = new Set(
+    keysForClass(dataset, state.currentClass)
+      .map((k) => dataset.offerMap.get(k))
+      .filter((o): o is CourseOffering => Boolean(o))
+      .map((o) => courseIdentity(o)),
+  );
+  const toRelock = state.selectedKeys.filter((k) => {
+    const o = dataset.offerMap.get(k);
+    return Boolean(o && presetIds.has(courseIdentity(o)));
+  });
   return {
     ...state,
     history: pushUndo(state),
-    lockedKeys: toRelock,
+    lockedKeys: uniq(toRelock),
   };
 }
 

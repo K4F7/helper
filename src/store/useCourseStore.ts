@@ -241,8 +241,8 @@ export function useCourseStore() {
   );
 
   const toggleLockKey = useCallback(
-    (offerKey: string) => setState((prev) => applyToggleLockKey(prev, offerKey)),
-    [],
+    (offerKey: string) => setState((prev) => applyToggleLockKey(dataset, prev, offerKey)),
+    [dataset],
   );
 
   const toggleLockAllAdmin = useCallback(
