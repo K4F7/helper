@@ -79,8 +79,6 @@ export function App() {
           onRemoveKey={store.removeKey}
           onAddMooc={store.addMooc}
           onRemoveMooc={store.removeMooc}
-          onToggleLockKey={store.toggleLockKey}
-          onToggleLockAllAdmin={store.toggleLockAllAdmin}
           onSelectAdminPartner={store.selectAdminPartner}
           onHoverPreview={setHoveredPreview}
         />

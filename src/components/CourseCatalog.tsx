@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, Lock, Search, Unlock } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Lock, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   examLabel,
@@ -48,8 +48,6 @@ interface CourseCatalogProps {
   onRemoveKey: (offerKey: string) => void;
   onAddMooc: (gid: string) => void;
   onRemoveMooc: (gid: string) => void;
-  onToggleLockKey: (offerKey: string) => void;
-  onToggleLockAllAdmin: () => void;
   onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
 }
@@ -211,8 +209,6 @@ export function CourseCatalog({
   onRemoveKey,
   onAddMooc,
   onRemoveMooc,
-  onToggleLockKey,
-  onToggleLockAllAdmin,
   onSelectAdminPartner,
   onHoverPreview,
 }: CourseCatalogProps) {
@@ -269,7 +265,12 @@ export function CourseCatalog({
     );
   }, [activeTab, dataset, onlineFilter, searchQuery, state]);
 
-  const renderExpandedPicker = (item: CandidateItem, visibleGroups: GroupedOfferRow[]) => {
+  const renderExpandedPicker = (
+    item: CandidateItem,
+    visibleGroups: GroupedOfferRow[],
+    options?: { swapOnly?: boolean },
+  ) => {
+    const swapOnly = Boolean(options?.swapOnly);
     const teacherBuckets = groupOffersByTeacher(visibleGroups, state.selectedKeys);
     const distinctOptions = [
       ...new Set(visibleGroups.map((g) => g.option).filter(Boolean)),
@@ -337,7 +338,7 @@ export function CourseCatalog({
               const activeOffer = bucket.pickedOffer ?? singleOffer;
               const isPicked = Boolean(bucket.pickedOffer);
               const isFocused = effectiveTeacherBucket?.bucketKey === bucket.bucketKey;
-              const isLocked = Boolean(singleOffer && lockedSet.has(singleOffer.offerKey));
+              const isLocked = !swapOnly && Boolean(singleOffer && lockedSet.has(singleOffer.offerKey));
               const allConflict = !isPicked && bucket.freeCount === 0;
 
               const dayLabels = ['', '一', '二', '三', '四', '五', '六', '日'];
@@ -394,8 +395,13 @@ export function CourseCatalog({
                   onClick={() => {
                     if (isLocked) return;
                     if (isSingleOffer && singleOffer) {
-                      if (isPicked) onRemoveKey(singleOffer.offerKey);
-                      else onSelectKey(singleOffer.offerKey, singleOffer.sessions[0]?.rowId);
+                      if (swapOnly) {
+                        if (!isPicked) onSelectAdminPartner(singleOffer.offerKey, singleOffer.sessions[0]?.rowId);
+                      } else if (isPicked) {
+                        onRemoveKey(singleOffer.offerKey);
+                      } else {
+                        onSelectKey(singleOffer.offerKey, singleOffer.sessions[0]?.rowId);
+                      }
                     } else {
                       setFocusedTeacherKey(isFocused ? null : bucket.bucketKey);
                       setTeacherDayFilter(0);
@@ -561,8 +567,13 @@ export function CourseCatalog({
                       }}
                       onMouseLeave={() => onHoverPreview(null)}
                       onClick={() => {
-                        if (isPicked) onRemoveKey(g.offerKey);
-                        else onSelectKey(g.offerKey, g.sessions[0]?.rowId);
+                        if (swapOnly) {
+                          if (!isPicked) onSelectAdminPartner(g.offerKey, g.sessions[0]?.rowId);
+                        } else if (isPicked) {
+                          onRemoveKey(g.offerKey);
+                        } else {
+                          onSelectKey(g.offerKey, g.sessions[0]?.rowId);
+                        }
                       }}
                       className={`flex flex-col justify-between gap-0.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
                         isPicked
@@ -894,64 +905,7 @@ export function CourseCatalog({
       </div>
 
       {/* Filter Toolbar */}
-      {activeTab === 'locked' ? (
-        adminPresetOfferings.length > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2 text-xs">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="tabular-nums text-muted">
-                {state.lockedKeys.length > 0
-                  ? `已锁定 ${state.lockedKeys.length} 门`
-                  : '已全部解锁'}
-              </span>
-              {state.lockedKeys.length < adminPresetOfferings.length ? (
-                <>
-                  <label className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={hideConflicts}
-                      onChange={(e) => setHideConflicts(e.target.checked)}
-                      className="accent-brand"
-                    />
-                    只看无冲突
-                  </label>
-                  {mainCampus ? (
-                    <label className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={sameCampusOnly}
-                        onChange={(e) => setSameCampusOnly(e.target.checked)}
-                        className="accent-brand"
-                      />
-                      {mainCampus}
-                    </label>
-                  ) : null}
-                </>
-              ) : null}
-            </div>
-            <button
-              type="button"
-              onClick={onToggleLockAllAdmin}
-              className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition cursor-pointer ${
-                state.lockedKeys.length > 0
-                  ? 'border-line-strong bg-surface text-ink hover:border-brand hover:text-brand'
-                  : 'border-brand bg-brand-soft text-brand hover:bg-brand hover:text-white'
-              }`}
-            >
-              {state.lockedKeys.length > 0 ? (
-                <>
-                  <Unlock className="h-3.5 w-3.5" />
-                  解锁行政课
-                </>
-              ) : (
-                <>
-                  <Lock className="h-3.5 w-3.5" />
-                  重新锁定
-                </>
-              )}
-            </button>
-          </div>
-        ) : null
-      ) : (
+      {activeTab !== 'locked' ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
           <div className="relative w-full max-w-xs">
             <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
@@ -1020,7 +974,7 @@ export function CourseCatalog({
             </div>
           )}
         </div>
-      )}
+      ) : null}
 
       {/* Column Header */}
       <div className="grid grid-cols-[minmax(170px,1.3fr)_110px_minmax(120px,1fr)_auto] items-center gap-3 border-b border-line bg-subtle/40 px-4 py-1.5 text-[11px] font-medium text-muted">
@@ -1037,10 +991,6 @@ export function CourseCatalog({
             adminPresetOfferings.map((o) => {
               const id = courseIdentity(o);
               const adminRowKey = `admin-${id}`;
-              const isLocked = state.lockedKeys.some((k) => {
-                const off = dataset.offerMap.get(k);
-                return k === o.offerKey || (off ? courseIdentity(off) === id : false);
-              });
               const currentPickedKey = state.selectedKeys.find((k) => {
                 const off = dataset.offerMap.get(k);
                 return Boolean(off && courseIdentity(off) === id);
@@ -1067,16 +1017,17 @@ export function CourseCatalog({
               const partnerClassCode = String(partnerOffer?.rows[0]?.classCode || '').trim();
               const needsPartnerSync = Boolean(paired && partnerOffer && !paired.isMatched);
 
-              const siblingItem = !isLocked ? adminCourseCandidate(dataset, state, o) : null;
-              const siblingGroups = siblingItem
-                ? groupByOffer(siblingItem, pickedRows, mainCampus, lockedSet).filter((g) => {
-                    if (state.selectedKeys.includes(g.offerKey)) return true;
-                    if (hideConflicts && g.conflicts.length > 0) return false;
-                    if (sameCampusOnly && g.isCrossCampus) return false;
-                    return true;
-                  })
-                : [];
-              const isExpanded = !isLocked && expandedKey === adminRowKey;
+              const siblingItem = adminCourseCandidate(dataset, state, o);
+              const siblingGroups = groupByOffer(siblingItem, pickedRows, mainCampus, lockedSet).filter(
+                (g) => {
+                  if (state.selectedKeys.includes(g.offerKey)) return true;
+                  if (hideConflicts && g.conflicts.length > 0) return false;
+                  if (sameCampusOnly && g.isCrossCampus) return false;
+                  return true;
+                },
+              );
+              const canSwap = siblingGroups.length > 1;
+              const isExpanded = expandedKey === adminRowKey;
 
               const displayOffer = currentOffer ?? o;
               const rows = compactRows(displayOffer.rows);
@@ -1102,17 +1053,17 @@ export function CourseCatalog({
                   <div className="grid grid-cols-[minmax(170px,1.3fr)_110px_minmax(120px,1fr)_auto] items-center gap-3 px-4 py-2.5 text-xs">
                     <div
                       onClick={() => {
-                        if (isLocked) return;
+                        if (!canSwap) return;
                         setExpandedKey(isExpanded ? null : adminRowKey);
                         setFocusedTeacherKey(null);
                         setSportFilter('');
                         setTeacherDayFilter(0);
                       }}
                       className={`flex min-w-0 items-center gap-1.5 ${
-                        isLocked ? '' : 'cursor-pointer'
+                        canSwap ? 'cursor-pointer' : ''
                       }`}
                     >
-                      {!isLocked ? (
+                      {canSwap ? (
                         isExpanded ? (
                           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
                         ) : (
@@ -1155,47 +1106,25 @@ export function CourseCatalog({
                     </div>
 
                     <div className="flex shrink-0 items-center justify-end gap-1.5">
-                      {isLocked ? (
-                        <button
-                          type="button"
-                          onClick={() => onToggleLockKey(o.offerKey)}
-                          className="inline-flex h-7 items-center gap-1 rounded-lg border border-line bg-subtle px-2 text-xs font-medium text-muted transition hover:border-brand hover:bg-surface hover:text-brand cursor-pointer"
-                        >
-                          <Unlock className="h-3 w-3" />
-                          解锁
-                        </button>
-                      ) : currentOffer ? (
-                        <>
-                          {siblingGroups.length > 1 ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setExpandedKey(isExpanded ? null : adminRowKey);
-                                setFocusedTeacherKey(null);
-                                setSportFilter('');
-                                setTeacherDayFilter(0);
-                              }}
-                              className={`h-7 rounded-lg border px-2 text-xs font-medium transition cursor-pointer ${
-                                isExpanded
-                                  ? 'border-brand bg-brand-soft text-brand'
-                                  : 'border-line bg-subtle text-ink hover:border-brand hover:text-brand'
-                              }`}
-                            >
-                              {isExpanded ? '收起' : '换班'}
-                            </button>
-                          ) : null}
+                      {currentOffer ? (
+                        canSwap ? (
                           <button
                             type="button"
-                            title="重新锁定"
                             onClick={() => {
-                              setExpandedKey(null);
-                              onToggleLockKey(currentOffer.offerKey);
+                              setExpandedKey(isExpanded ? null : adminRowKey);
+                              setFocusedTeacherKey(null);
+                              setSportFilter('');
+                              setTeacherDayFilter(0);
                             }}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-subtle text-muted transition hover:border-ink hover:text-ink cursor-pointer"
+                            className={`h-7 rounded-lg border px-2.5 text-xs font-semibold transition cursor-pointer ${
+                              isExpanded
+                                ? 'border-brand bg-brand-soft text-brand'
+                                : 'border-line bg-subtle text-ink hover:border-brand hover:text-brand'
+                            }`}
                           >
-                            <Lock className="h-3 w-3" />
+                            {isExpanded ? '收起' : '换班'}
                           </button>
-                        </>
+                        ) : null
                       ) : (
                         <>
                           <button
@@ -1212,7 +1141,7 @@ export function CourseCatalog({
                                 : 'border-brand bg-brand-soft text-brand hover:bg-brand hover:text-white'
                             }`}
                           >
-                            {isExpanded ? '收起同类' : '选其他班'}
+                            {isExpanded ? '收起同类' : '换班'}
                           </button>
                           <button
                             type="button"
@@ -1290,7 +1219,7 @@ export function CourseCatalog({
                   ) : null}
 
                   {isExpanded && siblingItem
-                    ? renderExpandedPicker(siblingItem, siblingGroups)
+                    ? renderExpandedPicker(siblingItem, siblingGroups, { swapOnly: true })
                     : null}
                 </div>
               );
