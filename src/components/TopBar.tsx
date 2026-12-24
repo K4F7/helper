@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Info, Lock } from 'lucide-react';
+import { Bug, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Info, Lock, Mail } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseClassMeta } from '@/domain/classMatch';
 import { DEFAULT_CREDIT_LIMIT } from '@/domain/constants';
@@ -23,12 +23,17 @@ export function TopBar({
   onSetCreditLimit,
 }: TopBarProps) {
   const [showRules, setShowRules] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
   const rulesRef = useRef<HTMLDivElement>(null);
+  const feedbackRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
       if (rulesRef.current && !rulesRef.current.contains(e.target as Node)) {
         setShowRules(false);
+      }
+      if (feedbackRef.current && !feedbackRef.current.contains(e.target as Node)) {
+        setShowFeedback(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -157,6 +162,56 @@ export function TopBar({
                     当前 262 预排表未导出「考试/考查」列；导入含该列的表格会自动显示标签。
                   </li>
                 </ul>
+              </div>
+            ) : null}
+          </div>
+
+          {/* Feedback button (GitHub Issue + Email) */}
+          <div ref={feedbackRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setShowFeedback((v) => !v);
+                setShowRules(false);
+              }}
+              title="问题反馈"
+              className={`inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-[11px] transition cursor-pointer ${
+                showFeedback
+                  ? 'border-brand bg-brand-soft text-brand'
+                  : 'border-line bg-surface text-muted hover:text-ink'
+              }`}
+            >
+              <Bug className="h-3 w-3" />
+              <span>反馈</span>
+            </button>
+
+            {showFeedback ? (
+              <div className="absolute right-0 top-8 z-50 w-56 space-y-1.5 rounded-xl border border-line bg-surface p-2 text-xs shadow-xl">
+                <a
+                  href="https://github.com/K4F7/helper/issues/new"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setShowFeedback(false)}
+                  className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-ink transition hover:bg-subtle"
+                >
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <ExternalLink className="h-3.5 w-3.5 text-brand" />
+                    提 GitHub Issue
+                  </span>
+                </a>
+                <a
+                  href="mailto:1901603866@qq.com?subject=课表助手问题反馈"
+                  onClick={() => setShowFeedback(false)}
+                  className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-ink transition hover:bg-subtle"
+                >
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <Mail className="h-3.5 w-3.5 text-brand" />
+                    发邮件反馈
+                  </span>
+                </a>
+                <div className="border-t border-line/70 px-2.5 pt-1.5 text-[10px] text-muted">
+                  1901603866@qq.com
+                </div>
               </div>
             ) : null}
           </div>
