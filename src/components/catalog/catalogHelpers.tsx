@@ -19,6 +19,7 @@ export interface GroupedOfferRow {
   readonly sessions: SessionPart[];
   readonly conflicts: string[];
   readonly isCrossCampus: boolean;
+  readonly isEarlyEight: boolean;
   readonly partnerConflicts?: string[];
   readonly partnerLabel?: string;
   readonly partnerTime?: string;
@@ -87,7 +88,7 @@ export function formatPeriodRangeLabel(start: number, end: number): string {
   return start === end ? `第${start}节` : `第${start}-${end}节`;
 }
 
-export const TABLE_GRID_COLS = 'grid-cols-[minmax(180px,1.35fr)_132px_minmax(120px,0.85fr)_252px]';
+export const TABLE_GRID_COLS = 'grid-cols-[minmax(180px,1.35fr)_132px_minmax(120px,0.85fr)_236px]';
 
 export const ROW_ACTION_BTN =
   'inline-flex h-7 w-[64px] shrink-0 items-center justify-center rounded-lg border text-xs font-semibold transition';
@@ -128,6 +129,7 @@ export function groupByOffer(
       lockedKeys: lockedSet,
     }),
     isCrossCampus: Boolean(mainCampus && g.campus && g.campus !== mainCampus),
+    isEarlyEight: g.sessions.some((s) => s.weekday > 0 && s.start === 1),
   }));
 }
 

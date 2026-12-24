@@ -1,4 +1,4 @@
-import { Check, ChevronDown, MessageSquare, RotateCcw, Star, X } from 'lucide-react';
+import { Check, ChevronDown, RotateCcw, Star, X } from 'lucide-react';
 import type { WorkflowTab } from '@/domain/candidates';
 import { courseIdentity } from '@/domain/courseMeta';
 import type { CandidateItem } from '@/domain/types';
@@ -11,26 +11,10 @@ import {
 } from './catalogHelpers';
 import type { useCardMarks } from './useCardMarks';
 
-function renderNoteLine(note: string, isPicked: boolean) {
-  if (!note) return null;
-  return (
-    <div
-      title={note}
-      className={`truncate text-[10px] leading-tight ${
-        isPicked ? 'text-white/85' : 'text-brand/90'
-      }`}
-    >
-      {note}
-    </div>
-  );
-}
-
 interface CardActionButtonsProps {
   isStarred: boolean;
   isDismissed: boolean;
-  note: string;
   topClass: string;
-  onEditNote: () => void;
   onToggleStar: () => void;
   onToggleDismiss: () => void;
 }
@@ -38,28 +22,12 @@ interface CardActionButtonsProps {
 function CardActionButtons({
   isStarred,
   isDismissed,
-  note,
   topClass,
-  onEditNote,
   onToggleStar,
   onToggleDismiss,
 }: CardActionButtonsProps) {
   return (
     <div className={`absolute right-1.5 ${topClass} z-10 flex items-center gap-0.5`}>
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onEditNote();
-        }}
-        title={note ? `备注：${note}` : '添加备注'}
-        aria-label={note ? `编辑备注：${note}` : '添加备注'}
-        className={`grid h-4 w-4 place-items-center rounded transition cursor-pointer ${
-          note ? 'text-brand hover:bg-brand-soft' : 'text-muted/35 hover:bg-subtle hover:text-brand'
-        }`}
-      >
-        <MessageSquare className={`h-3 w-3 ${note ? 'fill-brand/20' : ''}`} />
-      </button>
       <button
         type="button"
         onClick={(e) => {
@@ -109,7 +77,6 @@ interface ExpandedClassPickerProps {
   sportFilter: string;
   teacherDayFilter: number;
   cardMarks: ReturnType<typeof useCardMarks>;
-  onEditNote: (cardKey: string, title: string) => void;
   onSetFocusedTeacherKey: (key: string | null) => void;
   onSetSportFilter: (sport: string) => void;
   onSetTeacherDayFilter: (day: number) => void;
@@ -132,7 +99,6 @@ export function ExpandedClassPicker({
   sportFilter,
   teacherDayFilter,
   cardMarks,
-  onEditNote,
   onSetFocusedTeacherKey,
   onSetSportFilter,
   onSetTeacherDayFilter,
@@ -173,7 +139,7 @@ export function ExpandedClassPicker({
   if (teacherBuckets.length === 0) {
     return (
       <div className="border-t border-line/60 bg-subtle/45 px-4 py-3 text-xs text-muted">
-        当前筛选条件下无可选同类班（可取消勾选“只看无冲突”或校区限制查看全部）
+        当前筛选条件下无可选同类班（可取消勾选“只看无冲突”、“不看早八”或校区限制查看全部）
       </div>
     );
   }
@@ -239,7 +205,6 @@ export function ExpandedClassPicker({
               !swapOnly && Boolean(singleOffer && lockedSet.has(singleOffer.offerKey));
             const allConflict = !isPicked && bucket.freeCount === 0;
             const cardKey = `${itemId}|${bucket.bucketKey}`;
-            const cardNote = cardMarks.getNote(cardKey);
             const isDismissed = !isPicked && !isLocked && cardMarks.dismissedCards.has(cardKey);
             const isStarred = !isPicked && !isLocked && cardMarks.starredCards.has(cardKey);
             const showCardActions = !isPicked && !isLocked;
@@ -355,7 +320,7 @@ export function ExpandedClassPicker({
                 >
                   <div
                     className={`flex items-center justify-between gap-1.5 ${
-                      showCardActions ? 'pr-14' : ''
+                      showCardActions ? 'pr-9' : ''
                     }`}
                   >
                     {bucket.option ? (
@@ -426,23 +391,13 @@ export function ExpandedClassPicker({
                       </span>
                     ) : null}
                   </div>
-
-                  {renderNoteLine(cardNote, isPicked)}
                 </button>
 
                 {showCardActions ? (
                   <CardActionButtons
                     isStarred={isStarred}
                     isDismissed={isDismissed}
-                    note={cardNote}
                     topClass="top-1.5"
-                    onEditNote={() => {
-                      onHoverPreview(null);
-                      const label = bucket.option
-                        ? `${item.name} · ${bucket.option} · ${bucket.teacher}`
-                        : `${item.name} · ${bucket.teacher}`;
-                      onEditNote(cardKey, label);
-                    }}
                     onToggleStar={() => {
                       onHoverPreview(null);
                       cardMarks.toggleStarCard(cardKey);
@@ -553,7 +508,6 @@ export function ExpandedClassPicker({
                       .join('；');
 
                     const offerCardKey = `${itemId}|offer|${g.offerKey}`;
-                    const offerNote = cardMarks.getNote(offerCardKey);
                     const isDismissed = !isPicked && cardMarks.dismissedCards.has(offerCardKey);
                     const isStarred = !isPicked && cardMarks.starredCards.has(offerCardKey);
 
@@ -608,7 +562,7 @@ export function ExpandedClassPicker({
                         >
                           <div
                             className={`flex items-center justify-between gap-1 ${
-                              !isPicked ? 'pr-14' : ''
+                              !isPicked ? 'pr-9' : ''
                             }`}
                           >
                             <span
@@ -642,22 +596,13 @@ export function ExpandedClassPicker({
                           >
                             {placeShort || g.campus || '—'}
                           </div>
-                          {renderNoteLine(offerNote, isPicked)}
                         </button>
 
                         {!isPicked ? (
                           <CardActionButtons
                             isStarred={isStarred}
                             isDismissed={isDismissed}
-                            note={offerNote}
                             topClass="top-1"
-                            onEditNote={() => {
-                              onHoverPreview(null);
-                              onEditNote(
-                                offerCardKey,
-                                `${item.name} · ${g.teacher} · ${compactPeriodText(g.sessions)}`,
-                              );
-                            }}
                             onToggleStar={() => {
                               onHoverPreview(null);
                               cardMarks.toggleStarCard(offerCardKey);

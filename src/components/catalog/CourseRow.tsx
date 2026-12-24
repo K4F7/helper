@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, MessageSquare } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { directSelectCandidate, type WorkflowTab } from '@/domain/candidates';
 import {
   examLabel,
@@ -9,7 +9,6 @@ import {
   stripOnlinePlatformSuffix,
 } from '@/domain/classification';
 import { SCHOOL_MOOC_OFFLINE_EXAM_CREDIT } from '@/domain/constants';
-import { courseIdentity } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
 import type { CandidateItem, IndexedScheduleRow } from '@/domain/types';
 import {
@@ -39,6 +38,7 @@ interface CourseRowProps {
   dupEquivalent: string | null;
   isDupOnlineName: boolean;
   hideConflicts: boolean;
+  hideEarlyEight: boolean;
   sameCampusOnly: boolean;
   slotFilter: SlotFilter | null;
   remainingCredits: number;
@@ -47,7 +47,6 @@ interface CourseRowProps {
   sportFilter: string;
   teacherDayFilter: number;
   cardMarks: ReturnType<typeof useCardMarks>;
-  onEditNote: (cardKey: string, title: string) => void;
   onToggleExpand: (rowIdKey: string) => void;
   onSetFocusedTeacherKey: (key: string | null) => void;
   onSetSportFilter: (sport: string) => void;
@@ -73,6 +72,7 @@ export function CourseRow({
   dupEquivalent,
   isDupOnlineName,
   hideConflicts,
+  hideEarlyEight,
   sameCampusOnly,
   slotFilter,
   remainingCredits,
@@ -81,7 +81,6 @@ export function CourseRow({
   sportFilter,
   teacherDayFilter,
   cardMarks,
-  onEditNote,
   onToggleExpand,
   onSetFocusedTeacherKey,
   onSetSportFilter,
@@ -106,8 +105,6 @@ export function CourseRow({
     activeTab === 'online' && extPlatform ? stripOnlinePlatformSuffix(item.name) : item.name;
   const moduleShort =
     activeTab === 'round2' || activeTab === 'online' ? generalModuleShortLabel(item.block) : '';
-  const courseNoteKey = `${courseIdentity(item)}|row`;
-  const courseNote = cardMarks.getNote(courseNoteKey);
   const offlineExamBadge = isOfflineExamRisk ? (
     <span
       title={`${SCHOOL_MOOC_OFFLINE_EXAM_CREDIT} 学分及以上校级慕课通常需线下期末考`}
@@ -116,29 +113,13 @@ export function CourseRow({
       常线下考
     </span>
   ) : null;
-  const renderNoteBtn = (label: string) => (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onHoverPreview(null);
-        onEditNote(courseNoteKey, label);
-      }}
-      title={courseNote ? `备注：${courseNote}` : '添加备注'}
-      aria-label={courseNote ? `编辑备注：${courseNote}` : `给 ${displayName} 添加备注`}
-      className={`grid h-6 w-6 shrink-0 place-items-center rounded-md transition cursor-pointer ${
-        courseNote ? 'bg-brand-soft text-brand' : 'text-muted/40 hover:bg-subtle hover:text-brand'
-      }`}
-    >
-      <MessageSquare className={`h-3.5 w-3.5 ${courseNote ? 'fill-brand/20' : ''}`} />
-    </button>
-  );
 
   const allGroups = groupByOffer(item, [...pickedRows], mainCampus, lockedSet);
   const visibleGroups = allGroups.filter((g) => {
     const isPicked = selectedKeySet.has(g.offerKey);
     if (isPicked) return true;
     if (hideConflicts && g.conflicts.length > 0) return false;
+    if (hideEarlyEight && activeTab !== 'online' && g.isEarlyEight) return false;
     if (sameCampusOnly && activeTab !== 'online' && g.isCrossCampus) return false;
     if (
       slotFilter &&
@@ -291,8 +272,6 @@ export function CourseRow({
           ) : null}
           {exceedsCap ? <span className="text-[11px] font-medium text-danger">超限</span> : null}
 
-          {renderNoteBtn(`${displayName} · ${teacherText}`)}
-
           {isLocked ? (
             <span className={`${ROW_ACTION_BTN} border-line bg-subtle font-medium text-muted`}>
               已预选
@@ -334,69 +313,65 @@ export function CourseRow({
 
   return (
     <div className={alreadySelected ? 'bg-brand-soft/35' : ''}>
-      <div
-        className={`grid min-h-[48px] w-full ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-left text-xs transition hover:bg-subtle/60`}
+      <button
+        type="button"
+        onClick={() => onToggleExpand(rowIdKey)}
+        aria-expanded={isExpanded}
+        className={`grid min-h-[48px] w-full ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-left text-xs transition hover:bg-subtle/60 cursor-pointer`}
       >
-        <button
-          type="button"
-          onClick={() => onToggleExpand(rowIdKey)}
-          aria-expanded={isExpanded}
-          className="col-span-3 grid grid-cols-subgrid items-center gap-3 text-left cursor-pointer"
-        >
-          <div className="flex min-w-0 items-center gap-1.5">
-            {isExpanded ? (
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" />
-            )}
-            <span className="truncate text-[13px] font-semibold text-ink" title={item.name}>
-              {displayName}
+        <div className="flex min-w-0 items-center gap-1.5">
+          {isExpanded ? (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" />
+          )}
+          <span className="truncate text-[13px] font-semibold text-ink" title={item.name}>
+            {displayName}
+          </span>
+          {moduleShort ? (
+            <span className="shrink-0 rounded bg-subtle px-1.5 py-0.5 text-[10px] font-medium text-muted">
+              {moduleShort}
             </span>
-            {moduleShort ? (
-              <span className="shrink-0 rounded bg-subtle px-1.5 py-0.5 text-[10px] font-medium text-muted">
-                {moduleShort}
-              </span>
-            ) : null}
-            <span className="tabular-nums shrink-0 text-[11px] text-muted">
-              {fmtCredit(item.credit)}分
+          ) : null}
+          <span className="tabular-nums shrink-0 text-[11px] text-muted">
+            {fmtCredit(item.credit)}分
+          </span>
+          {offlineExamBadge}
+          {renderExamTag(exam)}
+        </div>
+
+        <div className="truncate text-ink">
+          {pickedGroup ? (
+            <span className="font-semibold text-brand">
+              {pickedGroup.option
+                ? `${pickedGroup.teacher}·${pickedGroup.option}`
+                : pickedGroup.teacher}
             </span>
-            {offlineExamBadge}
-            {renderExamTag(exam)}
-          </div>
+          ) : teacherBuckets.length === 1 ? (
+            <span className="font-medium text-ink">
+              {teacherBuckets[0].teacher}
+              <span className="ml-1 font-normal text-muted">({visibleGroups.length}班)</span>
+            </span>
+          ) : (
+            <span className="text-muted">{teacherBuckets.length} 位老师</span>
+          )}
+        </div>
 
-          <div className="truncate text-ink">
-            {pickedGroup ? (
-              <span className="font-semibold text-brand">
-                {pickedGroup.option
-                  ? `${pickedGroup.teacher}·${pickedGroup.option}`
-                  : pickedGroup.teacher}
-              </span>
-            ) : teacherBuckets.length === 1 ? (
-              <span className="font-medium text-ink">
-                {teacherBuckets[0].teacher}
-                <span className="ml-1 font-normal text-muted">({visibleGroups.length}班)</span>
-              </span>
-            ) : (
-              <span className="text-muted">{teacherBuckets.length} 位老师</span>
-            )}
-          </div>
-
-          <div className="tabular-nums truncate">
-            {pickedGroup ? (
-              <span className="font-medium text-brand">
-                {compactPeriodText(pickedGroup.sessions)}
-              </span>
-            ) : sharedTime ? (
-              <span className={freeCount > 0 ? 'text-brand' : 'text-danger'}>
-                {freeCount > 0 ? sharedTime : `${sharedTime} · 冲突`}
-              </span>
-            ) : freeCount > 0 ? (
-              <span className="text-muted">{freeCount} 个无冲突</span>
-            ) : (
-              <span className="text-danger">均冲突</span>
-            )}
-          </div>
-        </button>
+        <div className="tabular-nums truncate">
+          {pickedGroup ? (
+            <span className="font-medium text-brand">
+              {compactPeriodText(pickedGroup.sessions)}
+            </span>
+          ) : sharedTime ? (
+            <span className={freeCount > 0 ? 'text-brand' : 'text-danger'}>
+              {freeCount > 0 ? sharedTime : `${sharedTime} · 冲突`}
+            </span>
+          ) : freeCount > 0 ? (
+            <span className="text-muted">{freeCount} 个无冲突</span>
+          ) : (
+            <span className="text-danger">均冲突</span>
+          )}
+        </div>
 
         <div className="flex shrink-0 items-center justify-end gap-2">
           {dupEquivalent ? (
@@ -408,17 +383,14 @@ export function CourseRow({
             </span>
           ) : null}
           {exceedsCap ? <span className="text-[11px] font-medium text-danger">超限</span> : null}
-          {renderNoteBtn(displayName)}
           {pickedGroup ? (
             <span className={`${ROW_ACTION_BTN} gap-1 border-brand bg-brand text-white`}>
               <Check className="h-3 w-3" />
               已选
             </span>
-          ) : (
-            <span aria-hidden="true" className="h-7 w-[64px] shrink-0" />
-          )}
+          ) : null}
         </div>
-      </div>
+      </button>
 
       {isExpanded ? (
         <ExpandedClassPicker
@@ -432,7 +404,6 @@ export function CourseRow({
           sportFilter={sportFilter}
           teacherDayFilter={teacherDayFilter}
           cardMarks={cardMarks}
-          onEditNote={onEditNote}
           onSetFocusedTeacherKey={onSetFocusedTeacherKey}
           onSetSportFilter={onSetSportFilter}
           onSetTeacherDayFilter={onSetTeacherDayFilter}

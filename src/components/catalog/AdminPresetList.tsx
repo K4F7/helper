@@ -26,13 +26,13 @@ interface AdminPresetListProps {
   lockedSet: ReadonlySet<string>;
   selectedKeySet: ReadonlySet<string>;
   hideConflicts: boolean;
+  hideEarlyEight: boolean;
   sameCampusOnly: boolean;
   expandedKey: string | null;
   focusedTeacherKey: string | null;
   sportFilter: string;
   teacherDayFilter: number;
   cardMarks: ReturnType<typeof useCardMarks>;
-  onEditNote: (cardKey: string, title: string) => void;
   onToggleExpand: (adminRowKey: string) => void;
   onSetFocusedTeacherKey: (key: string | null) => void;
   onSetSportFilter: (sport: string) => void;
@@ -53,13 +53,13 @@ export function AdminPresetList({
   lockedSet,
   selectedKeySet,
   hideConflicts,
+  hideEarlyEight,
   sameCampusOnly,
   expandedKey,
   focusedTeacherKey,
   sportFilter,
   teacherDayFilter,
   cardMarks,
-  onEditNote,
   onToggleExpand,
   onSetFocusedTeacherKey,
   onSetSportFilter,
@@ -167,6 +167,7 @@ export function AdminPresetList({
           if (hideConflicts && (g.conflicts.length > 0 || (g.partnerConflicts?.length ?? 0) > 0)) {
             return false;
           }
+          if (hideEarlyEight && g.isEarlyEight) return false;
           if (sameCampusOnly && g.isCrossCampus) return false;
           return true;
         });
@@ -378,7 +379,6 @@ export function AdminPresetList({
                 sportFilter={sportFilter}
                 teacherDayFilter={teacherDayFilter}
                 cardMarks={cardMarks}
-                onEditNote={onEditNote}
                 onSetFocusedTeacherKey={onSetFocusedTeacherKey}
                 onSetSportFilter={onSetSportFilter}
                 onSetTeacherDayFilter={onSetTeacherDayFilter}

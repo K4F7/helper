@@ -36,6 +36,7 @@ import {
 } from '@/domain/selector';
 import type { IndexedDataset, PriorProgressPatch, UserState } from '@/domain/types';
 import { AdminPresetList } from './catalog/AdminPresetList';
+import { CompactSelect } from './catalog/CompactSelect';
 import { CourseRow } from './catalog/CourseRow';
 import {
   type CreditFilter,
@@ -48,7 +49,6 @@ import {
   TABLE_GRID_COLS,
   type TimetablePreview,
 } from './catalog/catalogHelpers';
-import { NoteDialog } from './catalog/NoteDialog';
 import { PriorProgressPopover } from './catalog/PriorProgressPopover';
 import { useCardMarks } from './catalog/useCardMarks';
 import { Input } from './ui/input';
@@ -93,12 +93,12 @@ export const CourseCatalog = memo(function CourseCatalog({
   onHoverPreview,
 }: CourseCatalogProps) {
   const [hideConflicts, setHideConflicts] = useState(false);
+  const [hideEarlyEight, setHideEarlyEight] = useState(false);
   const [sameCampusOnly, setSameCampusOnly] = useState(true);
   const [onlineFilter, setOnlineFilter] = useState<'all' | '15' | 'erya' | 'zhihuishu'>('all');
   const [moduleFilter, setModuleFilter] = useState<string>('');
   const [creditFilter, setCreditFilter] = useState<CreditFilter>('all');
   const [examFilter, setExamFilter] = useState<ExamFilter>('all');
-  const [noteTarget, setNoteTarget] = useState<{ cardKey: string; title: string } | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [focusedTeacherKey, setFocusedTeacherKey] = useState<string | null>(null);
   const [sportFilter, setSportFilter] = useState<string>('');
@@ -367,6 +367,7 @@ export const CourseCatalog = memo(function CourseCatalog({
         dupEquivalent={equivalentDupMap.get(item.code.trim()) ?? null}
         isDupOnlineName={dupOnlineNames.has(displayName)}
         hideConflicts={hideConflicts}
+        hideEarlyEight={hideEarlyEight}
         sameCampusOnly={sameCampusOnly}
         slotFilter={activeSlotFilter}
         remainingCredits={remainingCredits}
@@ -375,7 +376,6 @@ export const CourseCatalog = memo(function CourseCatalog({
         sportFilter={sportFilter}
         teacherDayFilter={teacherDayFilter}
         cardMarks={cardMarks}
-        onEditNote={(cardKey, title) => setNoteTarget({ cardKey, title })}
         onToggleExpand={handleToggleExpand}
         onSetFocusedTeacherKey={setFocusedTeacherKey}
         onSetSportFilter={setSportFilter}
@@ -390,6 +390,40 @@ export const CourseCatalog = memo(function CourseCatalog({
       />
     );
   };
+
+  const toggleFilterCheckboxes = (
+    <>
+      <label className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none">
+        <input
+          type="checkbox"
+          checked={hideConflicts}
+          onChange={(e) => setHideConflicts(e.target.checked)}
+          className="accent-brand"
+        />
+        只看无冲突
+      </label>
+      <label className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none">
+        <input
+          type="checkbox"
+          checked={hideEarlyEight}
+          onChange={(e) => setHideEarlyEight(e.target.checked)}
+          className="accent-brand"
+        />
+        不看早八
+      </label>
+      {mainCampus ? (
+        <label className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={sameCampusOnly}
+            onChange={(e) => setSameCampusOnly(e.target.checked)}
+            className="accent-brand"
+          />
+          {mainCampus}
+        </label>
+      ) : null}
+    </>
+  );
 
   return (
     <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xs xl:h-[calc(100vh-64px)]">
@@ -439,31 +473,12 @@ export const CourseCatalog = memo(function CourseCatalog({
       {/* Filter Toolbar */}
       {activeTab === 'locked' ? (
         <div className="flex flex-wrap items-center justify-end gap-3 border-b border-line px-4 py-2 text-xs">
-          <label className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={hideConflicts}
-              onChange={(e) => setHideConflicts(e.target.checked)}
-              className="accent-brand"
-            />
-            只看无冲突
-          </label>
-          {mainCampus ? (
-            <label className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={sameCampusOnly}
-                onChange={(e) => setSameCampusOnly(e.target.checked)}
-                className="accent-brand"
-              />
-              {mainCampus}
-            </label>
-          ) : null}
+          {toggleFilterCheckboxes}
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <div className="relative w-56 max-w-full sm:w-64">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <div className="relative w-44 max-w-full sm:w-52">
               <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
               <Input
                 ref={searchInputRef}
@@ -471,7 +486,7 @@ export const CourseCatalog = memo(function CourseCatalog({
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder={
                   activeTab === 'retake'
-                    ? '搜课程名 / 代码 / 老师（按 / 聚焦）'
+                    ? '搜课程名 / 代码 / 老师（/）'
                     : '搜课程 / 老师（按 / 聚焦）'
                 }
                 className={searchQuery ? 'pl-8 pr-7' : 'pl-8'}
@@ -493,11 +508,16 @@ export const CourseCatalog = memo(function CourseCatalog({
 
             {activeTab !== 'online' ? (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <select
-                  aria-label="按星期筛选"
-                  value={activeSlotFilter?.weekday ?? 0}
-                  onChange={(e) => {
-                    const day = Number(e.target.value);
+                <CompactSelect
+                  ariaLabel="按星期筛选"
+                  value={String(activeSlotFilter?.weekday ?? 0)}
+                  active={(activeSlotFilter?.weekday ?? 0) > 0}
+                  options={[
+                    { value: '0', label: '全部星期', displayLabel: '星期' },
+                    ...[1, 2, 3, 4, 5, 6, 7].map((d) => ({ value: String(d), label: DAYS[d] })),
+                  ]}
+                  onChange={(raw) => {
+                    const day = Number(raw);
                     if (day === 0 && (!activeSlotFilter || activeSlotFilter.start === 0)) {
                       onSlotFilterChange(null);
                     } else {
@@ -508,20 +528,29 @@ export const CourseCatalog = memo(function CourseCatalog({
                       });
                     }
                   }}
-                  className="h-7 rounded-md border border-line bg-surface px-1.5 text-[11px] font-medium text-ink outline-none focus:border-brand cursor-pointer"
-                >
-                  <option value={0}>全部星期</option>
-                  {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-                    <option key={d} value={d}>
-                      {DAYS[d]}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="按时段筛选"
+                />
+                <CompactSelect
+                  ariaLabel="按时段筛选"
                   value={activeSlotPreset}
-                  onChange={(e) => {
-                    const val = e.target.value;
+                  active={activeSlotPreset !== 'all'}
+                  options={[
+                    { value: 'all', label: '全部时段', displayLabel: '时段' },
+                    { value: 'am', label: '上午 (1-5节)', displayLabel: '上午' },
+                    { value: 'pm', label: '下午 (6-9节)', displayLabel: '下午' },
+                    { value: 'eve', label: '晚上 (10-13节)', displayLabel: '晚上' },
+                    ...(activeSlotFilter && activeSlotPreset === 'custom'
+                      ? [
+                          {
+                            value: 'custom' as const,
+                            label: formatPeriodRangeLabel(
+                              activeSlotFilter.start,
+                              activeSlotFilter.end,
+                            ),
+                          },
+                        ]
+                      : []),
+                  ]}
+                  onChange={(val) => {
                     const day = activeSlotFilter?.weekday ?? 0;
                     if (val === 'all') {
                       onSlotFilterChange(day > 0 ? { weekday: day, start: 0, end: 0 } : null);
@@ -533,18 +562,7 @@ export const CourseCatalog = memo(function CourseCatalog({
                       onSlotFilterChange({ weekday: day, start: 10, end: 13 });
                     }
                   }}
-                  className="h-7 rounded-md border border-line bg-surface px-1.5 text-[11px] font-medium text-ink outline-none focus:border-brand cursor-pointer"
-                >
-                  <option value="all">全部时段</option>
-                  <option value="am">上午 (1-5节)</option>
-                  <option value="pm">下午 (6-9节)</option>
-                  <option value="eve">晚上 (10-13节)</option>
-                  {activeSlotFilter && activeSlotPreset === 'custom' ? (
-                    <option value="custom">
-                      {formatPeriodRangeLabel(activeSlotFilter.start, activeSlotFilter.end)}
-                    </option>
-                  ) : null}
-                </select>
+                />
                 {activeSlotFilter ? (
                   <button
                     type="button"
@@ -567,31 +585,37 @@ export const CourseCatalog = memo(function CourseCatalog({
               </div>
             ) : null}
 
-            <select
-              aria-label="按学分筛选"
+            <CompactSelect
+              ariaLabel="按学分筛选"
               value={creditFilter}
-              onChange={(e) => setCreditFilter(e.target.value as CreditFilter)}
-              className="h-7 rounded-md border border-line bg-surface px-1.5 text-[11px] font-medium text-ink outline-none focus:border-brand cursor-pointer"
-            >
-              <option value="all">全部学分</option>
-              <option value="fit">≤ 余分 ({fmtCredit(remainingCredits)}分)</option>
-              <option value="le1">≤ 1 分</option>
-              <option value="1.5">1.5 分</option>
-              <option value="2">2 分</option>
-              <option value="ge3">≥ 3 分</option>
-            </select>
+              active={creditFilter !== 'all'}
+              options={[
+                { value: 'all', label: '全部学分', displayLabel: '学分' },
+                {
+                  value: 'fit',
+                  label: `≤ 余分 (${fmtCredit(remainingCredits)}分)`,
+                  displayLabel: `≤${fmtCredit(remainingCredits)}分`,
+                },
+                { value: 'le1', label: '≤ 1 分', displayLabel: '≤1分' },
+                { value: '1.5', label: '1.5 分', displayLabel: '1.5分' },
+                { value: '2', label: '2 分', displayLabel: '2分' },
+                { value: 'ge3', label: '≥ 3 分', displayLabel: '≥3分' },
+              ]}
+              onChange={(val) => setCreditFilter(val as CreditFilter)}
+            />
 
             {hasExamData ? (
-              <select
-                aria-label="按考核方式筛选"
+              <CompactSelect
+                ariaLabel="按考核方式筛选"
                 value={effectiveExamFilter}
-                onChange={(e) => setExamFilter(e.target.value as ExamFilter)}
-                className="h-7 rounded-md border border-line bg-surface px-1.5 text-[11px] font-medium text-ink outline-none focus:border-brand cursor-pointer"
-              >
-                <option value="all">全部考核</option>
-                <option value="考查">只看考查</option>
-                <option value="考试">只看考试</option>
-              </select>
+                active={effectiveExamFilter !== 'all'}
+                options={[
+                  { value: 'all', label: '全部考核', displayLabel: '考核' },
+                  { value: '考查', label: '只看考查', displayLabel: '考查' },
+                  { value: '考试', label: '只看考试', displayLabel: '考试' },
+                ]}
+                onChange={(val) => setExamFilter(val as ExamFilter)}
+              />
             ) : null}
           </div>
 
@@ -663,26 +687,7 @@ export const CourseCatalog = memo(function CourseCatalog({
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2.5 text-xs">
-              <label className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={hideConflicts}
-                  onChange={(e) => setHideConflicts(e.target.checked)}
-                  className="accent-brand"
-                />
-                只看无冲突
-              </label>
-              {mainCampus ? (
-                <label className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={sameCampusOnly}
-                    onChange={(e) => setSameCampusOnly(e.target.checked)}
-                    className="accent-brand"
-                  />
-                  {mainCampus}
-                </label>
-              ) : null}
+              {toggleFilterCheckboxes}
               {activeTab === 'round2' ? (
                 <PriorProgressPopover
                   priorExternalOnlineCredits={state.priorExternalOnlineCredits}
@@ -772,13 +777,13 @@ export const CourseCatalog = memo(function CourseCatalog({
             lockedSet={lockedSet}
             selectedKeySet={selectedKeySet}
             hideConflicts={hideConflicts}
+            hideEarlyEight={hideEarlyEight}
             sameCampusOnly={sameCampusOnly}
             expandedKey={expandedKey}
             focusedTeacherKey={focusedTeacherKey}
             sportFilter={sportFilter}
             teacherDayFilter={teacherDayFilter}
             cardMarks={cardMarks}
-            onEditNote={(cardKey, title) => setNoteTarget({ cardKey, title })}
             onToggleExpand={handleToggleExpand}
             onSetFocusedTeacherKey={setFocusedTeacherKey}
             onSetSportFilter={setSportFilter}
@@ -831,13 +836,6 @@ export const CourseCatalog = memo(function CourseCatalog({
           <div className="py-12 text-center text-xs text-muted">本阶段无匹配课程</div>
         )}
       </div>
-
-      <NoteDialog
-        target={noteTarget}
-        initialValue={noteTarget ? cardMarks.getNote(noteTarget.cardKey) : ''}
-        onSave={cardMarks.setNote}
-        onClose={() => setNoteTarget(null)}
-      />
     </section>
   );
 });
