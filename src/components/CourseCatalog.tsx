@@ -94,6 +94,51 @@ function compactPeriodText(sessions: readonly SessionPart[]): string {
     .join(' / ');
 }
 
+function groupOffersByTimeSlot(groups: readonly GroupedOfferRow[]) {
+  const map = new Map<
+    string,
+    {
+      timeLabel: string;
+      hasTime: boolean;
+      conflicts: string[];
+      items: GroupedOfferRow[];
+    }
+  >();
+
+  for (const g of groups) {
+    const hasTime = g.sessions.some((s) => s.weekday > 0);
+    const timeLabel = hasTime ? compactPeriodText(g.sessions) : '线上 / 无固定时间';
+    const existing = map.get(timeLabel);
+    if (existing) {
+      existing.items.push(g);
+    } else {
+      map.set(timeLabel, {
+        timeLabel,
+        hasTime,
+        conflicts: g.conflicts,
+        items: [g],
+      });
+    }
+  }
+
+  return [...map.values()].map((slot) => ({
+    ...slot,
+    items: slot.items.sort(
+      (a, b) =>
+        String(a.option || '').localeCompare(String(b.option || ''), 'zh-Hans-CN') ||
+        a.teacher.localeCompare(b.teacher, 'zh-Hans-CN'),
+    ),
+  }));
+}
+
+function shortPlace(sessions: readonly SessionPart[]): string {
+  const first = sessions[0]?.place || '';
+  return first
+    .replace(/^[^·]+·\s*/, '')
+    .replace(/\(\d+\)$/, '')
+    .trim();
+}
+
 function renderExamTag(exam: string) {
   if (exam === '考试') {
     return (
@@ -384,86 +429,102 @@ export function CourseCatalog({
         </button>
 
         {isExpanded ? (
-          <div className="border-t border-line/60 bg-subtle/40 px-4 py-1.5">
-            <div className="divide-y divide-line/50 rounded-lg border border-line/80 bg-surface">
-              {visibleGroups.map((g) => {
-                const isPicked = state.selectedKeys.includes(g.offerKey);
-                const isLocked = lockedSet.has(g.offerKey);
-                const hasConflict = !isPicked && g.conflicts.length > 0;
-                const placeTooltip = [...new Set(g.sessions.map((s) => s.place).filter(Boolean))].join('；');
+          <div className="space-y-2.5 border-t border-line/60 bg-subtle/45 px-4 py-3">
+            {groupOffersByTimeSlot(visibleGroups).map((slot) => (
+              <div key={slot.timeLabel} className="space-y-1.5">
+                {/* Shared Time Slot Header (eliminates repeating identical times on every row) */}
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center gap-2">
+                    <span className="tabular-nums font-semibold text-brand">{slot.timeLabel}</span>
+                    <span className="tabular-nums text-muted">{slot.items.length} 班</span>
+                    {slot.conflicts.length > 0 ? (
+                      <span
+                        title={`与 ${slot.conflicts.join('、')} 冲突`}
+                        className="rounded bg-danger-soft px-1.5 py-px text-[10px] font-semibold text-danger"
+                      >
+                        撞 · {slot.conflicts[0]}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
 
-                return (
-                  <div
-                    key={g.offerKey}
-                    title={placeTooltip || undefined}
-                    onMouseEnter={() => {
-                      if (g.sessions.some((s) => s.weekday > 0)) {
-                        onHoverPreview({
-                          name: g.option ? `${item.name} · ${g.option}` : item.name,
-                          teacher: g.teacher,
-                          sessions: g.sessions,
-                        });
-                      }
-                    }}
-                    onMouseLeave={() => onHoverPreview(null)}
-                    className={`grid grid-cols-[150px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-xs transition ${
-                      isPicked
-                        ? 'bg-brand-soft/60'
-                        : hasConflict
-                          ? 'bg-danger-soft/15 hover:bg-danger-soft/30'
-                          : 'hover:bg-subtle/60'
-                    }`}
-                  >
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate font-semibold text-ink">{g.teacher}</span>
-                      {g.option ? (
-                        <span className="shrink-0 rounded bg-brand-soft px-1 py-px text-[10px] font-semibold text-brand">
-                          {g.option}
-                        </span>
-                      ) : null}
-                    </div>
+                {/* Multi-column clickable tile grid (2–4 cols, whole tile clicks to select) */}
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4">
+                  {slot.items.map((g) => {
+                    const isPicked = state.selectedKeys.includes(g.offerKey);
+                    const isLocked = lockedSet.has(g.offerKey);
+                    const hasConflict = !isPicked && g.conflicts.length > 0;
+                    const placeShort = shortPlace(g.sessions);
+                    const fullPlace = [...new Set(g.sessions.map((s) => s.place).filter(Boolean))].join('；');
 
-                    <div className="tabular-nums truncate font-medium text-brand">
-                      {g.sessions.some((s) => s.weekday > 0) ? compactPeriodText(g.sessions) : '线上'}
-                    </div>
+                    return (
+                      <button
+                        key={g.offerKey}
+                        type="button"
+                        disabled={isLocked}
+                        title={fullPlace || undefined}
+                        onMouseEnter={() => {
+                          if (g.sessions.some((s) => s.weekday > 0)) {
+                            onHoverPreview({
+                              name: g.option ? `${item.name} · ${g.option}` : item.name,
+                              teacher: g.teacher,
+                              sessions: g.sessions,
+                            });
+                          }
+                        }}
+                        onMouseLeave={() => onHoverPreview(null)}
+                        onClick={() => {
+                          if (isLocked) return;
+                          if (isPicked) onRemoveKey(g.offerKey);
+                          else onSelectKey(g.offerKey, g.sessions[0]?.rowId);
+                        }}
+                        className={`group flex flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition ${
+                          isLocked ? 'cursor-default opacity-70' : 'cursor-pointer'
+                        } ${
+                          isPicked
+                            ? 'border-brand bg-brand text-white shadow-2xs'
+                            : hasConflict
+                              ? 'border-danger-border/80 bg-danger-soft/30 text-ink hover:border-danger hover:bg-danger-soft/60'
+                              : 'border-line bg-surface text-ink hover:border-brand hover:bg-brand-soft/45'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="truncate font-bold leading-tight">
+                            {g.option ? g.option : g.teacher}
+                          </span>
+                          {isLocked ? (
+                            <Lock className="h-3 w-3 shrink-0 opacity-70" />
+                          ) : isPicked ? (
+                            <Check className="h-3.5 w-3.5 shrink-0" />
+                          ) : g.isCrossCampus && activeTab !== 'online' ? (
+                            <span className="shrink-0 text-[10px] font-medium text-warn">跨区</span>
+                          ) : null}
+                        </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
-                      {g.isCrossCampus && activeTab !== 'online' ? (
-                        <span className="text-[11px] font-medium text-warn">跨校区</span>
-                      ) : null}
-                      {hasConflict ? (
-                        <span
-                          title={`与 ${g.conflicts.join('、')} 冲突`}
-                          className="text-[11px] font-semibold text-danger"
-                        >
-                          撞课
-                        </span>
-                      ) : null}
-                      {isLocked ? (
-                        <Lock className="h-3.5 w-3.5 text-muted" />
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (isPicked) onRemoveKey(g.offerKey);
-                            else onSelectKey(g.offerKey, g.sessions[0]?.rowId);
-                          }}
-                          className={`h-6 rounded-md border px-2.5 text-[11px] font-semibold transition cursor-pointer ${
-                            isPicked
-                              ? 'border-brand bg-brand text-white hover:bg-brand-hover'
-                              : hasConflict
-                                ? 'border-danger-border bg-surface text-danger hover:bg-danger-soft'
-                                : 'border-brand/50 bg-surface text-brand hover:bg-brand hover:text-white'
+                        <div
+                          className={`flex items-center justify-between gap-1.5 text-[11px] leading-tight ${
+                            isPicked ? 'text-white/85' : 'text-muted'
                           }`}
                         >
-                          {isPicked ? '已选' : '选定'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                          <span
+                            className={`truncate ${
+                              isPicked ? 'text-white' : g.option ? 'font-medium text-ink/80' : ''
+                            }`}
+                          >
+                            {g.option ? g.teacher : placeShort || g.campus || '—'}
+                          </span>
+                          {g.option && placeShort ? (
+                            <span className="max-w-[55%] truncate text-[10px] opacity-80">
+                              {placeShort}
+                            </span>
+                          ) : null}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         ) : null}
       </div>
