@@ -1,5 +1,5 @@
-import { AlertCircle, AlertTriangle, Lock } from 'lucide-react';
-import { useMemo } from 'react';
+import { AlertCircle, AlertTriangle, Lock, Share2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { isMinorTextRow, rowOptionLabel } from '@/domain/classification';
 import { DAYS } from '@/domain/constants';
 import { assignBlockStacks, formatPeriod } from '@/domain/courseMeta';
@@ -16,6 +16,7 @@ import {
 } from '@/domain/selector';
 import type { GridScheduleRow, IndexedDataset, UserState } from '@/domain/types';
 import type { TimetablePreview } from './CourseCatalog';
+import { ShareDialog } from './ShareDialog';
 
 interface MiniTimetableProps {
   dataset: IndexedDataset;
@@ -34,6 +35,7 @@ export function MiniTimetable({
   onRemoveKey,
   onRemoveMooc,
 }: MiniTimetableProps) {
+  const [shareOpen, setShareOpen] = useState(false);
   const lockedSet = useMemo(() => new Set(state.lockedKeys), [state.lockedKeys]);
   const visible = useMemo(() => visibleRows(dataset, state), [dataset, state]);
   const conflictKeys = useMemo(() => currentConflictKeys(visible), [visible]);
@@ -326,11 +328,21 @@ export function MiniTimetable({
 
       {/* Self-selected electives list */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xs">
-        <div className="flex items-center justify-between border-b border-line bg-subtle/70 px-3 py-1.5 text-[11px]">
+        <div className="flex items-center justify-between gap-2 border-b border-line bg-subtle/70 px-3 py-1.5 text-[11px]">
           <span className="font-semibold text-ink">本次自选</span>
-          <span className="tabular-nums font-semibold text-brand">
-            {selfPicked.length} 门 · {fmtCredit(stats.electiveCredits)} 分
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="tabular-nums font-semibold text-brand">
+              {selfPicked.length} 门 · {fmtCredit(stats.electiveCredits)} 分
+            </span>
+            <button
+              type="button"
+              onClick={() => setShareOpen(true)}
+              className="inline-flex h-6 items-center gap-1 rounded-md border border-line bg-surface px-2 text-[11px] font-semibold text-ink transition hover:border-brand hover:text-brand cursor-pointer"
+            >
+              <Share2 className="h-3 w-3" />
+              分享
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 divide-y divide-line/60 overflow-y-auto">
@@ -372,6 +384,13 @@ export function MiniTimetable({
           )}
         </div>
       </div>
+
+      <ShareDialog
+        open={shareOpen}
+        dataset={dataset}
+        state={state}
+        onClose={() => setShareOpen(false)}
+      />
     </aside>
   );
 }
