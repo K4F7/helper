@@ -227,7 +227,6 @@ export function CourseCatalog({
   const [focusedTeacherKey, setFocusedTeacherKey] = useState<string | null>(null);
   const [sportFilter, setSportFilter] = useState<string>('');
   const [teacherDayFilter, setTeacherDayFilter] = useState<number>(0);
-  const [showRound2Extra, setShowRound2Extra] = useState(false);
   const [round2ExtraLimit, setRound2ExtraLimit] = useState(80);
 
   const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
@@ -260,11 +259,13 @@ export function CourseCatalog({
     const r2 = workflowCandidates(dataset, state, 'round2', '', EMPTY_FILTERS);
     const on = workflowCandidates(dataset, state, 'online', '', EMPTY_FILTERS);
     const rk = retakeCandidates(dataset, state, '');
+    const op = round2ExtraCandidates(dataset, state, '');
     return {
       round1: r1.length,
       round2: r2.length,
       online: on.length,
       retake: rk.length,
+      open: op.length,
     };
   }, [dataset, state]);
 
@@ -273,6 +274,9 @@ export function CourseCatalog({
     if (activeTab === 'retake') {
       return retakeCandidates(dataset, state, searchQuery);
     }
+    if (activeTab === 'open') {
+      return round2ExtraCandidates(dataset, state, searchQuery);
+    }
     const list = workflowCandidates(dataset, state, activeTab, searchQuery, EMPTY_FILTERS);
     if (activeTab !== 'online' || onlineFilter === 'all') return list;
     return list.filter((item) =>
@@ -280,18 +284,15 @@ export function CourseCatalog({
     );
   }, [activeTab, dataset, onlineFilter, searchQuery, state]);
 
-  const round2Extra = useMemo(() => {
-    if (activeTab !== 'round2') return [];
-    return round2ExtraCandidates(dataset, state, searchQuery);
-  }, [activeTab, dataset, searchQuery, state]);
-
   const renderExpandedPicker = (
     item: CandidateItem,
     visibleGroups: GroupedOfferRow[],
     options?: { swapOnly?: boolean; allowCrossScope?: boolean },
   ) => {
     const swapOnly = Boolean(options?.swapOnly);
-    const allowCross = Boolean(options?.allowCrossScope || activeTab === 'retake');
+    const allowCross = Boolean(
+      options?.allowCrossScope || activeTab === 'retake' || activeTab === 'open',
+    );
     const teacherBuckets = groupOffersByTeacher(visibleGroups, state.selectedKeys);
     const distinctOptions = [
       ...new Set(visibleGroups.map((g) => g.option).filter(Boolean)),
@@ -681,7 +682,7 @@ export function CourseCatalog({
   };
 
   const renderCourseRow = (item: CandidateItem, allowCrossScope = false) => {
-    const allowCross = allowCrossScope || activeTab === 'retake';
+    const allowCross = allowCrossScope || activeTab === 'retake' || activeTab === 'open';
     const rowIdKey = `${item.kind}-${item.key}`;
     const isDirect = directSelectCandidate(item);
     const exam = examLabel(item);
@@ -929,6 +930,7 @@ export function CourseCatalog({
     { id: 'round2', label: '第二轮 · 线下公选', meta: String(tabCounts.round2) },
     { id: 'online', label: '网课 · 慕课/外校', meta: String(tabCounts.online) },
     { id: 'retake', label: '重修选课', meta: tabCounts.retake > 0 ? String(tabCounts.retake) : '' },
+    { id: 'open', label: '其他开放', meta: String(tabCounts.open) },
   ];
 
   return (
@@ -946,6 +948,7 @@ export function CourseCatalog({
                 setFocusedTeacherKey(null);
                 setSportFilter('');
                 setTeacherDayFilter(0);
+                setRound2ExtraLimit(80);
                 onTabChange(t.id);
               }}
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
@@ -1041,6 +1044,16 @@ export function CourseCatalog({
               ) : null}
             </div>
           )}
+        </div>
+      ) : null}
+
+      {/* Top Warning Banner for Open Cross-Class Courses */}
+      {activeTab === 'open' ? (
+        <div className="flex items-start gap-2 border-b border-warn-border bg-warn-soft px-4 py-2 text-xs text-warn">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            当前导入的是预排课表，无法计算实时余位；以下为全校跨班/外专业线下课，请于第二轮选课系统确认有剩余名额后再选。
+          </span>
         </div>
       ) : null}
 
@@ -1326,66 +1339,25 @@ export function CourseCatalog({
           ) : (
             <div className="py-12 text-center text-xs text-muted">无行政预选课</div>
           )
-        ) : activeTab === 'round2' ? (
-          <>
-            {candidates.length > 0 ? (
-              candidates.slice(0, 150).map((item) => renderCourseRow(item))
-            ) : (
-              <div className="py-8 text-center text-xs text-muted">
-                本班无直接匹配的线下公选课，可展开下方查看其他开放课程
-              </div>
-            )}
-
-            {round2Extra.length > 0 ? (
-              <div className="border-t border-line bg-subtle/25">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowRound2Extra((v) => !v);
-                    setRound2ExtraLimit(80);
-                  }}
-                  className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-semibold text-ink transition hover:bg-subtle/70 cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    {showRound2Extra ? (
-                      <ChevronDown className="h-3.5 w-3.5 text-muted" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5 text-muted" />
-                    )}
-                    其他开放课程（跨班/外专业 · 余位待核对）
-                  </span>
-                  <span className="tabular-nums rounded-full bg-subtle px-2 py-0.5 text-[11px] font-medium text-muted">
-                    {round2Extra.length} 门
-                  </span>
-                </button>
-
-                {showRound2Extra ? (
-                  <div className="divide-y divide-line/70 border-t border-line/60 bg-surface">
-                    <div className="flex items-start gap-2 border-b border-warn-border bg-warn-soft px-4 py-2.5 text-xs text-warn">
-                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      <span>
-                        当前导入的是预排课表，无法计算实时余位；以下为全校跨班/外专业线下课，请于第二轮选课系统确认有剩余名额后再选。
-                      </span>
-                    </div>
-
-                    {round2Extra.slice(0, round2ExtraLimit).map((item) => renderCourseRow(item, true))}
-
-                    {round2Extra.length > round2ExtraLimit ? (
-                      <div className="px-4 py-2.5 text-center">
-                        <button
-                          type="button"
-                          onClick={() => setRound2ExtraLimit((n) => n + 80)}
-                          className="rounded-lg border border-line bg-subtle px-3 py-1.5 text-xs font-medium text-ink transition hover:border-brand hover:text-brand cursor-pointer"
-                        >
-                          加载更多（剩余 {round2Extra.length - round2ExtraLimit} 门）
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </>
+        ) : activeTab === 'open' ? (
+          candidates.length > 0 ? (
+            <>
+              {candidates.slice(0, round2ExtraLimit).map((item) => renderCourseRow(item, true))}
+              {candidates.length > round2ExtraLimit ? (
+                <div className="px-4 py-2.5 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setRound2ExtraLimit((n) => n + 80)}
+                    className="rounded-lg border border-line bg-subtle px-3 py-1.5 text-xs font-medium text-ink transition hover:border-brand hover:text-brand cursor-pointer"
+                  >
+                    加载更多（剩余 {candidates.length - round2ExtraLimit} 门）
+                  </button>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <div className="py-12 text-center text-xs text-muted">无匹配的其他开放课程</div>
+          )
         ) : candidates.length > 0 ? (
           candidates.slice(0, 150).map((item) => renderCourseRow(item))
         ) : activeTab === 'retake' && !searchQuery.trim() ? (

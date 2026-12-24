@@ -747,7 +747,7 @@ export function directSelectCandidate(item: CandidateItem): boolean {
   );
 }
 
-export type WorkflowTab = 'locked' | 'round1' | 'round2' | 'online' | 'retake';
+export type WorkflowTab = 'locked' | 'round1' | 'round2' | 'online' | 'retake' | 'open';
 
 export function offeringWorkflowTab(offering: CourseOffering, lockedSet: ReadonlySet<string>): WorkflowTab {
   if (lockedSet.has(offering.offerKey)) return 'locked';
@@ -973,7 +973,7 @@ export function round2ExtraCandidates(
 export function workflowCandidates(
   dataset: IndexedDataset,
   state: UserState,
-  tab: Exclude<WorkflowTab, 'locked' | 'retake'>,
+  tab: Exclude<WorkflowTab, 'locked' | 'retake' | 'open'>,
   query: string,
   filters: CandidateFilters = EMPTY_FILTERS,
 ): CandidateItem[] {
