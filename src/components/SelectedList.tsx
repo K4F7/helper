@@ -97,9 +97,7 @@ export function SelectedList({ dataset, state, onRemoveKey, onRemoveMooc }: Sele
       </div>
 
       {items.length === 0 ? (
-        <div className="px-4 py-6 text-center text-xs text-muted">
-          还没有已选课程；选择班级或从左侧板块打开候选课程加入后，会在这里展示完整上课信息。
-        </div>
+        <div className="px-4 py-5 text-center text-xs text-muted">暂无已选课程</div>
       ) : (
         <div className="grid max-h-72 grid-cols-1 gap-2.5 overflow-y-auto p-3 xl:grid-cols-2">
           {items.map((item) => (

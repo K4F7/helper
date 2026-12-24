@@ -20,9 +20,9 @@ interface ImportDialogProps {
 
 const SOURCE_LABEL: Record<string, string> = {
   empty: '未加载',
-  'local-excel': '本地上传 Excel（已存浏览器 IndexedDB）',
-  'local-json': '本地上传 JSON（已存浏览器 IndexedDB）',
-  'remote-json': '云端预置 JSON',
+  'local-excel': '本地 Excel',
+  'local-json': '本地 JSON',
+  'remote-json': '云端 JSON',
 };
 
 export function ImportDialog({
@@ -52,9 +52,8 @@ export function ImportDialog({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title="导入 / 管理课表数据"
-      description="支持直接上传学校导出的 .xls / .xlsx 预排课表（纯浏览器本地解析），也支持导入标准 JSON 或导出为 JSON 供云端托管。"
-      className="w-[min(600px,calc(100vw-24px))]"
+      title="课表数据"
+      className="w-[min(540px,calc(100vw-24px))]"
     >
       <div className="space-y-4 p-4 text-xs">
         {/* Drop zone */}
@@ -70,7 +69,7 @@ export function ImportDialog({
             void handleFile(e.dataTransfer.files?.[0]);
           }}
           onClick={() => inputRef.current?.click()}
-          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-8 text-center transition ${
+          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-7 text-center transition ${
             dragging
               ? 'border-brand bg-brand-soft'
               : 'border-line-strong bg-subtle/60 hover:border-brand hover:bg-brand-soft/40'
@@ -80,11 +79,9 @@ export function ImportDialog({
             <FileSpreadsheet className="h-5 w-5" />
           </div>
           <div className="text-sm font-semibold text-ink">
-            {importing ? '正在解析课表，请稍候...' : '拖拽 Excel 课表到这里，或点击选择文件'}
+            {importing ? '解析中...' : '拖拽或选择课表文件'}
           </div>
-          <div className="text-[11px] text-muted">
-            已适配学校 `.xls` / `.xlsx` 预排课表（自动识别表头、合班信息、体育项目、辅修班与多段上课时间）及标准 `.json`
-          </div>
+          <div className="font-mono text-[11px] text-muted">.xls / .xlsx / .csv / .json</div>
           <input
             ref={inputRef}
             type="file"
@@ -143,7 +140,7 @@ export function ImportDialog({
               {dataset.schedule.length > 0 ? (
                 <Button size="sm" onClick={onExportJson}>
                   <Download className="h-3.5 w-3.5" />
-                  导出为标准 JSON（云端托管用）
+                  导出 JSON
                 </Button>
               ) : null}
 
@@ -158,7 +155,7 @@ export function ImportDialog({
                   }}
                 >
                   <CloudDownload className="h-3.5 w-3.5" />
-                  切换为云端预置课表
+                  使用云端课表
                 </Button>
               ) : null}
             </div>

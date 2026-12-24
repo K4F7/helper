@@ -167,7 +167,7 @@ export function PickerDialog({
                 ))}
                 {item.sessions.length > 12 ? (
                   <span className="rounded border border-dashed border-line px-1.5 py-0.5 text-[11px] text-muted">
-                    还有 {item.sessions.length - 12} 个时间段（加入待排后在课表点选）
+                    +{item.sessions.length - 12} 个时间段
                   </span>
                 ) : null}
               </>
@@ -198,7 +198,7 @@ export function PickerDialog({
         </div>
         {groupItems.length > shown.length ? (
           <div className="rounded-lg border border-dashed border-line bg-subtle px-3 py-2 text-xs text-muted">
-            本组还有 {groupItems.length - shown.length} 门未展示，请输入课程名、教师、地点或项目缩小范围。
+            另有 {groupItems.length - shown.length} 门，请通过搜索筛选
           </div>
         ) : null}
       </details>
@@ -211,14 +211,13 @@ export function PickerDialog({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title={`${blockTitle(block)} · 候选课程`}
-      description="线下课先「加入待排」，再到主课表点具体虚线块确认时间；无固定时间的网课会直接加入已选。"
+      title={blockTitle(block)}
     >
       <div className="grid grid-cols-1 items-center gap-2 border-b border-line bg-surface px-4 py-2.5 sm:grid-cols-[minmax(220px,1fr)_120px_120px_auto]">
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="在当前板块内搜索课程、老师、地点、体育项目..."
+          placeholder="搜索课程 / 老师 / 地点"
         />
         <select
           value={day}
@@ -260,7 +259,7 @@ export function PickerDialog({
           </>
         ) : (
           <div className="rounded-lg border border-dashed border-line bg-subtle p-8 text-center text-xs text-muted">
-            没有匹配的候选课程；可以清空搜索词、调整星期/节次筛选，或检查左侧校区/考核筛选。
+            无匹配课程
           </div>
         )}
       </div>

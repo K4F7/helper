@@ -141,8 +141,7 @@ export function Sidebar({
       {/* Block selector + filters */}
       <section className="rounded-xl border border-line bg-surface p-3 shadow-2xs">
         <div className="mb-2.5 flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-ink">板块选课与学分进度</span>
-          <span className="text-[11px] text-muted">点“选课”打开候选弹窗</span>
+          <span className="text-xs font-semibold text-ink">板块选课</span>
         </div>
 
         <div className="mb-3 grid grid-cols-2 gap-2">
@@ -181,9 +180,7 @@ export function Sidebar({
         <div className="space-y-2">
           {blockSummaries.length === 0 ? (
             <div className="rounded-lg border border-dashed border-line bg-subtle p-4 text-center text-xs text-muted">
-              {dataset.schedule.length
-                ? '当前筛选条件下没有可显示的板块'
-                : '导入排课表后，这里会按板块汇总候选课程与学分进度'}
+              暂无板块
             </div>
           ) : (
             blockSummaries.map((b) => {
@@ -240,13 +237,13 @@ export function Sidebar({
 
                   <div className="space-y-2 border-t border-line px-2.5 py-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-muted">板块要求学分</span>
+                      <span className="text-[11px] text-muted">要求学分</span>
                       <input
                         type="number"
                         min="0"
                         step="0.5"
                         value={b.req || ''}
-                        placeholder="可空"
+                        placeholder="—"
                         onChange={(e) => onSetBlockReq(b.block, Number(e.target.value || 0))}
                         className="tabular-nums h-6 w-20 rounded border border-line bg-surface px-2 text-right text-xs outline-none focus:border-brand"
                       />

@@ -141,13 +141,10 @@ export function useCourseStore() {
   const loadClassByInput = useCallback(
     (input: string, append: boolean): string | null => {
       const trimmed = input.trim();
-      if (!trimmed) {
-        flashNotice('请先输入班级关键词');
-        return null;
-      }
+      if (!trimmed) return null;
       const { resolved, ambiguous } = resolveClassInput(dataset, trimmed);
       if (ambiguous?.length) {
-        flashNotice(`匹配到多个班级，请从下拉建议中点选具体班级：${ambiguous.slice(0, 4).map((c) => c.name).join(' / ')}`);
+        flashNotice(`匹配到多个班级：${ambiguous.slice(0, 4).map((c) => c.name).join(' / ')}`);
         return null;
       }
       if (!resolved) return null;
@@ -155,12 +152,12 @@ export function useCourseStore() {
       const fixed = keysForClass(dataset, resolved);
       const pending = requiredPendingKeysForClass(dataset, resolved);
       if (!fixed.length && !pending.length) {
-        flashNotice(`未在当前课表中找到「${resolved}」的固定必修课`);
+        flashNotice(`未找到「${resolved}」的固定必修课`);
         return null;
       }
 
       if (!append && state.selectedKeys.length > 0) {
-        const ok = window.confirm('确定覆盖当前已选课表？点击取消不会修改现有方案。');
+        const ok = window.confirm('覆盖当前课表？');
         if (!ok) return null;
       }
 

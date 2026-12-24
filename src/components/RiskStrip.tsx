@@ -68,16 +68,11 @@ export function RiskStrip({
       ) : null}
 
       {!hasDataset ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-border bg-brand-soft/70 px-3.5 py-2.5 text-xs">
-          <div className="space-y-0.5">
-            <div className="font-semibold text-brand">尚未导入排课表</div>
-            <div className="text-muted">
-              点击右侧按钮上传学校导出的 `.xls` / `.xlsx` 预排课表（如《262学期预排课表.xls》），数据仅保存在本地浏览器。
-            </div>
-          </div>
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-brand-border bg-brand-soft/60 px-3.5 py-2 text-xs">
+          <span className="font-medium text-brand">尚未导入课表</span>
           <Button variant="primary" size="sm" onClick={onOpenImport}>
             <Upload className="h-3.5 w-3.5" />
-            立即导入 Excel
+            导入 Excel
           </Button>
         </div>
       ) : (
@@ -140,16 +135,14 @@ export function RiskStrip({
 
           {untimedOffline.length > 0 ? (
             <div className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-subtle px-2.5 py-1 text-xs text-muted">
-              <span>{untimedOffline.length} 条排课无固定节次（见下方核对卡片）</span>
+              <span>{untimedOffline.length} 条无固定节次</span>
             </div>
           ) : null}
 
-          {!conflicts.length && !cross.length && !allPending.length && !unavailable.length ? (
+          {!conflicts.length && !cross.length && !allPending.length && !unavailable.length && state.currentClass ? (
             <div className="inline-flex items-center gap-1.5 rounded-lg border border-brand-border bg-brand-soft px-2.5 py-1 text-xs text-brand">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-              {state.currentClass
-                ? `第 ${state.week} 周无时间冲突与跨校区风险`
-                : '已加载课表，请在顶部选择班级生成固定课表'}
+              第 {state.week} 周无冲突
             </div>
           ) : null}
         </div>

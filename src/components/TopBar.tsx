@@ -115,8 +115,8 @@ export function TopBar({
             <div className="text-sm font-bold leading-tight text-ink">课表助手</div>
             <div className="truncate text-[11px] text-muted">
               {dataset.schedule.length
-                ? `${dataset.meta.label} · ${dataset.schedule.length} 条`
-                : '请先导入学校排课表'}
+                ? `${dataset.meta.label} · ${dataset.schedule.length}`
+                : '未导入'}
             </div>
           </div>
         </div>
@@ -134,7 +134,7 @@ export function TopBar({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleTriggerClass(false);
               }}
-              placeholder="1. 输入班级，如：软件工程241 / 会计学241"
+              placeholder="选择班级"
             />
             <Button variant="primary" size="sm" onClick={() => handleTriggerClass(false)}>
               生成
@@ -142,11 +142,6 @@ export function TopBar({
             <Button size="sm" onClick={() => handleTriggerClass(true)}>
               追加
             </Button>
-          </div>
-          <div className="mt-0.5 truncate text-[11px] text-muted">
-            {state.currentClass
-              ? `当前班级：${state.currentClass}`
-              : '选择具体班级后自动载入固定必修课'}
           </div>
 
           {showClassSuggest && classInput.trim() ? (
@@ -160,13 +155,11 @@ export function TopBar({
                     className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-brand-soft cursor-pointer"
                   >
                     <span className="font-medium text-ink">{item.name}</span>
-                    <span className="tabular-nums text-[11px] text-muted">{item.count} 条排课</span>
+                    <span className="tabular-nums text-[11px] text-muted">{item.count}</span>
                   </button>
                 ))
               ) : (
-                <div className="px-2.5 py-2 text-xs text-muted">
-                  {dataset.classes.length ? '没有匹配的班级' : '尚未导入课表文件'}
-                </div>
+                <div className="px-2.5 py-2 text-xs text-muted">无匹配班级</div>
               )}
             </div>
           ) : null}
@@ -183,12 +176,9 @@ export function TopBar({
                 onSearchChange(e.target.value);
                 setShowQuickSuggest(true);
               }}
-              placeholder="2. 搜索课程 / 老师 / 地点..."
+              placeholder="搜索课程 / 老师 / 地点"
               className="pl-8"
             />
-          </div>
-          <div className="mt-0.5 truncate text-[11px] text-muted">
-            搜索同时过滤左侧板块候选，点击建议直达选课弹窗
           </div>
 
           {showQuickSuggest && searchQuery.trim() ? (
@@ -240,7 +230,7 @@ export function TopBar({
               ) : null}
 
               {!matchedCourses.length && !matchedGenerals.length ? (
-                <div className="px-2 py-2 text-xs text-muted">没有匹配的课程</div>
+                <div className="px-2 py-2 text-xs text-muted">无匹配课程</div>
               ) : null}
             </div>
           ) : null}
@@ -303,7 +293,7 @@ export function TopBar({
             </Button>
             {showDonePop ? (
               <div className="absolute right-0 top-9 z-40 w-72 space-y-2 rounded-xl border border-line bg-surface p-3 shadow-xl">
-                <div className="text-xs font-semibold text-ink">录入已修课程学分</div>
+                <div className="text-xs font-semibold text-ink">已修课程</div>
                 <Input
                   value={doneName}
                   onChange={(e) => setDoneName(e.target.value)}
@@ -333,10 +323,10 @@ export function TopBar({
                 <Input
                   value={doneNote}
                   onChange={(e) => setDoneNote(e.target.value)}
-                  placeholder="老师/成绩/备注（可空）"
+                  placeholder="备注"
                 />
                 <Button variant="primary" className="w-full" onClick={handleSubmitDone}>
-                  加入已修
+                  添加
                 </Button>
               </div>
             ) : null}

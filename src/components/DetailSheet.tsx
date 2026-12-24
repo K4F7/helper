@@ -44,7 +44,7 @@ export function DetailSheet({
     if (!row) {
       return (
         <Sheet open onOpenChange={(o) => !o && onClose()} title="课程详情">
-          <div className="text-xs text-muted">未找到该条排课记录。</div>
+          <div className="text-xs text-muted">无记录</div>
         </Sheet>
       );
     }
@@ -142,13 +142,9 @@ export function DetailSheet({
     <Sheet
       open
       onOpenChange={(o) => !o && onClose()}
-      title={first ? `${first.name} · 选择具体教学班` : '选择教学班'}
-      subtitle={first ? `${first.code} · ${choices.length} 个候选教学班` : undefined}
+      title={first ? first.name : '选择教学班'}
+      subtitle={first ? `${first.code} · ${choices.length} 个教学班` : undefined}
     >
-      <p className="mb-3 rounded-lg border border-line bg-subtle px-3 py-2 text-xs text-muted">
-        同一时间段有多个项目或教学班，选中后会同步锁定该教学班一周内的全部上课时间。
-      </p>
-
       <div className="space-y-2.5">
         {choices.map((group, idx) => {
           const r = group[0];

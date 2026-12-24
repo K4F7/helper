@@ -125,15 +125,15 @@ export function TimetableGrid({
         <div className="flex items-center gap-3 text-[11px] text-muted">
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-brand" />
-            实线：已定
+            已定
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-pending" />
-            虚线：待选（点击确认）
+            待选
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-danger" />
-            红色：冲突
+            冲突
           </span>
         </div>
       </div>
@@ -258,7 +258,7 @@ export function TimetableGrid({
                   style={{ color: palette.sub }}
                 >
                   <span className="truncate">
-                    {isGroup ? '点选具体项目/班组' : row.teacher || '未列教师'}
+                    {isGroup ? '多班组' : row.teacher || '—'}
                     {row.place ? ` · ${row.place}` : ''}
                   </span>
                   <span className="tabular-nums shrink-0 font-semibold">
