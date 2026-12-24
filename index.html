@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>课表助手</title>
+  <link rel="stylesheet" href="./src/styles/tokens.css">
+  <link rel="stylesheet" href="./src/styles/layout.css">
+  <link rel="stylesheet" href="./src/styles/timetable.css">
+  <link rel="stylesheet" href="./src/styles/picker.css">
+  <link rel="stylesheet" href="./src/styles/print.css">
+</head>
+<body>
+  <header class="top">
+    <div class="topin topdash">
+      <div class="brand">
+        <div class="logo">24</div>
+        <div>
+          <b>课表助手</b>
+          <span>先生成班级课表 · 再补选修 · 最后查风险</span>
+        </div>
+      </div>
+
+      <div class="topfield">
+        <label for="classInput">1 选择班级</label>
+        <div class="classline">
+          <input id="classInput" placeholder="输入后从建议中选择，如：会计学241">
+          <button class="btn primary mini" id="loadClass" type="button">生成</button>
+          <button class="btn mini" id="appendClass" type="button">追加</button>
+        </div>
+        <div class="tophint" id="classInfo">尚未设置班级</div>
+        <div id="classSuggest" class="suggestbox"></div>
+      </div>
+
+      <div class="topfield search">
+        <label for="q">2 搜索候选课</label>
+        <input id="q" placeholder="搜索课程/老师/地点，如：物联网、茶">
+        <div id="quickSuggest" class="suggestbox"></div>
+      </div>
+
+      <div class="actions">
+        <div class="weekbox">
+          <button class="btn mini" id="prev" type="button">‹</button>
+          <button class="btn mini" type="button">第 <b id="weekText">1</b> 周</button>
+          <button class="btn mini" id="next" type="button">›</button>
+          <input class="weekRange" id="week" type="range" min="1" max="20" value="1">
+        </div>
+        <button class="btn mini" id="print" type="button">打印</button>
+        <button class="btn mini" id="undoBtn" type="button">撤回</button>
+        <div class="donebox">
+          <button class="btn mini" id="toggleDone" type="button">已修</button>
+          <div class="done-pop fields" id="donePanel">
+            <input id="doneName" placeholder="课程名">
+            <div class="two">
+              <input id="doneCredit" type="number" step="0.5" min="0" placeholder="学分">
+              <select id="doneBlock"></select>
+            </div>
+            <input id="doneNote" placeholder="老师/成绩/备注，可空">
+            <button class="btn primary" id="addDone" type="button">加入已修</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="main">
+    <aside class="side">
+      <section class="panel">
+        <div class="ph"><b>当前已选</b></div>
+        <div class="pb stats">
+          <div class="stat"><strong id="selCredits">0</strong><span>总学分</span></div>
+          <div class="stat"><strong id="selCount">0</strong><span>课程数</span></div>
+          <div class="stat"><strong id="offlineCount">0</strong><span>线下课</span></div>
+          <div class="stat"><strong id="onlineCount">0</strong><span>网课</span></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="ph">
+          <b>本次已选板块</b>
+          <span class="pill" id="sideTotalCredit">0 学分</span>
+        </div>
+        <div class="pb">
+          <div class="side-summary" id="selectedBlockSummary"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="ph">
+          <b>板块选课</b>
+          <span class="pill">点板块查看候选</span>
+        </div>
+        <div class="pb">
+          <div class="candidate-filter">
+            <div>
+              <label for="campus">候选校区</label>
+              <select id="campus">
+                <option value="">全部校区</option>
+              </select>
+            </div>
+            <div>
+              <label for="exam">候选考核</label>
+              <select id="exam">
+                <option value="">全部考核</option>
+              </select>
+            </div>
+          </div>
+          <div class="blockgrid" id="sideBlockList"></div>
+        </div>
+      </section>
+    </aside>
+
+    <div class="dragbar" id="sideDrag" title="拖动调整左侧宽度"></div>
+
+    <section class="content">
+      <div class="toolbar">
+        <div class="tagrow">
+          <span class="tag">主课表周一至周五</span>
+          <span class="tag">辅修/周末单独显示</span>
+        </div>
+        <div class="tagrow" id="tags"></div>
+      </div>
+
+      <div class="notice" id="notice"></div>
+
+      <section class="pending-panel" id="pendingPanel">
+        <div class="pending-head">
+          <b>待选择时间段</b>
+          <span class="pill" id="pendingCount">0 门</span>
+        </div>
+        <div class="pending-list" id="pendingList"></div>
+      </section>
+
+      <section class="risk-panel">
+        <div class="risk-head">
+          <b>方案风险</b>
+          <span class="pill" id="riskCount">0 项</span>
+        </div>
+        <div class="risk-list" id="riskList"></div>
+      </section>
+
+      <section class="selected-detail">
+        <div class="selected-detail-head">
+          <b>已选课程核对</b>
+          <span class="pill" id="selectedDetailCount">0 门</span>
+        </div>
+        <div class="selected-course-list" id="selectedMooc"></div>
+      </section>
+
+      <div class="table-switch">
+        <button class="btn primary" id="mainTableBtn" type="button">主课表</button>
+        <button class="btn" id="minorTableBtn" type="button">辅修/周末</button>
+      </div>
+
+      <section id="view-table">
+        <div class="table-head">
+          <b>主课表</b>
+          <span class="pill">非辅修 · 周一至周五 · 第 <span id="tableWeek">1</span> 周</span>
+        </div>
+        <div class="gridwrap">
+          <div class="grid main-grid" id="grid"></div>
+          <div class="moocbar" id="onlineNote"></div>
+        </div>
+      </section>
+
+      <section id="view-minor-table" class="minor-table">
+        <div class="table-head">
+          <b>辅修/周末课表</b>
+          <span class="pill">辅修与周末课程 · 周一至周日</span>
+        </div>
+        <div class="gridwrap">
+          <div class="grid minor-grid" id="minorGrid"></div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div class="drawer" id="drawer">
+    <div class="back" id="back"></div>
+    <div class="drawerpanel">
+      <div class="dh">
+        <div>
+          <h2 id="dTitle"></h2>
+          <div class="meta" id="dSub"></div>
+        </div>
+        <button class="btn" id="close" type="button">×</button>
+      </div>
+      <div class="db">
+        <dl class="info" id="dInfo"></dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="picker-modal" id="pickerModal">
+    <div class="picker-back" id="pickerBack"></div>
+    <div class="picker-panel">
+      <div class="picker-head">
+        <div>
+          <h2 id="pickerTitle">板块候选课程</h2>
+          <div class="picker-sub" id="pickerSub"></div>
+        </div>
+        <button class="btn" id="pickerClose" type="button">×</button>
+      </div>
+      <div class="picker-tools">
+        <input id="pickerQ" placeholder="在当前板块内搜索课程、老师、地点、体育项目">
+        <select id="pickerDay">
+          <option value="">全部星期</option>
+          <option value="1">周一</option>
+          <option value="2">周二</option>
+          <option value="3">周三</option>
+          <option value="4">周四</option>
+          <option value="5">周五</option>
+          <option value="6">周六</option>
+          <option value="7">周日</option>
+        </select>
+        <select id="pickerPeriod">
+          <option value="">全部节次</option>
+          <option value="1">第1节</option>
+          <option value="2">第2节</option>
+          <option value="3">第3节</option>
+          <option value="4">第4节</option>
+          <option value="5">第5节</option>
+          <option value="6">第6节</option>
+          <option value="7">第7节</option>
+          <option value="8">第8节</option>
+          <option value="9">第9节</option>
+          <option value="10">第10节</option>
+          <option value="11">第11节</option>
+          <option value="12">第12节</option>
+          <option value="13">第13节</option>
+        </select>
+        <span class="pill" id="pickerCount">0 门</span>
+      </div>
+      <div class="picker-list" id="pickerList"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

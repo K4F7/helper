@@ -1,0 +1,11 @@
+{
+  "name": "course-schedule-helper",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "课表助手：模块化可维护前端仓库（已移除内置 Excel 课表数据）",
+  "scripts": {
+    "dev": "python3 -m http.server 8000",
+    "test": "node --test tests/*.test.js"
+  }
+}

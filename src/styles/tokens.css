@@ -1,0 +1,102 @@
+:root {
+  --bg: #f5f7fa;
+  --panel: #fff;
+  --line: #d9e1ea;
+  --text: #17202a;
+  --muted: #667085;
+  --brand: #0f766e;
+  --brand2: #1d4ed8;
+  --danger: #b42318;
+  --warn: #b45309;
+  --major: #dbeafe;
+  --elective: #dcfce7;
+  --public: #fef3c7;
+  --general: #ede9fe;
+  --pe: #ffe4e6;
+  --language: #ccfbf1;
+  --politics: #ffedd5;
+  --minor: #e0e7ff;
+  --other: #eef2f7;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Microsoft YaHei", "Segoe UI", Arial, sans-serif;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+.btn {
+  height: 38px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 8px;
+  padding: 0 11px;
+  cursor: pointer;
+}
+
+.btn.primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+
+.btn.danger {
+  color: var(--danger);
+}
+
+.btn:hover {
+  background: #f9fafb;
+}
+
+.btn.primary:hover {
+  background: #115e59;
+}
+
+.mini {
+  font-size: 12px;
+  height: 30px;
+  padding: 0 8px;
+}
+
+.tag,
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #dbe3ec;
+  background: #f8fafc;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: #334155;
+}
+
+.meta {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin-top: 5px;
+}
+
+.subhead {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.empty {
+  padding: 28px;
+  text-align: center;
+  color: var(--muted);
+}

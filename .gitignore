@@ -1,0 +1,10 @@
+.DS_Store
+node_modules/
+dist/
+
+# Local course data (Excel spreadsheets & generated JSON are intentionally excluded from Git)
+*.xlsx
+*.xls
+*.csv
+data/courses.json
+data/local/
