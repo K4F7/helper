@@ -206,7 +206,9 @@ function renderExamTag(exam: string) {
 }
 
 const TABLE_GRID_COLS =
-  'grid-cols-[minmax(180px,1.35fr)_136px_minmax(140px,1fr)_128px]';
+  'grid-cols-[minmax(180px,1.35fr)_136px_minmax(140px,1fr)_136px]';
+const ROW_ACTION_BTN =
+  'inline-flex h-7 w-[64px] shrink-0 items-center justify-center rounded-lg border text-xs font-semibold transition';
 
 export function CourseCatalog({
   dataset,
@@ -886,7 +888,7 @@ export function CourseCatalog({
                     else onSelectKey(single.offerKey, single.sessions[0]?.rowId, allowCross);
                   }
                 }}
-                className={`h-7 min-w-[52px] rounded-lg border px-2.5 text-xs font-semibold transition cursor-pointer ${
+                className={`${ROW_ACTION_BTN} cursor-pointer ${
                   alreadySelected
                     ? 'border-brand bg-brand text-white hover:bg-brand-hover'
                     : dupEquivalent || hasConflict
@@ -984,12 +986,12 @@ export function CourseCatalog({
             ) : null}
             {exceedsCap ? <span className="text-[11px] font-medium text-danger">超限</span> : null}
             {pickedGroup ? (
-              <span className="inline-flex h-7 items-center gap-1 rounded-lg bg-brand px-2.5 text-xs font-semibold text-white">
+              <span className={`${ROW_ACTION_BTN} gap-1 border-brand bg-brand text-white`}>
                 <Check className="h-3 w-3" />
                 已选
               </span>
             ) : (
-              <span className="inline-flex h-7 items-center rounded-lg border border-line bg-subtle px-2.5 text-xs font-medium text-muted">
+              <span className={`${ROW_ACTION_BTN} border-line bg-subtle font-medium text-muted`}>
                 {isExpanded ? '收起' : '展开'}
               </span>
             )}
@@ -1310,7 +1312,7 @@ export function CourseCatalog({
                               setSportFilter('');
                               setTeacherDayFilter(0);
                             }}
-                            className={`h-7 rounded-lg border px-2.5 text-xs font-semibold transition cursor-pointer ${
+                            className={`${ROW_ACTION_BTN} cursor-pointer ${
                               isExpanded
                                 ? 'border-brand bg-brand-soft text-brand'
                                 : 'border-line bg-subtle text-ink hover:border-brand hover:text-brand'
@@ -1329,7 +1331,7 @@ export function CourseCatalog({
                               setSportFilter('');
                               setTeacherDayFilter(0);
                             }}
-                            className={`h-7 rounded-lg border px-2.5 text-xs font-semibold transition cursor-pointer ${
+                            className={`${ROW_ACTION_BTN} cursor-pointer ${
                               isExpanded
                                 ? 'border-brand bg-brand text-white'
                                 : 'border-brand bg-brand-soft text-brand hover:bg-brand hover:text-white'
