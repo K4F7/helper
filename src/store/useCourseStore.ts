@@ -8,6 +8,7 @@ import {
   applyRemoveKey,
   applyRemovePendingCourse,
   applyRemoveSelectedRow,
+  applySelectAdminPartner,
   applySelectKey,
   applyToggleLockAllAdmin,
   applyToggleLockKey,
@@ -240,6 +241,12 @@ export function useCourseStore() {
     [dataset],
   );
 
+  const selectAdminPartner = useCallback(
+    (offerKey: string, rowId?: string | number) =>
+      setState((prev) => applySelectAdminPartner(dataset, prev, offerKey, rowId)),
+    [dataset],
+  );
+
   const toggleLockKey = useCallback(
     (offerKey: string) => setState((prev) => applyToggleLockKey(dataset, prev, offerKey)),
     [dataset],
@@ -333,6 +340,7 @@ export function useCourseStore() {
     removePendingCourse,
     hidePendingRow,
     selectKey,
+    selectAdminPartner,
     addKey,
     removeKey,
     toggleLockKey,

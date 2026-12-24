@@ -7,13 +7,14 @@ import {
   isSchoolMoocCode,
 } from '@/domain/classification';
 import { DEFAULT_CREDIT_LIMIT, EXTERNAL_ONLINE_CREDIT_LIMIT } from '@/domain/constants';
-import { compactRows, courseIdentity, formatPeriod } from '@/domain/courseMeta';
+import { compactRows, courseIdentity, formatPeriod, sessionParts } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
 import {
   adminCourseCandidate,
   directSelectCandidate,
   EMPTY_FILTERS,
   findEquivalentDuplicate,
+  findPairedAdminCourse,
   findSessionConflicts,
   keysForClass,
   primaryCampusForState,
@@ -49,6 +50,7 @@ interface CourseCatalogProps {
   onRemoveMooc: (gid: string) => void;
   onToggleLockKey: (offerKey: string) => void;
   onToggleLockAllAdmin: () => void;
+  onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
 }
 
@@ -211,6 +213,7 @@ export function CourseCatalog({
   onRemoveMooc,
   onToggleLockKey,
   onToggleLockAllAdmin,
+  onSelectAdminPartner,
   onHoverPreview,
 }: CourseCatalogProps) {
   const [hideConflicts, setHideConflicts] = useState(false);
@@ -1045,6 +1048,25 @@ export function CourseCatalog({
               const currentOffer = currentPickedKey ? dataset.offerMap.get(currentPickedKey) ?? o : null;
               const isSwapped = Boolean(currentPickedKey && currentPickedKey !== o.offerKey);
 
+              const paired = findPairedAdminCourse(dataset, state, o, currentOffer);
+              const partnerOffer = paired?.matchedOffering ?? null;
+              const partnerRows = partnerOffer ? compactRows(partnerOffer.rows) : [];
+              const partnerSessions = partnerRows.map(sessionParts);
+              const partnerConflicts =
+                partnerOffer && paired && !paired.isMatched
+                  ? findSessionConflicts(pickedRows, partnerSessions, {
+                      offerKey: paired.partnerCurrentOffering?.offerKey ?? partnerOffer.offerKey,
+                      code: partnerOffer.code,
+                      name: partnerOffer.name,
+                      block: partnerOffer.block,
+                    })
+                  : [];
+              const partnerTimeStr = partnerRows.length
+                ? [...new Set(partnerRows.map((r) => formatPeriod(r)))].join(' / ')
+                : '无固定';
+              const partnerClassCode = String(partnerOffer?.rows[0]?.classCode || '').trim();
+              const needsPartnerSync = Boolean(paired && partnerOffer && !paired.isMatched);
+
               const siblingItem = !isLocked ? adminCourseCandidate(dataset, state, o) : null;
               const siblingGroups = siblingItem
                 ? groupByOffer(siblingItem, pickedRows, mainCampus, lockedSet).filter((g) => {
@@ -1105,6 +1127,17 @@ export function CourseCatalog({
                       {isSwapped ? (
                         <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
                           已换班
+                        </span>
+                      ) : null}
+                      {paired ? (
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                            needsPartnerSync
+                              ? 'bg-warn-soft text-warn'
+                              : 'bg-subtle text-muted'
+                          }`}
+                        >
+                          {needsPartnerSync ? '待配对' : '配套'}
                         </span>
                       ) : null}
                     </div>
@@ -1205,6 +1238,69 @@ export function CourseCatalog({
                       )}
                     </div>
                   </div>
+
+                  {needsPartnerSync && paired && partnerOffer ? (
+                    <div
+                      onMouseEnter={() => {
+                        if (partnerSessions.some((s) => s.weekday > 0)) {
+                          onHoverPreview({
+                            code: partnerOffer.code,
+                            courseName: partnerOffer.name,
+                            block: partnerOffer.block,
+                            name: partnerOffer.name,
+                            teacher: partnerOffer.teacher,
+                            sessions: partnerSessions,
+                          });
+                        }
+                      }}
+                      onMouseLeave={() => onHoverPreview(null)}
+                      className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-border/50 bg-brand-soft/45 px-4 py-2 text-xs"
+                    >
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="font-semibold text-brand">
+                          同班{paired.partnerIsPractice ? '实践' : '理论'}
+                        </span>
+                        <span className="font-medium text-ink">
+                          {partnerOffer.name}
+                        </span>
+                        <span className="text-muted">
+                          {partnerOffer.teacher || '—'}
+                          {partnerClassCode ? `（${partnerClassCode}）` : ''}
+                        </span>
+                        <span className="tabular-nums text-brand">{partnerTimeStr}</span>
+                        {partnerConflicts.length > 0 ? (
+                          <span
+                            title={`与 ${partnerConflicts.join('、')} 冲突`}
+                            className="rounded bg-danger-soft px-1.5 py-0.5 text-[10px] font-semibold text-danger"
+                          >
+                            撞课
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSelectAdminPartner(partnerOffer.offerKey, partnerOffer.rows[0]?.id)
+                        }
+                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-brand px-2.5 text-xs font-semibold text-white transition hover:bg-brand-hover cursor-pointer"
+                      >
+                        {paired.partnerCurrentOffering
+                          ? `切换至同班${paired.partnerIsPractice ? '实践' : '理论'}`
+                          : `选同班${paired.partnerIsPractice ? '实践' : '理论'}`}
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {isExpanded && paired && paired.isMatched && paired.partnerCurrentOffering ? (
+                    <div className="flex items-center gap-1.5 border-t border-line/60 bg-subtle/35 px-4 py-1.5 text-[11px] text-muted">
+                      <Check className="h-3 w-3 text-brand" />
+                      <span>
+                        已与《{paired.partnerCurrentOffering.name}》同班
+                        {partnerClassCode ? `（${partnerClassCode} · ${paired.partnerCurrentOffering.teacher}）` : ''}
+                      </span>
+                    </div>
+                  ) : null}
 
                   {isExpanded && siblingItem
                     ? renderExpandedPicker(siblingItem, siblingGroups)
