@@ -126,6 +126,8 @@ export function MiniTimetable({
     const items: Array<{
       kind: 'course' | 'general';
       key: string;
+      code: string;
+      classCode: string;
       name: string;
       teacher: string;
       credit: number;
@@ -138,6 +140,8 @@ export function MiniTimetable({
       items.push({
         kind: 'course',
         key: o.offerKey,
+        code: o.code || '',
+        classCode: String(o.rows[0]?.classCode || '').trim(),
         name: o.name,
         teacher: o.teacher || '—',
         credit: o.credit,
@@ -147,6 +151,8 @@ export function MiniTimetable({
       items.push({
         kind: 'general',
         key: g.gid,
+        code: g.code || '',
+        classCode: '',
         name: g.name,
         teacher: g.owner || '网课',
         credit: g.credit,
@@ -338,6 +344,12 @@ export function MiniTimetable({
                   <div className="truncate font-semibold text-ink">
                     {item.name} <span className="font-normal text-muted">· {item.teacher}</span>
                   </div>
+                  {item.code ? (
+                    <div className="font-mono tabular-nums truncate text-[10px] leading-tight text-muted">
+                      {item.code}
+                      {item.classCode ? `-${item.classCode}` : ''}
+                    </div>
+                  ) : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <span className="tabular-nums text-[11px] font-semibold text-brand">
