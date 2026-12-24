@@ -1,0 +1,613 @@
+import { Check, ChevronDown, RotateCcw, Star, X } from 'lucide-react';
+import type { WorkflowTab } from '@/domain/candidates';
+import { courseIdentity } from '@/domain/courseMeta';
+import type { CandidateItem } from '@/domain/types';
+import {
+  compactPeriodText,
+  groupOffersByTeacher,
+  shortPlace,
+  type GroupedOfferRow,
+  type TimetablePreview,
+} from './catalogHelpers';
+import type { useCardMarks } from './useCardMarks';
+
+interface CardActionButtonsProps {
+  isStarred: boolean;
+  isDismissed: boolean;
+  topClass: string;
+  onToggleStar: () => void;
+  onToggleDismiss: () => void;
+}
+
+function CardActionButtons({
+  isStarred,
+  isDismissed,
+  topClass,
+  onToggleStar,
+  onToggleDismiss,
+}: CardActionButtonsProps) {
+  return (
+    <div className={`absolute right-1.5 ${topClass} z-10 flex items-center gap-0.5`}>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleStar();
+        }}
+        title={isStarred ? '取消备选收藏' : '收藏备选（置顶）'}
+        aria-label={isStarred ? '取消备选收藏' : '收藏备选（置顶）'}
+        className={`grid h-4 w-4 place-items-center rounded transition cursor-pointer ${
+          isStarred
+            ? 'text-amber-500 hover:bg-amber-100/70'
+            : 'text-muted/35 hover:bg-subtle hover:text-amber-500'
+        }`}
+      >
+        <Star className={`h-3 w-3 ${isStarred ? 'fill-amber-400' : ''}`} />
+      </button>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleDismiss();
+        }}
+        title={isDismissed ? '恢复显示' : '排除（移到末尾）'}
+        aria-label={isDismissed ? '恢复显示' : '排除（移到末尾）'}
+        className={`grid h-4 w-4 place-items-center rounded transition cursor-pointer ${
+          isDismissed
+            ? 'text-muted hover:bg-surface hover:text-ink'
+            : 'text-muted/45 hover:bg-subtle hover:text-danger'
+        }`}
+      >
+        {isDismissed ? <RotateCcw className="h-3 w-3" /> : <X className="h-3 w-3" />}
+      </button>
+    </div>
+  );
+}
+
+interface ExpandedClassPickerProps {
+  item: CandidateItem;
+  visibleGroups: GroupedOfferRow[];
+  activeTab: WorkflowTab;
+  selectedKeySet: ReadonlySet<string>;
+  lockedSet: ReadonlySet<string>;
+  swapOnly?: boolean;
+  allowCrossScope?: boolean;
+  excludeOfferKeys?: readonly string[];
+  focusedTeacherKey: string | null;
+  sportFilter: string;
+  teacherDayFilter: number;
+  cardMarks: ReturnType<typeof useCardMarks>;
+  onSetFocusedTeacherKey: (key: string | null) => void;
+  onSetSportFilter: (sport: string) => void;
+  onSetTeacherDayFilter: (day: number) => void;
+  onSelectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
+  onRemoveKey: (offerKey: string) => void;
+  onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
+  onHoverPreview: (preview: TimetablePreview | null) => void;
+}
+
+export function ExpandedClassPicker({
+  item,
+  visibleGroups,
+  activeTab,
+  selectedKeySet,
+  lockedSet,
+  swapOnly = false,
+  allowCrossScope = false,
+  excludeOfferKeys,
+  focusedTeacherKey,
+  sportFilter,
+  teacherDayFilter,
+  cardMarks,
+  onSetFocusedTeacherKey,
+  onSetSportFilter,
+  onSetTeacherDayFilter,
+  onSelectKey,
+  onRemoveKey,
+  onSelectAdminPartner,
+  onHoverPreview,
+}: ExpandedClassPickerProps) {
+  const allowCross = allowCrossScope || activeTab === 'retake' || activeTab === 'open';
+  const teacherBuckets = groupOffersByTeacher(visibleGroups, selectedKeySet);
+  const distinctOptions = [
+    ...new Set(visibleGroups.map((g) => g.option).filter(Boolean)),
+  ].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
+
+  const effectiveTeacherBucket =
+    teacherBuckets.length === 1 && teacherBuckets[0].offers.length > 1
+      ? teacherBuckets[0]
+      : focusedTeacherKey
+        ? teacherBuckets.find((b) => b.bucketKey === focusedTeacherKey && b.offers.length > 1) ?? null
+        : null;
+
+  const itemId = courseIdentity(item);
+  const coursePrefix = `${itemId}|`;
+  const baseBuckets =
+    sportFilter && distinctOptions.length > 0
+      ? teacherBuckets.filter((b) => b.option === sportFilter)
+      : teacherBuckets;
+  const displayedBuckets = [...baseBuckets].sort((a, b) => {
+    const aRank = cardMarks.cardRank(`${itemId}|${a.bucketKey}`, Boolean(a.pickedOffer));
+    const bRank = cardMarks.cardRank(`${itemId}|${b.bucketKey}`, Boolean(b.pickedOffer));
+    return aRank - bRank;
+  });
+  const dismissedInCourseCount = [...cardMarks.dismissedCards].filter((k) =>
+    k.startsWith(coursePrefix),
+  ).length;
+
+  if (teacherBuckets.length === 0) {
+    return (
+      <div className="border-t border-line/60 bg-subtle/45 px-4 py-3 text-xs text-muted">
+        当前筛选条件下无可选同类班（可取消勾选“只看无冲突”或校区限制查看全部）
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2.5 border-t border-line/60 bg-subtle/45 px-4 py-3">
+      {distinctOptions.length > 1 || dismissedInCourseCount > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1">
+            {distinctOptions.length > 1 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSetSportFilter('')}
+                  className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
+                    sportFilter === ''
+                      ? 'bg-brand text-white'
+                      : 'border border-line bg-surface text-muted hover:text-ink'
+                  }`}
+                >
+                  全部 ({teacherBuckets.length})
+                </button>
+                {distinctOptions.map((optName) => (
+                  <button
+                    key={optName}
+                    type="button"
+                    onClick={() => onSetSportFilter(sportFilter === optName ? '' : optName)}
+                    className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
+                      sportFilter === optName
+                        ? 'bg-brand text-white'
+                        : 'border border-line bg-surface text-ink hover:border-brand/60'
+                    }`}
+                  >
+                    {optName}
+                  </button>
+                ))}
+              </>
+            ) : null}
+          </div>
+
+          {dismissedInCourseCount > 0 ? (
+            <button
+              type="button"
+              onClick={() => cardMarks.restoreAllDismissedInCourse(coursePrefix)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-muted transition hover:border-brand hover:text-brand cursor-pointer"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>已排除 {dismissedInCourseCount} · 全部恢复</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {!(teacherBuckets.length === 1 && effectiveTeacherBucket) ? (
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4">
+          {displayedBuckets.map((bucket) => {
+            const isSingleOffer = bucket.offers.length === 1;
+            const singleOffer = isSingleOffer ? bucket.offers[0] : null;
+            const activeOffer = bucket.pickedOffer ?? singleOffer;
+            const isPicked = Boolean(bucket.pickedOffer);
+            const isFocused = effectiveTeacherBucket?.bucketKey === bucket.bucketKey;
+            const isLocked = !swapOnly && Boolean(singleOffer && lockedSet.has(singleOffer.offerKey));
+            const allConflict = !isPicked && bucket.freeCount === 0;
+            const cardKey = `${itemId}|${bucket.bucketKey}`;
+            const isDismissed = !isPicked && !isLocked && cardMarks.dismissedCards.has(cardKey);
+            const isStarred = !isPicked && !isLocked && cardMarks.starredCards.has(cardKey);
+            const showCardActions = !isPicked && !isLocked;
+
+            const dayLabels = ['', '一', '二', '三', '四', '五', '六', '日'];
+            const bucketDays = [
+              ...new Set(
+                bucket.offers
+                  .flatMap((o) => o.sessions.map((s) => s.weekday))
+                  .filter((d) => d >= 1 && d <= 7),
+              ),
+            ].sort((a, b) => a - b);
+
+            const hasTimedActive = Boolean(
+              activeOffer && activeOffer.sessions.some((s) => s.weekday > 0),
+            );
+            const timeText = activeOffer
+              ? hasTimedActive
+                ? compactPeriodText(activeOffer.sessions)
+                : '线上'
+              : `${
+                  bucketDays.length > 0 && bucketDays.length <= 3
+                    ? `周${bucketDays.map((d) => dayLabels[d]).join('/')} · `
+                    : ''
+                }${bucket.offers.length}个时间${
+                  bucket.freeCount < bucket.offers.length ? `(${bucket.freeCount}空)` : ''
+                }`;
+
+            const placeText =
+              activeOffer && timeText.length <= 16 ? shortPlace(activeOffer.sessions) : '';
+
+            const tooltipText = activeOffer
+              ? [
+                  ...[...new Set(activeOffer.sessions.map((s) => s.place).filter(Boolean))],
+                  activeOffer.partnerTime
+                    ? `配套${activeOffer.partnerLabel || ''}：${activeOffer.partnerTime}`
+                    : '',
+                  activeOffer.partnerConflicts?.length
+                    ? `配套${activeOffer.partnerLabel || ''}冲突：${activeOffer.partnerConflicts.join('、')}`
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join('；')
+              : `${bucket.teacher} 共 ${bucket.offers.length} 个时间段，点击筛选`;
+
+            return (
+              <div
+                key={bucket.bucketKey}
+                className={`relative rounded-lg transition ${
+                  isDismissed ? 'opacity-45 hover:opacity-80' : ''
+                }`}
+              >
+                <button
+                  type="button"
+                  disabled={isLocked}
+                  title={tooltipText || undefined}
+                  onMouseEnter={() => {
+                    const previewSessions = bucket.offers.flatMap((o) => o.sessions);
+                    if (previewSessions.some((s) => s.weekday > 0)) {
+                      onHoverPreview({
+                        code: item.code,
+                        courseName: item.name,
+                        block: item.block,
+                        name: bucket.option ? `${item.name} · ${bucket.option}` : item.name,
+                        teacher: bucket.teacher,
+                        sessions: previewSessions,
+                        excludeOfferKeys,
+                      });
+                    }
+                  }}
+                  onMouseLeave={() => onHoverPreview(null)}
+                  onClick={() => {
+                    if (isLocked) return;
+                    if (isSingleOffer && singleOffer) {
+                      if (swapOnly) {
+                        if (!isPicked) {
+                          cardMarks.clearDismissCard(cardKey);
+                          onSelectAdminPartner(singleOffer.offerKey, singleOffer.sessions[0]?.rowId);
+                        }
+                      } else if (isPicked) {
+                        onRemoveKey(singleOffer.offerKey);
+                      } else {
+                        cardMarks.clearDismissCard(cardKey);
+                        onSelectKey(singleOffer.offerKey, singleOffer.sessions[0]?.rowId, allowCross);
+                      }
+                    } else {
+                      onSetFocusedTeacherKey(isFocused ? null : bucket.bucketKey);
+                      onSetTeacherDayFilter(0);
+                    }
+                  }}
+                  className={`flex h-full w-full flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors duration-75 ${
+                    isLocked ? 'cursor-default opacity-70' : 'cursor-pointer'
+                  } ${
+                    isPicked
+                      ? 'border-brand bg-brand text-white shadow-2xs'
+                      : isDismissed
+                        ? 'border-line/70 bg-subtle/40 text-muted hover:border-line-strong'
+                        : isFocused
+                          ? 'border-brand bg-brand-soft/80 text-ink ring-1 ring-brand'
+                          : isStarred
+                            ? 'border-amber-300/90 bg-amber-50/45 text-ink hover:border-amber-400'
+                            : allConflict
+                              ? 'border-danger-border/80 bg-danger-soft/30 text-ink hover:border-danger hover:bg-danger-soft/55'
+                              : 'border-line bg-surface text-ink hover:border-brand hover:bg-brand-soft/45'
+                  }`}
+                >
+                  <div
+                    className={`flex items-center justify-between gap-1.5 ${
+                      showCardActions ? 'pr-9' : ''
+                    }`}
+                  >
+                    {bucket.option ? (
+                      <div className="flex min-w-0 items-baseline gap-1.5">
+                        <span className="truncate font-bold leading-tight">{bucket.option}</span>
+                        <span
+                          className={`shrink-0 text-[11px] font-medium leading-tight ${
+                            isPicked ? 'text-white/85' : 'text-muted'
+                          }`}
+                        >
+                          {bucket.teacher}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="truncate font-bold leading-tight">{bucket.teacher}</span>
+                    )}
+                    {isPicked ? (
+                      <Check className="h-3.5 w-3.5 shrink-0" />
+                    ) : !isSingleOffer ? (
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 shrink-0 text-muted transition ${
+                          isFocused ? 'rotate-180 text-brand' : ''
+                        }`}
+                      />
+                    ) : allConflict ? (
+                      <span
+                        className="shrink-0 text-[10px] font-semibold text-danger"
+                        title={
+                          singleOffer?.partnerConflicts?.length
+                            ? `配套${singleOffer.partnerLabel || ''}与 ${singleOffer.partnerConflicts.join('、')} 冲突`
+                            : singleOffer?.conflicts.length
+                              ? `与 ${singleOffer.conflicts.join('、')} 冲突`
+                              : undefined
+                        }
+                      >
+                        {singleOffer && singleOffer.conflicts.length === 0 && singleOffer.partnerConflicts?.length
+                          ? `${singleOffer.partnerLabel || '配套'}撞`
+                          : '撞课'}
+                      </span>
+                    ) : singleOffer?.isCrossCampus && activeTab !== 'online' ? (
+                      <span className="shrink-0 text-[10px] font-medium text-warn">跨区</span>
+                    ) : null}
+                  </div>
+
+                  <div
+                    className={`tabular-nums flex items-center justify-between gap-1.5 text-[11px] leading-tight ${
+                      isPicked
+                        ? 'text-white/95'
+                        : isDismissed
+                          ? 'text-muted'
+                          : allConflict
+                            ? 'text-danger/90'
+                            : hasTimedActive || !isSingleOffer
+                              ? 'font-medium text-brand'
+                              : 'text-muted'
+                    }`}
+                  >
+                    <span className={placeText ? 'shrink-0' : 'truncate'}>{timeText}</span>
+                    {placeText ? (
+                      <span
+                        className={`truncate text-right text-[10px] font-normal ${
+                          isPicked ? 'text-white/75' : 'text-muted'
+                        }`}
+                      >
+                        {placeText}
+                      </span>
+                    ) : null}
+                  </div>
+                </button>
+
+                {showCardActions ? (
+                  <CardActionButtons
+                    isStarred={isStarred}
+                    isDismissed={isDismissed}
+                    topClass="top-1.5"
+                    onToggleStar={() => {
+                      onHoverPreview(null);
+                      cardMarks.toggleStarCard(cardKey);
+                    }}
+                    onToggleDismiss={() => {
+                      onHoverPreview(null);
+                      if (!isDismissed && focusedTeacherKey === bucket.bucketKey) {
+                        onSetFocusedTeacherKey(null);
+                      }
+                      cardMarks.toggleDismissCard(cardKey);
+                    }}
+                  />
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {effectiveTeacherBucket ? (() => {
+        const daysInBucket = [
+          ...new Set(
+            effectiveTeacherBucket.offers
+              .flatMap((o) => o.sessions.map((s) => s.weekday))
+              .filter((d) => d >= 1 && d <= 7),
+          ),
+        ].sort((a, b) => a - b);
+        const dayNames = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+        const baseFilteredOffers = teacherDayFilter
+          ? effectiveTeacherBucket.offers.filter((o) =>
+              o.sessions.some((s) => s.weekday === teacherDayFilter),
+            )
+          : effectiveTeacherBucket.offers;
+        const filteredOffers = [...baseFilteredOffers].sort((a, b) => {
+          const aRank = cardMarks.cardRank(
+            `${itemId}|offer|${a.offerKey}`,
+            selectedKeySet.has(a.offerKey),
+          );
+          const bRank = cardMarks.cardRank(
+            `${itemId}|offer|${b.offerKey}`,
+            selectedKeySet.has(b.offerKey),
+          );
+          return aRank - bRank;
+        });
+
+        return (
+          <div className="space-y-2 rounded-xl border border-brand-border bg-surface p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 font-semibold text-ink">
+                <span>{effectiveTeacherBucket.teacher}</span>
+                {effectiveTeacherBucket.option ? (
+                  <span className="rounded bg-brand-soft px-1.5 py-px text-[11px] text-brand">
+                    {effectiveTeacherBucket.option}
+                  </span>
+                ) : null}
+                <span className="tabular-nums font-normal text-muted">
+                  · {filteredOffers.length} 个时间段
+                </span>
+              </div>
+
+              {daysInBucket.length > 1 ? (
+                <div className="flex flex-wrap items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onSetTeacherDayFilter(0)}
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                      teacherDayFilter === 0
+                        ? 'bg-brand text-white'
+                        : 'bg-subtle text-muted hover:text-ink'
+                    }`}
+                  >
+                    全部
+                  </button>
+                  {daysInBucket.map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => onSetTeacherDayFilter(d)}
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                        teacherDayFilter === d
+                          ? 'bg-brand text-white'
+                          : 'bg-subtle text-muted hover:text-ink'
+                      }`}
+                    >
+                      {dayNames[d]}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              {filteredOffers.map((g) => {
+                const isPicked = selectedKeySet.has(g.offerKey);
+                const hasSelfConflict = g.conflicts.length > 0;
+                const hasPartnerConflict = Boolean(g.partnerConflicts?.length);
+                const hasConflict = !isPicked && (hasSelfConflict || hasPartnerConflict);
+                const placeShort = shortPlace(g.sessions);
+                const fullPlace = [
+                  ...[...new Set(g.sessions.map((s) => s.place).filter(Boolean))],
+                  g.partnerTime ? `配套${g.partnerLabel || ''}：${g.partnerTime}` : '',
+                  hasPartnerConflict
+                    ? `配套${g.partnerLabel || ''}与 ${g.partnerConflicts!.join('、')} 冲突`
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join('；');
+
+                const offerCardKey = `${itemId}|offer|${g.offerKey}`;
+                const isDismissed = !isPicked && cardMarks.dismissedCards.has(offerCardKey);
+                const isStarred = !isPicked && cardMarks.starredCards.has(offerCardKey);
+
+                return (
+                  <div
+                    key={g.offerKey}
+                    className={`relative rounded-lg transition ${
+                      isDismissed ? 'opacity-45 hover:opacity-80' : ''
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      title={fullPlace || undefined}
+                      onMouseEnter={() => {
+                        if (g.sessions.some((s) => s.weekday > 0)) {
+                          onHoverPreview({
+                            code: item.code,
+                            courseName: item.name,
+                            block: item.block,
+                            name: g.option ? `${item.name} · ${g.option}` : item.name,
+                            teacher: g.teacher,
+                            sessions: g.sessions,
+                            excludeOfferKeys,
+                          });
+                        }
+                      }}
+                      onMouseLeave={() => onHoverPreview(null)}
+                      onClick={() => {
+                        if (swapOnly) {
+                          if (!isPicked) {
+                            cardMarks.clearDismissCard(offerCardKey);
+                            onSelectAdminPartner(g.offerKey, g.sessions[0]?.rowId);
+                          }
+                        } else if (isPicked) {
+                          onRemoveKey(g.offerKey);
+                        } else {
+                          cardMarks.clearDismissCard(offerCardKey);
+                          onSelectKey(g.offerKey, g.sessions[0]?.rowId, allowCross);
+                        }
+                      }}
+                      className={`flex h-full w-full flex-col justify-between gap-0.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors duration-75 cursor-pointer ${
+                        isPicked
+                          ? 'border-brand bg-brand text-white'
+                          : isDismissed
+                            ? 'border-line/70 bg-subtle/40 text-muted hover:border-line-strong'
+                            : isStarred
+                              ? 'border-amber-300/90 bg-amber-50/45 text-ink hover:border-amber-400'
+                              : hasConflict
+                                ? 'border-danger-border bg-danger-soft/35 text-ink hover:border-danger'
+                                : 'border-line bg-subtle/50 text-ink hover:border-brand hover:bg-brand-soft/45'
+                      }`}
+                    >
+                      <div
+                        className={`flex items-center justify-between gap-1 ${
+                          !isPicked ? 'pr-9' : ''
+                        }`}
+                      >
+                        <span
+                          className={`tabular-nums truncate font-semibold ${
+                            isPicked ? 'text-white' : isDismissed ? 'text-muted' : 'text-brand'
+                          }`}
+                        >
+                          {compactPeriodText(g.sessions)}
+                        </span>
+                        {isPicked ? (
+                          <Check className="h-3.5 w-3.5 shrink-0" />
+                        ) : hasConflict ? (
+                          <span
+                            title={
+                              hasSelfConflict
+                                ? `与 ${g.conflicts.join('、')} 冲突`
+                                : `配套${g.partnerLabel || ''}与 ${g.partnerConflicts!.join('、')} 冲突`
+                            }
+                            className="shrink-0 text-[10px] font-semibold text-danger"
+                          >
+                            {!hasSelfConflict && hasPartnerConflict
+                              ? `${g.partnerLabel || '配套'}撞`
+                              : '撞课'}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div
+                        className={`truncate text-[10px] ${
+                          isPicked ? 'text-white/85' : 'text-muted'
+                        }`}
+                      >
+                        {placeShort || g.campus || '—'}
+                      </div>
+                    </button>
+
+                    {!isPicked ? (
+                      <CardActionButtons
+                        isStarred={isStarred}
+                        isDismissed={isDismissed}
+                        topClass="top-1"
+                        onToggleStar={() => {
+                          onHoverPreview(null);
+                          cardMarks.toggleStarCard(offerCardKey);
+                        }}
+                        onToggleDismiss={() => {
+                          onHoverPreview(null);
+                          cardMarks.toggleDismissCard(offerCardKey);
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })() : null}
+    </div>
+  );
+}

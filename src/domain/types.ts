@@ -73,36 +73,34 @@ export const CourseDatasetSchema = Schema.Struct({
   meta: Schema.optional(DatasetMetaSchema),
 });
 
-export const DoneCourseSchema = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  credit: Schema.Number,
-  block: Schema.String,
-  note: Schema.String,
-});
-
-export const UserStateSnapshotSchema = Schema.Struct({
-  week: Schema.Number,
-  creditLimit: Schema.optional(Schema.Number),
-  currentClass: Schema.String,
-  requiredSeededClass: Schema.String,
-  lockedKeys: Schema.optional(Schema.Array(Schema.String)),
-  selectedKeys: Schema.Array(Schema.String),
-  selectedRowIds: Schema.Array(Schema.String),
-  hiddenPendingRowIds: Schema.Array(Schema.String),
-  pendingKeys: Schema.Array(Schema.String),
-  selectedMooc: Schema.Array(Schema.String),
-  done: Schema.Array(DoneCourseSchema),
-  req: Schema.Record(Schema.String, Schema.Number),
-});
-
 export type ScheduleRow = typeof ScheduleRowSchema.Type;
 export type GeneralCourse = typeof GeneralCourseSchema.Type;
 export type ClassEntry = typeof ClassEntrySchema.Type;
 export type DatasetMeta = typeof DatasetMetaSchema.Type;
 export type CourseDataset = typeof CourseDatasetSchema.Type;
-export type DoneCourse = typeof DoneCourseSchema.Type;
-export type UserStateSnapshot = typeof UserStateSnapshotSchema.Type;
+
+export interface DoneCourse {
+  readonly id: string;
+  readonly name: string;
+  readonly credit: number;
+  readonly block: string;
+  readonly note: string;
+}
+
+export interface UserStateSnapshot {
+  readonly week: number;
+  readonly creditLimit?: number;
+  readonly currentClass: string;
+  readonly requiredSeededClass: string;
+  readonly lockedKeys?: readonly string[];
+  readonly selectedKeys: readonly string[];
+  readonly selectedRowIds: readonly string[];
+  readonly hiddenPendingRowIds: readonly string[];
+  readonly pendingKeys: readonly string[];
+  readonly selectedMooc: readonly string[];
+  readonly done: readonly DoneCourse[];
+  readonly req: Readonly<Record<string, number>>;
+}
 
 export interface UserState extends Omit<UserStateSnapshot, 'creditLimit' | 'lockedKeys'> {
   readonly creditLimit: number;
@@ -116,9 +114,6 @@ export interface IndexedScheduleRow extends ScheduleRow {
 
 export interface GridScheduleRow extends IndexedScheduleRow {
   readonly _pending: boolean;
-  readonly _pendingGroup?: boolean;
-  readonly _groupRows?: readonly GridScheduleRow[];
-  readonly _groupCount?: number;
   readonly _stack?: number;
   readonly _stackTotal?: number;
 }
@@ -193,5 +188,4 @@ export interface CandidateItem {
   readonly classScoped?: boolean;
   readonly pending?: boolean;
   readonly selected?: boolean;
-  readonly added?: boolean;
 }

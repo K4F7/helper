@@ -45,14 +45,8 @@
 
 .mini-timetable-grid {
   display: grid;
-  grid-template-columns: 24px repeat(5, minmax(0, 1fr));
   grid-template-rows: 24px repeat(13, 27px);
   position: relative;
-}
-
-@page {
-  size: 16in 9in;
-  margin: 0.25in;
 }
 
 @media print {
@@ -62,19 +56,5 @@
 
   .no-print {
     display: none !important;
-  }
-
-  .print-only-full {
-    display: block !important;
-    max-width: none !important;
-    height: auto !important;
-    overflow: visible !important;
-    padding: 0 !important;
-  }
-
-  .timetable-grid {
-    min-width: 0 !important;
-    width: 100% !important;
-    grid-template-rows: 30px repeat(13, 44px) !important;
   }
 }

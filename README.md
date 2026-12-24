@@ -1,10 +1,19 @@
 # 课表助手
 
-基于 **React 19 + TypeScript + Vite + Effect v4 + Tailwind CSS v4 + shadcn/ui（方案 B · 暖纸学术风 · 仅浅色）** 构建的纯静态选课排课工具。
+基于 **React 19 + TypeScript + Vite + Effect v4 + Tailwind CSS v4 + Radix Dialog**（暖纸底 Stone `#fafaf9` + 钴蓝 `#1d4ed8` · 仅浅色）构建的纯静态选课排课工具，部署在 Cloudflare Workers Static Assets（`pick.sein.moe`）。
 
-已彻底移除原单文件 HTML 内置的 Excel 课表数据：
-- **v1 本地自用**：在页面直接上传学校导出的 `.xls` / `.xlsx` 预排课表（已按《262学期预排课表.xls》真实表头与多段上课时间格式适配），浏览器端 SheetJS 解析后缓存至 IndexedDB。
-- **v2 公开托管（Cloudflare Pages / Workers Static Assets）**：支持一键把导入后的 Excel 导出为标准 `.json` 放到云端，并配置 `VITE_REMOTE_DATASET_URL` 作为默认课表源，同时继续允许用户自行上传 Excel 覆盖。
+仓库内不包含学校原始课表或课程库文件：
+- **内置云端 JSON 源**：默认从 `/courses-262.json`（由 `VITE_REMOTE_DATASET_URL` 覆盖，文件被 `.gitignore` 忽略，随静态资源发布）按需拉取预排课表并缓存至浏览器 IndexedDB。
+- **本地上传覆盖**：支持上传 `.xls` / `.xlsx` / `.csv` / `.json`（浏览器端懒加载 SheetJS 解析，CSV 使用 `raw: true`），也支持将已导入数据一键导出为标准 `.json`。
+
+## 功能概览
+
+- **两步引导与严格分级**：先选择/导入课表源，再按年级 → 专业 → 行政班确定当前班级，避免混年级、混专业。
+- **六阶段选课标签页**：`行政预选`（换班/恢复原班、配套理论与实践课联动配对）、`第一轮 · 专业/体育`、`第二轮 · 线下公选`（含四类通识模块筛选）、`网课 · 慕课/外校`（区分校级慕课 `15*` 与尔雅/智慧树 `16*`）、`重修选课`、`其他开放`。
+- **高效筛选与标记**：搜索快捷键 `/`、仅看无冲突/同校区、卡片收藏置顶与排除（`×` 后置变淡）、展开多教师/多时段二级与三级筛选、等价互斥提示（线下 ↔ 校级慕课）。
+- **实时迷你课表与冲突预览**：悬停即时预览（支持替换原班排除）、全学期周次交集检测与 `非本周` 虚线块、跨校区提示、动态显示周六/周日列。
+- **换班与自选清单 + 导出图片**：右下角清单用极简分隔线区分行政换班（`退`/`选`）与自选课，支持一键复制课程编号，弹出 560px 核对窗口并导出 PNG 图片（680px @ 2×，复制或下载）。
+- **学分与规则提醒**：顶部预算条（默认 26 学分上限，支持直接修改）、撤销栈（`Ctrl/Cmd+Z`，最多 30 步）、规则说明与问题反馈入口。
 
 ## 目录结构
 
@@ -14,57 +23,74 @@
 ├── package.json
 ├── vite.config.ts
 ├── tsconfig.json
+├── wrangler.jsonc              # Cloudflare Workers Static Assets 配置（pick.sein.moe）
 ├── docs/
 │   └── data-schema.md          # 标准 JSON Schema 与 262 预排课表列映射说明
 └── src/
     ├── main.tsx                # React 19 入口
-    ├── App.tsx                 # 主工作台布局
-    ├── index.css               # Tailwind v4 + 方案 B（Stone 暖纸学术风）Token 与打印样式
+    ├── App.tsx                 # 主工作台与引导编排（xl 双栏断点）
+    ├── index.css               # Tailwind v4 + Stone/Cobalt Design Tokens
+    ├── lib/
+    │   └── cn.ts               # className 合并工具
     ├── domain/                 # 纯 TypeScript 业务引擎（不依赖 React）
     │   ├── types.ts            # Effect v4 Schema 与领域类型
-    │   ├── constants.ts        # 板块集合、方案 B 柔色课表配色
-    │   ├── format.ts           # 归一化、学分格式化、节次压缩
-    │   ├── classification.ts   # 2024/2026 必修、体育、辅修、网课与板块归类
-    │   ├── classMatch.ts       # 班级与专业精确/模糊匹配
-    │   ├── courseMeta.ts       # 课程标识、教学班分组与课表块堆叠
-    │   ├── risks.ts            # 时间冲突与跨校区风险检测
-    │   └── selector.ts         # 纯函数选课状态机、查询与撤销栈
+    │   ├── constants.ts        # 默认学分上限、板块集合、互斥课号映射
+    │   ├── format.ts           # 归一化、学分格式化、去重工具
+    │   ├── classification.ts   # 必修/体育/辅修/网课/平台/四类通识模块归类
+    │   ├── classMatch.ts       # 年级、专业与行政班匹配及排序
+    │   ├── courseMeta.ts       # 课程标识、教学班键、节次格式化与课表块堆叠
+    │   ├── risks.ts            # 周次重叠冲突与跨校区连续上课检测
+    │   ├── selector.ts         # 数据索引、选课状态机、学分统计与撤销栈
+    │   ├── pairing.ts          # 行政预选配套课（理论/实践）配对与联动换班
+    │   ├── candidates.ts       # 工作流标签页分流、候选聚合、重修与第二轮外专业/跨班候选查询
+    │   └── selectionSummary.ts # 换班/自选核对清单与编号格式化
     ├── services/               # Effect v4 服务层
     │   ├── errors.ts           # Data.TaggedError 结构化错误
     │   ├── excelParser.ts      # SheetJS .xls/.xlsx/.csv/.json 解析与 JSON 导出
-    │   ├── datasetRepo.ts      # Context.Service（IndexedDB + 远程 JSON）
-    │   └── runtime.ts          # ManagedRuntime 与调用入口
+    │   ├── datasetRepo.ts      # Context.Service（IndexedDB + 15s 超时远程 JSON）
+    │   └── runtime.ts          # ManagedRuntime 与 REMOTE_DATASET_URL 入口
     ├── store/
-    │   └── useCourseStore.ts   # React 状态 Hook（localStorage 选课状态 + IndexedDB 课表）
+    │   └── useCourseStore.ts   # React 状态 Hook（localStorage + IndexedDB）
     └── components/
-        ├── ui/                 # 轻量 shadcn/ui 原语（Button/Badge/Input/Dialog/Sheet）
-        ├── TopBar.tsx          # 班级搜索、课程检索、周次切换、导入、撤回、已修、打印
-        ├── Sidebar.tsx         # 学分概览与板块进度手风琴
-        ├── RiskStrip.tsx       # 紧凑单行风险/待选状态条
-        ├── TimetableGrid.tsx   # 主课表（周一至周五 1–13 节）
-        ├── SelectedList.tsx    # 已选课程核对卡片
-        ├── PickerDialog.tsx    # 板块候选选课弹窗
-        ├── DetailSheet.tsx     # 课程详情与多教学班待选抽屉
-        └── ImportDialog.tsx    # Excel/JSON 拖拽导入与云端 JSON 导出弹窗
+        ├── ui/                 # 轻量 Radix/Tailwind 原语（Button/Badge/Input/Dialog/Sheet）
+        ├── catalog/            # CourseCatalog 拆分子模块
+        │   ├── catalogHelpers.tsx      # 分组、时间压缩、网格列宽与导出类型
+        │   ├── useCardMarks.ts         # 卡片收藏/排除 localStorage Hook
+        │   ├── AdminPresetList.tsx     # 行政预选列表、换班/恢复原班、配套联动
+        │   ├── CourseRow.tsx           # 单课与多教师手风琴行
+        │   └── ExpandedClassPicker.tsx # 展开后的教师卡片与时段网格
+        ├── TopBar.tsx          # 班级切换、学分预算条、规则说明、反馈、周次步进
+        ├── OnboardingFlow.tsx  # 首次访问两步引导（导入/预排源 → 年级/专业/班）
+        ├── SetupDialog.tsx     # 切换班级与课表数据管理弹窗
+        ├── CourseCatalog.tsx   # 选课标签页、搜索筛选、分页与列表调度
+        ├── MiniTimetable.tsx   # 右侧迷你周课表、冲突提示与自选/换班清单
+        ├── DetailSheet.tsx     # 课程详情抽屉（含可复制编号与周次）
+        ├── ShareDialog.tsx     # 选课清单图片导出弹窗（Canvas 复制/下载 PNG）
+        └── CopyCodeChip.tsx    # 点击复制课程编号标签
 ```
 
-## 安装与运行
-
-> 本仓库仅编写源码；依赖安装与构建建议在 `nixos`（`/home/dot/Projects/选课器`）或本地执行：
+## 本地开发与构建
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-构建 Cloudflare Pages 静态产物（输出目录 `dist`）：
+类型检查与生产构建（输出 `dist/`）：
 
 ```bash
+pnpm typecheck
 pnpm build
 ```
 
-## 云端托管预置课表（公开版）
+## 部署与预置课表源
 
-1. 在页面导入学校 `.xls` 预排课表后，点击「导入课表 → 导出为标准 JSON（云端托管用）」得到 `courses.json`；
-2. 将 `courses.json` 上传到 Cloudflare R2 或静态目录；
-3. 部署时设置环境变量 `VITE_REMOTE_DATASET_URL=/data/courses.json`（或你的 R2 公共链接）即可默认加载云端课表，同时保留用户自行上传 Excel 覆盖的能力。
+- `public/courses-262.json` 被 `.gitignore` 排除，不会提交到 Git 仓库。
+- 在页面通过「切换班级 → 课表数据 → 导出 JSON」生成标准 JSON，放置到 `public/courses-262.json`（或上传至 R2 / 其他静态源并通过环境变量 `VITE_REMOTE_DATASET_URL` 覆盖）。
+- 使用 Wrangler 部署静态资源至 Cloudflare Workers Static Assets（配置见 `wrangler.jsonc`）：
+
+```bash
+pnpm build && wrangler deploy
+```
+
+> 默认 `fetch(url)` 遵循静态资源 `ETag` / `cache-control: public, max-age=0, must-revalidate` 策略，更新发布后用户刷新即可获取新版本。

@@ -15,7 +15,7 @@ import {
 } from '@/domain/selector';
 import type { GridScheduleRow, IndexedDataset, UserState } from '@/domain/types';
 import { CopyCodeChip } from './CopyCodeChip';
-import type { TimetablePreview } from './CourseCatalog';
+import type { TimetablePreview } from './catalog/catalogHelpers';
 import { ShareDialog } from './ShareDialog';
 
 interface MiniTimetableProps {

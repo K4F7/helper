@@ -1,29 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_CREDIT_LIMIT, STORAGE_KEY } from '@/domain/constants';
+import { applyRestoreAdminPreset, applySelectAdminPartner } from '@/domain/pairing';
 import {
   applyAddKey,
-  applyAddPendingCourse,
-  applyHidePendingRow,
   applyLoadClass,
   applyRemoveKey,
-  applyRemovePendingCourse,
   applyRemoveSelectedRow,
-  applyRestoreAdminPreset,
-  applySelectAdminPartner,
   applySelectKey,
-  applyToggleLockAllAdmin,
-  applyToggleLockKey,
   applyUndo,
   buildIndexedDataset,
   createDefaultState,
   createEmptyDataset,
   keysForClass,
   pushUndo,
-  requiredPendingKeysForClass,
   resolveClassInput,
   takeSnapshot,
 } from '@/domain/selector';
-import type { CandidateFilters, CourseDataset, IndexedDataset, UserState } from '@/domain/types';
+import type { CourseDataset, IndexedDataset, UserState } from '@/domain/types';
 import { exportDatasetToJsonFile } from '@/services/excelParser';
 import {
   REMOTE_DATASET_URL,
@@ -99,14 +92,12 @@ export function useCourseStore() {
   const [datasetLoading, setDatasetLoading] = useState(true);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
-  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
 
   const initialLoaded = useRef<ReturnType<typeof loadPersistedUserState> | null>(null);
   if (initialLoaded.current === null) {
     initialLoaded.current = loadPersistedUserState();
   }
   const [state, setState] = useState<UserState>(() => initialLoaded.current!.state);
-  const [filters, setFilters] = useState<CandidateFilters>({ campus: '', exam: '' });
   const [searchQuery, setSearchQuery] = useState('');
 
   const didMountRef = useRef(false);
@@ -146,10 +137,6 @@ export function useCourseStore() {
     };
   }, []);
 
-  const flashNotice = useCallback((msg: string) => {
-    setNoticeMessage(msg);
-  }, []);
-
   const importFile = useCallback(async (file: File): Promise<boolean> => {
     setImporting(true);
     setImportError(null);
@@ -157,7 +144,6 @@ export function useCourseStore() {
       const parsed: CourseDataset = await runImportAndSaveFile(file);
       setDataset(buildIndexedDataset(parsed));
       setState(createDefaultState());
-      setNoticeMessage(`已导入「${file.name}」，共 ${parsed.schedule.length} 条排课记录`);
       return true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : '导入失败，请检查文件格式';
@@ -176,7 +162,6 @@ export function useCourseStore() {
       const loaded = await runLoadRemoteDataset(url);
       setDataset(buildIndexedDataset(loaded));
       setState(createDefaultState());
-      setNoticeMessage(`已切换至云端课表「${loaded.meta?.label || '默认学期'}」`);
       return true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : '拉取云端课表失败';
@@ -195,7 +180,6 @@ export function useCourseStore() {
     }
     setDataset(buildIndexedDataset(createEmptyDataset()));
     setState(createDefaultState());
-    setNoticeMessage('已清空本地导入的课表数据');
   }, []);
 
   const exportJson = useCallback(() => {
@@ -220,34 +204,10 @@ export function useCourseStore() {
       const trimmed = input.trim();
       if (!trimmed) return null;
       const { resolved, ambiguous } = resolveClassInput(dataset, trimmed);
-      if (ambiguous?.length) {
-        flashNotice(`匹配到多个班级：${ambiguous.slice(0, 4).map((c) => c.name).join(' / ')}`);
-        return null;
-      }
-      if (!resolved) return null;
-
-      const fixed = keysForClass(dataset, resolved);
-      const pending = requiredPendingKeysForClass(dataset, resolved);
-
+      if (ambiguous?.length || !resolved) return null;
       setState((prev) => applyLoadClass(dataset, prev, resolved, append));
-      setNoticeMessage(!fixed.length && !pending.length ? `「${resolved}」无固定必修课` : null);
       return resolved;
     },
-    [dataset, flashNotice],
-  );
-
-  const addPendingCourse = useCallback(
-    (offerKey: string) => setState((prev) => applyAddPendingCourse(dataset, prev, offerKey)),
-    [dataset],
-  );
-
-  const removePendingCourse = useCallback(
-    (offerKey: string) => setState((prev) => applyRemovePendingCourse(dataset, prev, offerKey)),
-    [dataset],
-  );
-
-  const hidePendingRow = useCallback(
-    (rowId: string | number) => setState((prev) => applyHidePendingRow(dataset, prev, rowId)),
     [dataset],
   );
 
@@ -285,16 +245,6 @@ export function useCourseStore() {
     [dataset],
   );
 
-  const toggleLockKey = useCallback(
-    (offerKey: string) => setState((prev) => applyToggleLockKey(dataset, prev, offerKey)),
-    [dataset],
-  );
-
-  const toggleLockAllAdmin = useCallback(
-    () => setState((prev) => applyToggleLockAllAdmin(dataset, prev)),
-    [dataset],
-  );
-
   const addMooc = useCallback((gid: string) => {
     setState((prev) => {
       if (prev.selectedMooc.includes(gid)) return prev;
@@ -314,41 +264,6 @@ export function useCourseStore() {
     }));
   }, []);
 
-  const addDone = useCallback((item: { name: string; credit: number; block: string; note: string }) => {
-    const cleanName = item.name.trim();
-    if (!cleanName || !item.credit) return false;
-    setState((prev) => ({
-      ...prev,
-      history: pushUndo(prev),
-      done: [
-        ...prev.done,
-        {
-          id: Date.now().toString(36),
-          name: cleanName,
-          credit: item.credit,
-          block: item.block,
-          note: item.note.trim(),
-        },
-      ],
-    }));
-    return true;
-  }, []);
-
-  const delDone = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      history: pushUndo(prev),
-      done: prev.done.filter((x) => x.id !== id),
-    }));
-  }, []);
-
-  const setBlockReq = useCallback((block: string, reqCredit: number) => {
-    setState((prev) => ({
-      ...prev,
-      req: { ...prev.req, [block]: reqCredit },
-    }));
-  }, []);
-
   const undo = useCallback(() => {
     setState((prev) => applyUndo(prev));
   }, []);
@@ -359,11 +274,7 @@ export function useCourseStore() {
     importing,
     importError,
     setImportError,
-    noticeMessage,
-    setNoticeMessage,
     state,
-    filters,
-    setFilters,
     searchQuery,
     setSearchQuery,
     remoteUrl: REMOTE_DATASET_URL,
@@ -374,22 +285,14 @@ export function useCourseStore() {
     setWeek,
     setCreditLimit,
     loadClassByInput,
-    addPendingCourse,
-    removePendingCourse,
-    hidePendingRow,
     selectKey,
     selectAdminPartner,
     restoreAdminPreset,
     addKey,
     removeKey,
-    toggleLockKey,
-    toggleLockAllAdmin,
     removeSelectedRow,
     addMooc,
     removeMooc,
-    addDone,
-    delDone,
-    setBlockReq,
     undo,
   };
 }

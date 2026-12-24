@@ -1,5 +1,5 @@
 import { DAYS } from './constants';
-import { isPeRow, rowBlock, rowOptionLabel } from './classification';
+import { isPeRow, rowOptionLabel } from './classification';
 import { uniq } from './format';
 import type { GridScheduleRow, IndexedScheduleRow, ScheduleRow, SessionPart } from './types';
 
@@ -93,62 +93,6 @@ export function sessionParts(row: ScheduleRow): SessionPart {
     start: Number(row.start) || 0,
     end: Number(row.end) || 0,
   };
-}
-
-export function dedupeRows<T extends ScheduleRow>(list: readonly T[]): T[] {
-  const map = new Map<string, T>();
-  for (const row of list) {
-    map.set([row.offerKey, row.periodRaw, row.place].join('|'), row);
-  }
-  return [...map.values()];
-}
-
-function pendingSlotGroupKey(row: GridScheduleRow): string {
-  return [
-    row._pending ? 'pending' : 'selected',
-    row.weekday,
-    row.start,
-    row.end,
-    row.code || '',
-    row.name || '',
-    rowBlock(row),
-  ].join('|');
-}
-
-export function groupPendingBlocks(blocks: readonly GridScheduleRow[]): GridScheduleRow[] {
-  const groups = new Map<string, GridScheduleRow[]>();
-  const out: GridScheduleRow[] = [];
-
-  for (const row of blocks) {
-    if (!row._pending) {
-      out.push(row);
-      continue;
-    }
-    const key = pendingSlotGroupKey(row);
-    const list = groups.get(key) ?? [];
-    list.push(row);
-    groups.set(key, list);
-  }
-
-  for (const group of groups.values()) {
-    if (group.length === 1) {
-      out.push(group[0]);
-      continue;
-    }
-    const first = group[0];
-    out.push({
-      ...first,
-      _pendingGroup: true,
-      _groupRows: group,
-      _groupCount: group.length,
-      id: group.map((r) => r.id).join(','),
-      offerKey: group.map((r) => r.offerKey).join(','),
-      teacher: uniq(group.map((r) => r.teacher)).slice(0, 3).join('、'),
-      place: uniq(group.map((r) => r.place)).slice(0, 2).join('、'),
-    });
-  }
-
-  return out;
 }
 
 export function assignBlockStacks(blocks: readonly GridScheduleRow[]): GridScheduleRow[] {

@@ -1,12 +1,13 @@
 import { Monitor } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { CourseCatalog, type TimetablePreview } from '@/components/CourseCatalog';
+import { CourseCatalog } from '@/components/CourseCatalog';
+import type { TimetablePreview } from '@/components/catalog/catalogHelpers';
 import { DetailSheet, type DetailDrawerState } from '@/components/DetailSheet';
 import { MiniTimetable } from '@/components/MiniTimetable';
 import { OnboardingFlow } from '@/components/OnboardingFlow';
 import { SetupDialog } from '@/components/SetupDialog';
 import { TopBar } from '@/components/TopBar';
-import type { WorkflowTab } from '@/domain/selector';
+import type { WorkflowTab } from '@/domain/candidates';
 import { useCourseStore } from '@/store/useCourseStore';
 
 export function App() {
@@ -142,8 +143,6 @@ export function App() {
         dataset={store.dataset}
         state={store.state}
         onClose={() => setDrawer({ kind: 'closed' })}
-        onSelectKey={store.selectKey}
-        onHidePendingRow={store.hidePendingRow}
         onRemoveSelectedRow={store.removeSelectedRow}
       />
 

@@ -46,8 +46,6 @@ export function generalModuleShortLabel(block: string | undefined): string {
   return GENERAL_MODULE_SHORT_MAP.get(String(block || '').trim()) || '';
 }
 
-export type WorkflowGroup = 'locked' | 'round1' | 'round2' | 'online';
-
 export function isMajorElectiveRow(row: Pick<ScheduleRow, 'category' | 'block'>): boolean {
   const cat = String(row.category || '');
   return (
@@ -143,10 +141,6 @@ export function blockTitle(block: string): string {
   return block === '其他' ? '其他课程' : block;
 }
 
-export function isUnavailableGeneral(course: Pick<GeneralCourse, 'remark'>): boolean {
-  return /不再纳入选课系统供学生选修/.test(String(course.remark || ''));
-}
-
 export function isRequiredCourse(row: Pick<ScheduleRow, 'category'>): boolean {
   const cat = String(row.category || '');
   return cat.includes('必修') && !cat.includes('选修') && !cat.includes('任选');
@@ -184,7 +178,7 @@ export function isRequiredAutoCourse(row: ScheduleRow): boolean {
 
 export type BlockScopeMode = 'open' | 'major' | 'class';
 
-export function blockScopeMode(block: string): BlockScopeMode {
+function blockScopeMode(block: string): BlockScopeMode {
   if (OPEN_CHOICE_BLOCKS.has(block)) return 'open';
   if (MAJOR_CHOICE_BLOCKS.has(block)) return 'major';
   return 'class';
@@ -200,10 +194,6 @@ export function isOnlineRows(rows: readonly ScheduleRow[]): boolean {
     .map((r) => [r.name, r.category, r.method, r.classText, r.place].join(' '))
     .join(' ');
   return /MOOC|慕课|网课|网络课程|线上|在线/.test(text);
-}
-
-export function deliveryLabel(item: Pick<CandidateItem, 'online' | 'webType'>): string {
-  return item.online ? item.webType || '线上' : '线下';
 }
 
 export function hasTimedRows(rows: readonly ScheduleRow[]): boolean {
