@@ -808,7 +808,8 @@ export function CourseCatalog({
                 : 'hover:bg-subtle/60'
           }`}
         >
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate text-[13px] font-semibold text-ink">{item.name}</span>
             {activeTab !== 'online' && isMooc ? (
               <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
@@ -1143,7 +1144,7 @@ export function CourseCatalog({
 
       {/* Column Header */}
       <div className={`grid ${TABLE_GRID_COLS} items-center gap-3 border-b border-line bg-subtle/40 px-4 py-1.5 text-[11px] font-medium text-muted`}>
-        <span>课程</span>
+        <span className="pl-5">课程</span>
         <span>教师</span>
         <span>{activeTab === 'online' ? '类型' : '时间'}</span>
         <span className="text-right">状态</span>
@@ -1265,7 +1266,9 @@ export function CourseCatalog({
                         ) : (
                           <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" />
                         )
-                      ) : null}
+                      ) : (
+                        <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      )}
                       <span className="truncate text-[13px] font-semibold text-ink">{o.name}</span>
                       <span className="tabular-nums shrink-0 rounded-md border border-line bg-subtle px-1.5 py-px text-[11px] font-bold text-ink">
                         {fmtCredit(o.credit)}分
