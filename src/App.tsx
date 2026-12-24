@@ -1,5 +1,5 @@
 import { Monitor } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { CourseCatalog, type TimetablePreview } from '@/components/CourseCatalog';
 import { DetailSheet, type DetailDrawerState } from '@/components/DetailSheet';
 import { MiniTimetable } from '@/components/MiniTimetable';
@@ -17,6 +17,10 @@ export function App() {
   const [drawer, setDrawer] = useState<DetailDrawerState>({ kind: 'closed' });
   const [setupOpen, setSetupOpen] = useState(false);
   const [bypassMobileNotice, setBypassMobileNotice] = useState(false);
+  const handleOpenSetup = useCallback(() => {
+    store.setImportError(null);
+    setSetupOpen(true);
+  }, [store.setImportError]);
 
   // Ctrl/Cmd + Z undo shortcut
   useEffect(() => {
@@ -83,15 +87,12 @@ export function App() {
       <TopBar
         dataset={store.dataset}
         state={store.state}
-        onOpenSetup={() => {
-          store.setImportError(null);
-          setSetupOpen(true);
-        }}
+        onOpenSetup={handleOpenSetup}
         onSetWeek={store.setWeek}
         onSetCreditLimit={store.setCreditLimit}
       />
 
-      <main className="mx-auto grid max-w-[1680px] grid-cols-1 gap-3 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <main className="mx-auto grid max-w-[1680px] grid-cols-1 gap-3 px-4 py-3 xl:grid-cols-[minmax(0,1fr)_380px]">
         <CourseCatalog
           dataset={store.dataset}
           state={store.state}
@@ -105,6 +106,7 @@ export function App() {
           onAddMooc={store.addMooc}
           onRemoveMooc={store.removeMooc}
           onSelectAdminPartner={store.selectAdminPartner}
+          onRestoreAdminPreset={store.restoreAdminPreset}
           onHoverPreview={setHoveredPreview}
         />
 
@@ -131,6 +133,9 @@ export function App() {
       <SetupDialog
         open={setupOpen}
         currentClass={store.state.currentClass}
+        hasSelectedCourses={
+          store.state.selectedKeys.length > 0 || store.state.selectedMooc.length > 0
+        }
         dataset={store.dataset}
         importing={store.importing}
         error={store.importError}

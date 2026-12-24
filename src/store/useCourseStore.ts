@@ -8,6 +8,7 @@ import {
   applyRemoveKey,
   applyRemovePendingCourse,
   applyRemoveSelectedRow,
+  applyRestoreAdminPreset,
   applySelectAdminPartner,
   applySelectKey,
   applyToggleLockAllAdmin,
@@ -127,9 +128,7 @@ export function useCourseStore() {
     try {
       const parsed: CourseDataset = await runImportAndSaveFile(file);
       setDataset(buildIndexedDataset(parsed));
-      if (dataset.schedule.length === 0) {
-        setState(createDefaultState());
-      }
+      setState(createDefaultState());
       setNoticeMessage(`已导入「${file.name}」，共 ${parsed.schedule.length} 条排课记录`);
       return true;
     } catch (err) {
@@ -139,7 +138,7 @@ export function useCourseStore() {
     } finally {
       setImporting(false);
     }
-  }, [dataset.schedule.length]);
+  }, []);
 
   const loadRemote = useCallback(async (url = REMOTE_DATASET_URL) => {
     if (!url) return false;
@@ -148,9 +147,7 @@ export function useCourseStore() {
     try {
       const loaded = await runLoadRemoteDataset(url);
       setDataset(buildIndexedDataset(loaded));
-      if (dataset.schedule.length === 0) {
-        setState(createDefaultState());
-      }
+      setState(createDefaultState());
       setNoticeMessage(`已切换至云端课表「${loaded.meta?.label || '默认学期'}」`);
       return true;
     } catch (err) {
@@ -160,7 +157,7 @@ export function useCourseStore() {
     } finally {
       setImporting(false);
     }
-  }, [dataset.schedule.length]);
+  }, []);
 
   const clearDataset = useCallback(async () => {
     await runClearLocalDataset();
@@ -200,16 +197,11 @@ export function useCourseStore() {
       const fixed = keysForClass(dataset, resolved);
       const pending = requiredPendingKeysForClass(dataset, resolved);
 
-      if (!append && state.selectedKeys.length > 0) {
-        const ok = window.confirm('覆盖当前课表？');
-        if (!ok) return null;
-      }
-
       setState((prev) => applyLoadClass(dataset, prev, resolved, append));
       setNoticeMessage(!fixed.length && !pending.length ? `「${resolved}」无固定必修课` : null);
       return resolved;
     },
-    [dataset, flashNotice, state.selectedKeys.length],
+    [dataset, flashNotice],
   );
 
   const addPendingCourse = useCallback(
@@ -252,6 +244,12 @@ export function useCourseStore() {
   const selectAdminPartner = useCallback(
     (offerKey: string, rowId?: string | number) =>
       setState((prev) => applySelectAdminPartner(dataset, prev, offerKey, rowId)),
+    [dataset],
+  );
+
+  const restoreAdminPreset = useCallback(
+    (presetOfferKey: string) =>
+      setState((prev) => applyRestoreAdminPreset(dataset, prev, presetOfferKey)),
     [dataset],
   );
 
@@ -349,6 +347,7 @@ export function useCourseStore() {
     hidePendingRow,
     selectKey,
     selectAdminPartner,
+    restoreAdminPreset,
     addKey,
     removeKey,
     toggleLockKey,

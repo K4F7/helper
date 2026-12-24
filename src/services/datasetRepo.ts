@@ -99,7 +99,7 @@ export const BrowserDatasetRepositoryLive = Layer.succeed(DatasetRepository, {
   loadRemote: (url) =>
     Effect.gen(function* () {
       const response = yield* Effect.tryPromise({
-        try: () => fetch(url, { cache: 'no-store' }),
+        try: () => fetch(url),
         catch: (cause) => new RemoteDatasetError({ message: `拉取云端课表失败：${url}`, cause }),
       });
 

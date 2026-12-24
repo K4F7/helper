@@ -1,8 +1,15 @@
 import { blockTitle, examLabel, isOnlineRows, rowBlock, rowOptionLabel } from '@/domain/classification';
 import { formatPeriod, teachingClassKey } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
-import { rowAllowedForActiveClass, teachingClassRows, unlockedAdminCourseIds } from '@/domain/selector';
+import { formatCourseCode } from '@/domain/selectionSummary';
+import {
+  findScheduleRowById,
+  rowAllowedForActiveClass,
+  teachingClassRows,
+  unlockedAdminCourseIds,
+} from '@/domain/selector';
 import type { IndexedDataset, IndexedScheduleRow, UserState } from '@/domain/types';
+import { CopyCodeChip } from './CopyCodeChip';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Sheet } from './ui/sheet';
@@ -36,13 +43,14 @@ export function DetailSheet({
   }
 
   if (drawer.kind === 'row') {
-    const row = dataset.schedule.find((x) => String(x.id) === String(drawer.rowId));
+    const row = findScheduleRowById(dataset, drawer.rowId);
     if (!row) return null;
 
     const isSelected = state.selectedKeys.includes(row.offerKey);
     const isLocked = state.lockedKeys.includes(row.offerKey);
     const opt = rowOptionLabel(row);
     const exam = examLabel({ exam: row.exam || '', category: row.category, online: isOnlineRows([row]) });
+    const codeStr = formatCourseCode(row.code, String(row.classCode || '').trim());
 
     return (
       <Sheet
@@ -51,7 +59,16 @@ export function DetailSheet({
         title={opt ? `${row.name} · ${opt}` : row.name}
         subtitle={`${row.teacher || '—'} · ${fmtCredit(row.credit)}学分`}
       >
-        <dl className="grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-xs">
+        <dl className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-xs">
+          <dt className="text-muted">编号</dt>
+          <dd className="m-0">
+            {codeStr ? (
+              <CopyCodeChip code={codeStr} />
+            ) : (
+              <span className="text-muted">—</span>
+            )}
+          </dd>
+
           <dt className="text-muted">教师</dt>
           <dd className="m-0 font-semibold text-ink">{row.teacher || '—'}</dd>
 
@@ -60,6 +77,9 @@ export function DetailSheet({
 
           <dt className="text-muted">时间</dt>
           <dd className="tabular-nums m-0 font-semibold text-brand">{formatPeriod(row)}</dd>
+
+          <dt className="text-muted">周次</dt>
+          <dd className="tabular-nums m-0 text-ink">{row.weeksRaw ? `${row.weeksRaw}周` : '未标明'}</dd>
 
           <dt className="text-muted">地点</dt>
           <dd className="m-0 text-ink">{[row.campus, row.place].filter(Boolean).join(' · ') || '—'}</dd>

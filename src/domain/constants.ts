@@ -102,11 +102,11 @@ export const SCHEME_B_TYPE_PALETTES: Record<string, CourseTypePalette> = {
     sub: '#e11d48',
   },
   language: {
-    bg: '#f0fdfa',
-    border: '#99f6e4',
-    bar: '#14b8a6',
-    text: '#134e4a',
-    sub: '#0f766e',
+    bg: '#eff6ff',
+    border: '#bfdbfe',
+    bar: '#3b82f6',
+    text: '#1e3a8a',
+    sub: '#1d4ed8',
   },
   politics: {
     bg: '#fff7ed',

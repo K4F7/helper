@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, CloudDownload, FileSpreadsheet, Search, Upload } from 'lucide-react';
+import { ArrowLeft, Check, CloudDownload, FileSpreadsheet, Search, Upload, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { parseClassMeta } from '@/domain/classMatch';
 import { classHits } from '@/domain/selector';
@@ -272,8 +272,18 @@ export function OnboardingFlow({
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder={`在 ${effectiveGrade} 级中搜索专业或班级`}
-                      className="h-9 pl-8 text-xs"
+                      className={query ? 'h-9 pl-8 pr-8 text-xs' : 'h-9 pl-8 text-xs'}
                     />
+                    {query ? (
+                      <button
+                        type="button"
+                        onClick={() => setQuery('')}
+                        aria-label="清空搜索"
+                        className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded text-muted hover:bg-subtle hover:text-ink cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
               </div>

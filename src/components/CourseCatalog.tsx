@@ -1,27 +1,28 @@
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { AlertTriangle, Check, ChevronDown, ChevronRight, RotateCcw, Search, Star, X } from 'lucide-react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   examLabel,
   isExternalOnlineCode,
   isOnlineRows,
   isSchoolMoocCode,
 } from '@/domain/classification';
-import { DEFAULT_CREDIT_LIMIT, EXTERNAL_ONLINE_CREDIT_LIMIT } from '@/domain/constants';
+import { DEFAULT_CREDIT_LIMIT, EQUIVALENT_COURSE_PAIRS, EXTERNAL_ONLINE_CREDIT_LIMIT } from '@/domain/constants';
 import { compactRows, courseIdentity, formatPeriod, sessionParts } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
 import {
   adminCourseCandidate,
   directSelectCandidate,
   EMPTY_FILTERS,
-  findEquivalentDuplicate,
   findMatchingPartnerOffering,
   findPairedAdminCourse,
   findSessionConflicts,
+  isCrossScopeSelectedOffering,
   keysForClass,
   primaryCampusForState,
   retakeCandidates,
   round2ExtraCandidates,
   selectedExternalOnlineCredits,
+  selectedOfferings,
   selectedRows,
   selectedStats,
   workflowCandidates,
@@ -52,6 +53,7 @@ interface CourseCatalogProps {
   onAddMooc: (gid: string) => void;
   onRemoveMooc: (gid: string) => void;
   onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
+  onRestoreAdminPreset: (presetOfferKey: string) => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
 }
 
@@ -206,11 +208,24 @@ function renderExamTag(exam: string) {
 }
 
 const TABLE_GRID_COLS =
-  'grid-cols-[minmax(180px,1.35fr)_136px_minmax(130px,0.9fr)_172px]';
+  'grid-cols-[minmax(180px,1.35fr)_132px_minmax(120px,0.85fr)_236px]';
 const ROW_ACTION_BTN =
   'inline-flex h-7 w-[64px] shrink-0 items-center justify-center rounded-lg border text-xs font-semibold transition';
+const DISMISSED_CARDS_KEY = 'course-helper-v4:dismissed-cards';
+const STARRED_CARDS_KEY = 'course-helper-v4:starred-cards';
 
-export function CourseCatalog({
+function loadStringSet(storageKey: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export const CourseCatalog = memo(function CourseCatalog({
   dataset,
   state,
   activeTab,
@@ -223,6 +238,7 @@ export function CourseCatalog({
   onAddMooc,
   onRemoveMooc,
   onSelectAdminPartner,
+  onRestoreAdminPreset,
   onHoverPreview,
 }: CourseCatalogProps) {
   const [hideConflicts, setHideConflicts] = useState(false);
@@ -233,6 +249,108 @@ export function CourseCatalog({
   const [sportFilter, setSportFilter] = useState<string>('');
   const [teacherDayFilter, setTeacherDayFilter] = useState<number>(0);
   const [round2ExtraLimit, setRound2ExtraLimit] = useState(80);
+  const [dismissedCards, setDismissedCards] = useState<Set<string>>(() =>
+    loadStringSet(DISMISSED_CARDS_KEY),
+  );
+  const [starredCards, setStarredCards] = useState<Set<string>>(() =>
+    loadStringSet(STARRED_CARDS_KEY),
+  );
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DISMISSED_CARDS_KEY, JSON.stringify([...dismissedCards]));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [dismissedCards]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STARRED_CARDS_KEY, JSON.stringify([...starredCards]));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [starredCards]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = document.activeElement as HTMLElement | null;
+      const tag = (el?.tagName || '').toUpperCase();
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || el?.isContentEditable) return;
+      if (activeTab === 'locked' || !searchInputRef.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const input = searchInputRef.current;
+      window.setTimeout(() => {
+        input.focus();
+        input.select();
+      }, 0);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [activeTab]);
+
+  const toggleDismissCard = (cardKey: string) => {
+    const removing = dismissedCards.has(cardKey);
+    setDismissedCards((prev) => {
+      const next = new Set(prev);
+      if (removing) next.delete(cardKey);
+      else next.add(cardKey);
+      return next;
+    });
+    if (!removing && starredCards.has(cardKey)) {
+      setStarredCards((prev) => {
+        if (!prev.has(cardKey)) return prev;
+        const next = new Set(prev);
+        next.delete(cardKey);
+        return next;
+      });
+    }
+  };
+
+  const toggleStarCard = (cardKey: string) => {
+    const removing = starredCards.has(cardKey);
+    setStarredCards((prev) => {
+      const next = new Set(prev);
+      if (removing) next.delete(cardKey);
+      else next.add(cardKey);
+      return next;
+    });
+    if (!removing && dismissedCards.has(cardKey)) {
+      setDismissedCards((prev) => {
+        if (!prev.has(cardKey)) return prev;
+        const next = new Set(prev);
+        next.delete(cardKey);
+        return next;
+      });
+    }
+  };
+
+  const clearDismissCard = (cardKey: string) => {
+    setDismissedCards((prev) => {
+      if (!prev.has(cardKey)) return prev;
+      const next = new Set(prev);
+      next.delete(cardKey);
+      return next;
+    });
+  };
+
+  const restoreAllDismissedInCourse = (coursePrefix: string) => {
+    setDismissedCards((prev) => {
+      let changed = false;
+      const next = new Set<string>();
+      for (const k of prev) {
+        if (k.startsWith(coursePrefix)) {
+          changed = true;
+        } else {
+          next.add(k);
+        }
+      }
+      return changed ? next : prev;
+    });
+  };
 
   const stats = useMemo(
     () => selectedStats(dataset, state),
@@ -252,6 +370,26 @@ export function CourseCatalog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [dataset, state.selectedKeys, state.selectedRowIds],
   );
+  const selectedKeySet = useMemo(() => new Set(state.selectedKeys), [state.selectedKeys]);
+  const selectedMoocSet = useMemo(() => new Set(state.selectedMooc), [state.selectedMooc]);
+  const equivalentDupMap = useMemo(() => {
+    const map = new Map<string, string>();
+    const pickedOffers = selectedOfferings(dataset, state);
+    if (!pickedOffers.length) return map;
+    const byCode = new Map<string, string>();
+    for (const o of pickedOffers) {
+      const c = o.code.trim();
+      if (c && !byCode.has(c)) byCode.set(c, o.name);
+    }
+    for (const [a, b] of EQUIVALENT_COURSE_PAIRS) {
+      const nameA = byCode.get(a);
+      const nameB = byCode.get(b);
+      if (nameA && !map.has(b)) map.set(b, nameA);
+      if (nameB && !map.has(a)) map.set(a, nameB);
+    }
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataset, state.selectedKeys]);
   const mainCampus = useMemo(
     () => primaryCampusForState(dataset, state),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -279,14 +417,13 @@ export function CourseCatalog({
       });
   }, [dataset, state.currentClass, state.lockedKeys]);
 
-  const tabCounts = useMemo(
+  const staticTabCounts = useMemo(
     () => {
       const r1 = workflowCandidates(dataset, state, 'round1', '', EMPTY_FILTERS);
       const r2 = workflowCandidates(dataset, state, 'round2', '', EMPTY_FILTERS);
       const on = workflowCandidates(dataset, state, 'online', '', EMPTY_FILTERS);
       const on15 = on.filter((item) => isSchoolMoocCode(item.code)).length;
       const on16 = on.filter((item) => isExternalOnlineCode(item.code)).length;
-      const rk = retakeCandidates(dataset, state, '');
       const op = round2ExtraCandidates(dataset, state, '');
       return {
         round1: r1.length,
@@ -294,27 +431,30 @@ export function CourseCatalog({
         online: on.length,
         online15: on15,
         online16: on16,
-        retake: rk.length,
         open: op.length,
       };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      dataset,
-      state.currentClass,
-      state.lockedKeys,
-      state.selectedKeys,
-      state.selectedRowIds,
-      state.pendingKeys,
-    ],
+    [dataset, state.currentClass, state.lockedKeys],
   );
 
-  const candidates = useMemo(
-    () => {
-      if (activeTab === 'locked') return [];
-      if (activeTab === 'retake') {
-        return retakeCandidates(dataset, state, searchQuery);
+  const retakeCount = useMemo(() => {
+    const ids = new Set<string>();
+    for (const k of state.selectedKeys) {
+      const o = dataset.offerMap.get(k);
+      if (o && isCrossScopeSelectedOffering(dataset, state, o)) {
+        ids.add(courseIdentity(o));
       }
+    }
+    return ids.size;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataset, state.currentClass, state.lockedKeys, state.selectedKeys]);
+
+  const tabCounts = { ...staticTabCounts, retake: retakeCount };
+
+  const staticCandidates = useMemo(
+    () => {
+      if (activeTab === 'locked' || activeTab === 'retake') return [];
       if (activeTab === 'open') {
         return round2ExtraCandidates(dataset, state, searchQuery);
       }
@@ -325,18 +465,16 @@ export function CourseCatalog({
       );
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      activeTab,
-      dataset,
-      onlineFilter,
-      searchQuery,
-      state.currentClass,
-      state.lockedKeys,
-      state.selectedKeys,
-      state.selectedRowIds,
-      state.pendingKeys,
-    ],
+    [activeTab, dataset, onlineFilter, searchQuery, state.currentClass, state.lockedKeys],
   );
+
+  const retakeList = useMemo(
+    () => (activeTab === 'retake' ? retakeCandidates(dataset, state, searchQuery) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeTab, dataset, searchQuery, state.currentClass, state.lockedKeys, state.selectedKeys],
+  );
+
+  const candidates = activeTab === 'retake' ? retakeList : staticCandidates;
 
   const dupOnlineNames = useMemo(() => {
     const dups = new Set<string>();
@@ -370,10 +508,25 @@ export function CourseCatalog({
           ? teacherBuckets.find((b) => b.bucketKey === focusedTeacherKey && b.offers.length > 1) ?? null
           : null;
 
-    const displayedBuckets =
+    const itemId = courseIdentity(item);
+    const coursePrefix = `${itemId}|`;
+    const baseBuckets =
       sportFilter && distinctOptions.length > 0
         ? teacherBuckets.filter((b) => b.option === sportFilter)
         : teacherBuckets;
+    const cardRank = (key: string, picked: boolean) => {
+      if (starredCards.has(key)) return -1;
+      if (!picked && dismissedCards.has(key)) return 1;
+      return 0;
+    };
+    const displayedBuckets = [...baseBuckets].sort((a, b) => {
+      const aRank = cardRank(`${itemId}|${a.bucketKey}`, Boolean(a.pickedOffer));
+      const bRank = cardRank(`${itemId}|${b.bucketKey}`, Boolean(b.pickedOffer));
+      return aRank - bRank;
+    });
+    const dismissedInCourseCount = [...dismissedCards].filter((k) =>
+      k.startsWith(coursePrefix),
+    ).length;
 
     if (teacherBuckets.length === 0) {
       return (
@@ -385,34 +538,51 @@ export function CourseCatalog({
 
     return (
       <div className="space-y-2.5 border-t border-line/60 bg-subtle/45 px-4 py-3">
-        {/* Inline quick-filter bar: Sport filter pills (for PE) */}
-        {distinctOptions.length > 1 ? (
-          <div className="flex flex-wrap items-center gap-1 text-[11px]">
-            <button
-              type="button"
-              onClick={() => setSportFilter('')}
-              className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
-                sportFilter === ''
-                  ? 'bg-brand text-white'
-                  : 'border border-line bg-surface text-muted hover:text-ink'
-              }`}
-            >
-              全部 ({teacherBuckets.length})
-            </button>
-            {distinctOptions.map((optName) => (
+        {/* Inline quick-filter bar: Sport filter pills (for PE) + Restore all dismissed */}
+        {distinctOptions.length > 1 || dismissedInCourseCount > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1">
+              {distinctOptions.length > 1 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setSportFilter('')}
+                    className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
+                      sportFilter === ''
+                        ? 'bg-brand text-white'
+                        : 'border border-line bg-surface text-muted hover:text-ink'
+                    }`}
+                  >
+                    全部 ({teacherBuckets.length})
+                  </button>
+                  {distinctOptions.map((optName) => (
+                    <button
+                      key={optName}
+                      type="button"
+                      onClick={() => setSportFilter(sportFilter === optName ? '' : optName)}
+                      className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
+                        sportFilter === optName
+                          ? 'bg-brand text-white'
+                          : 'border border-line bg-surface text-ink hover:border-brand/60'
+                      }`}
+                    >
+                      {optName}
+                    </button>
+                  ))}
+                </>
+              ) : null}
+            </div>
+
+            {dismissedInCourseCount > 0 ? (
               <button
-                key={optName}
                 type="button"
-                onClick={() => setSportFilter(sportFilter === optName ? '' : optName)}
-                className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
-                  sportFilter === optName
-                    ? 'bg-brand text-white'
-                    : 'border border-line bg-surface text-ink hover:border-brand/60'
-                }`}
+                onClick={() => restoreAllDismissedInCourse(coursePrefix)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-muted transition hover:border-brand hover:text-brand cursor-pointer"
               >
-                {optName}
+                <RotateCcw className="h-3 w-3" />
+                <span>已排除 {dismissedInCourseCount} · 全部恢复</span>
               </button>
-            ))}
+            ) : null}
           </div>
         ) : null}
 
@@ -427,6 +597,10 @@ export function CourseCatalog({
               const isFocused = effectiveTeacherBucket?.bucketKey === bucket.bucketKey;
               const isLocked = !swapOnly && Boolean(singleOffer && lockedSet.has(singleOffer.offerKey));
               const allConflict = !isPicked && bucket.freeCount === 0;
+              const cardKey = `${itemId}|${bucket.bucketKey}`;
+              const isDismissed = !isPicked && !isLocked && dismissedCards.has(cardKey);
+              const isStarred = !isPicked && !isLocked && starredCards.has(cardKey);
+              const showCardActions = !isPicked && !isLocked;
 
               const dayLabels = ['', '一', '二', '三', '四', '五', '六', '日'];
               const bucketDays = [
@@ -470,118 +644,184 @@ export function CourseCatalog({
                 : `${bucket.teacher} 共 ${bucket.offers.length} 个时间段，点击筛选`;
 
               return (
-                <button
+                <div
                   key={bucket.bucketKey}
-                  type="button"
-                  disabled={isLocked}
-                  title={tooltipText || undefined}
-                  onMouseEnter={() => {
-                    const previewSessions = bucket.offers.flatMap((o) => o.sessions);
-                    if (previewSessions.some((s) => s.weekday > 0)) {
-                      onHoverPreview({
-                        code: item.code,
-                        courseName: item.name,
-                        block: item.block,
-                        name: bucket.option ? `${item.name} · ${bucket.option}` : item.name,
-                        teacher: bucket.teacher,
-                        sessions: previewSessions,
-                      });
-                    }
-                  }}
-                  onMouseLeave={() => onHoverPreview(null)}
-                  onClick={() => {
-                    if (isLocked) return;
-                    if (isSingleOffer && singleOffer) {
-                      if (swapOnly) {
-                        if (!isPicked) onSelectAdminPartner(singleOffer.offerKey, singleOffer.sessions[0]?.rowId);
-                      } else if (isPicked) {
-                        onRemoveKey(singleOffer.offerKey);
-                      } else {
-                        onSelectKey(singleOffer.offerKey, singleOffer.sessions[0]?.rowId, allowCross);
-                      }
-                    } else {
-                      setFocusedTeacherKey(isFocused ? null : bucket.bucketKey);
-                      setTeacherDayFilter(0);
-                    }
-                  }}
-                  className={`flex flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition ${
-                    isLocked ? 'cursor-default opacity-70' : 'cursor-pointer'
-                  } ${
-                    isPicked
-                      ? 'border-brand bg-brand text-white shadow-2xs'
-                      : isFocused
-                        ? 'border-brand bg-brand-soft/80 text-ink ring-1 ring-brand'
-                        : allConflict
-                          ? 'border-danger-border/80 bg-danger-soft/30 text-ink hover:border-danger hover:bg-danger-soft/55'
-                          : 'border-line bg-surface text-ink hover:border-brand hover:bg-brand-soft/45'
+                  className={`relative rounded-lg transition ${
+                    isDismissed ? 'opacity-45 hover:opacity-80' : ''
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-1.5">
-                    {bucket.option ? (
-                      <div className="flex min-w-0 items-baseline gap-1.5">
-                        <span className="truncate font-bold leading-tight">{bucket.option}</span>
-                        <span
-                          className={`shrink-0 text-[11px] font-medium leading-tight ${
-                            isPicked ? 'text-white/85' : 'text-muted'
-                          }`}
-                        >
-                          {bucket.teacher}
-                        </span>
-                      </div>
-                    ) : (
-                      <span className="truncate font-bold leading-tight">{bucket.teacher}</span>
-                    )}
-                    {isPicked ? (
-                      <Check className="h-3.5 w-3.5 shrink-0" />
-                    ) : !isSingleOffer ? (
-                      <ChevronDown
-                        className={`h-3.5 w-3.5 shrink-0 text-muted transition ${
-                          isFocused ? 'rotate-180 text-brand' : ''
-                        }`}
-                      />
-                    ) : allConflict ? (
-                      <span
-                        className="shrink-0 text-[10px] font-semibold text-danger"
-                        title={
-                          singleOffer?.partnerConflicts?.length
-                            ? `配套${singleOffer.partnerLabel || ''}与 ${singleOffer.partnerConflicts.join('、')} 冲突`
-                            : singleOffer?.conflicts.length
-                              ? `与 ${singleOffer.conflicts.join('、')} 冲突`
-                              : undefined
+                  <button
+                    type="button"
+                    disabled={isLocked}
+                    title={tooltipText || undefined}
+                    onMouseEnter={() => {
+                      const previewSessions = bucket.offers.flatMap((o) => o.sessions);
+                      if (previewSessions.some((s) => s.weekday > 0)) {
+                        onHoverPreview({
+                          code: item.code,
+                          courseName: item.name,
+                          block: item.block,
+                          name: bucket.option ? `${item.name} · ${bucket.option}` : item.name,
+                          teacher: bucket.teacher,
+                          sessions: previewSessions,
+                        });
+                      }
+                    }}
+                    onMouseLeave={() => onHoverPreview(null)}
+                    onClick={() => {
+                      if (isLocked) return;
+                      if (isSingleOffer && singleOffer) {
+                        if (swapOnly) {
+                          if (!isPicked) {
+                            clearDismissCard(cardKey);
+                            onSelectAdminPartner(singleOffer.offerKey, singleOffer.sessions[0]?.rowId);
+                          }
+                        } else if (isPicked) {
+                          onRemoveKey(singleOffer.offerKey);
+                        } else {
+                          clearDismissCard(cardKey);
+                          onSelectKey(singleOffer.offerKey, singleOffer.sessions[0]?.rowId, allowCross);
                         }
-                      >
-                        {singleOffer && singleOffer.conflicts.length === 0 && singleOffer.partnerConflicts?.length
-                          ? `${singleOffer.partnerLabel || '配套'}撞`
-                          : '撞课'}
-                      </span>
-                    ) : singleOffer?.isCrossCampus && activeTab !== 'online' ? (
-                      <span className="shrink-0 text-[10px] font-medium text-warn">跨区</span>
-                    ) : null}
-                  </div>
-
-                  <div
-                    className={`tabular-nums flex items-center justify-between gap-1.5 text-[11px] leading-tight ${
+                      } else {
+                        setFocusedTeacherKey(isFocused ? null : bucket.bucketKey);
+                        setTeacherDayFilter(0);
+                      }
+                    }}
+                    className={`flex h-full w-full flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors duration-75 ${
+                      isLocked ? 'cursor-default opacity-70' : 'cursor-pointer'
+                    } ${
                       isPicked
-                        ? 'text-white/95'
-                        : allConflict
-                          ? 'text-danger/90'
-                          : hasTimedActive || !isSingleOffer
-                            ? 'font-medium text-brand'
-                            : 'text-muted'
+                        ? 'border-brand bg-brand text-white shadow-2xs'
+                        : isDismissed
+                          ? 'border-line/70 bg-subtle/40 text-muted hover:border-line-strong'
+                          : isFocused
+                            ? 'border-brand bg-brand-soft/80 text-ink ring-1 ring-brand'
+                            : isStarred
+                              ? 'border-amber-300/90 bg-amber-50/45 text-ink hover:border-amber-400'
+                              : allConflict
+                                ? 'border-danger-border/80 bg-danger-soft/30 text-ink hover:border-danger hover:bg-danger-soft/55'
+                                : 'border-line bg-surface text-ink hover:border-brand hover:bg-brand-soft/45'
                     }`}
                   >
-                    <span className={placeText ? 'shrink-0' : 'truncate'}>{timeText}</span>
-                    {placeText ? (
-                      <span
-                        className={`truncate text-right text-[10px] font-normal ${
-                          isPicked ? 'text-white/75' : 'text-muted'
+                    <div
+                      className={`flex items-center justify-between gap-1.5 ${
+                        showCardActions ? 'pr-9' : ''
+                      }`}
+                    >
+                      {bucket.option ? (
+                        <div className="flex min-w-0 items-baseline gap-1.5">
+                          <span className="truncate font-bold leading-tight">{bucket.option}</span>
+                          <span
+                            className={`shrink-0 text-[11px] font-medium leading-tight ${
+                              isPicked ? 'text-white/85' : 'text-muted'
+                            }`}
+                          >
+                            {bucket.teacher}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="truncate font-bold leading-tight">{bucket.teacher}</span>
+                      )}
+                      {isPicked ? (
+                        <Check className="h-3.5 w-3.5 shrink-0" />
+                      ) : !isSingleOffer ? (
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 shrink-0 text-muted transition ${
+                            isFocused ? 'rotate-180 text-brand' : ''
+                          }`}
+                        />
+                      ) : allConflict ? (
+                        <span
+                          className="shrink-0 text-[10px] font-semibold text-danger"
+                          title={
+                            singleOffer?.partnerConflicts?.length
+                              ? `配套${singleOffer.partnerLabel || ''}与 ${singleOffer.partnerConflicts.join('、')} 冲突`
+                              : singleOffer?.conflicts.length
+                                ? `与 ${singleOffer.conflicts.join('、')} 冲突`
+                                : undefined
+                          }
+                        >
+                          {singleOffer && singleOffer.conflicts.length === 0 && singleOffer.partnerConflicts?.length
+                            ? `${singleOffer.partnerLabel || '配套'}撞`
+                            : '撞课'}
+                        </span>
+                      ) : singleOffer?.isCrossCampus && activeTab !== 'online' ? (
+                        <span className="shrink-0 text-[10px] font-medium text-warn">跨区</span>
+                      ) : null}
+                    </div>
+
+                    <div
+                      className={`tabular-nums flex items-center justify-between gap-1.5 text-[11px] leading-tight ${
+                        isPicked
+                          ? 'text-white/95'
+                          : isDismissed
+                            ? 'text-muted'
+                            : allConflict
+                              ? 'text-danger/90'
+                              : hasTimedActive || !isSingleOffer
+                                ? 'font-medium text-brand'
+                                : 'text-muted'
+                      }`}
+                    >
+                      <span className={placeText ? 'shrink-0' : 'truncate'}>{timeText}</span>
+                      {placeText ? (
+                        <span
+                          className={`truncate text-right text-[10px] font-normal ${
+                            isPicked ? 'text-white/75' : 'text-muted'
+                          }`}
+                        >
+                          {placeText}
+                        </span>
+                      ) : null}
+                    </div>
+                  </button>
+
+                  {showCardActions ? (
+                    <div className="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onHoverPreview(null);
+                          toggleStarCard(cardKey);
+                        }}
+                        title={isStarred ? '取消备选收藏' : '收藏备选（置顶）'}
+                        aria-label={isStarred ? '取消备选收藏' : '收藏备选（置顶）'}
+                        className={`grid h-4 w-4 place-items-center rounded transition cursor-pointer ${
+                          isStarred
+                            ? 'text-amber-500 hover:bg-amber-100/70'
+                            : 'text-muted/35 hover:bg-subtle hover:text-amber-500'
                         }`}
                       >
-                        {placeText}
-                      </span>
-                    ) : null}
-                  </div>
-                </button>
+                        <Star className={`h-3 w-3 ${isStarred ? 'fill-amber-400' : ''}`} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onHoverPreview(null);
+                          if (!isDismissed && focusedTeacherKey === bucket.bucketKey) {
+                            setFocusedTeacherKey(null);
+                          }
+                          toggleDismissCard(cardKey);
+                        }}
+                        title={isDismissed ? '恢复显示' : '排除（移到末尾）'}
+                        aria-label={isDismissed ? '恢复显示' : '排除（移到末尾）'}
+                        className={`grid h-4 w-4 place-items-center rounded transition cursor-pointer ${
+                          isDismissed
+                            ? 'text-muted hover:bg-surface hover:text-ink'
+                            : 'text-muted/45 hover:bg-subtle hover:text-danger'
+                        }`}
+                      >
+                        {isDismissed ? (
+                          <RotateCcw className="h-3 w-3" />
+                        ) : (
+                          <X className="h-3 w-3" />
+                        )}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
               );
             })}
           </div>
@@ -597,11 +837,22 @@ export function CourseCatalog({
             ),
           ].sort((a, b) => a - b);
           const dayNames = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-          const filteredOffers = teacherDayFilter
+          const baseFilteredOffers = teacherDayFilter
             ? effectiveTeacherBucket.offers.filter((o) =>
                 o.sessions.some((s) => s.weekday === teacherDayFilter),
               )
             : effectiveTeacherBucket.offers;
+          const filteredOffers = [...baseFilteredOffers].sort((a, b) => {
+            const aRank = cardRank(
+              `${itemId}|offer|${a.offerKey}`,
+              state.selectedKeys.includes(a.offerKey),
+            );
+            const bRank = cardRank(
+              `${itemId}|offer|${b.offerKey}`,
+              state.selectedKeys.includes(b.offerKey),
+            );
+            return aRank - bRank;
+          });
 
           return (
             <div className="space-y-2 rounded-xl border border-brand-border bg-surface p-3">
@@ -666,74 +917,139 @@ export function CourseCatalog({
                     .filter(Boolean)
                     .join('；');
 
+                  const offerCardKey = `${itemId}|offer|${g.offerKey}`;
+                  const isDismissed = !isPicked && dismissedCards.has(offerCardKey);
+                  const isStarred = !isPicked && starredCards.has(offerCardKey);
+
                   return (
-                    <button
+                    <div
                       key={g.offerKey}
-                      type="button"
-                      title={fullPlace || undefined}
-                      onMouseEnter={() => {
-                        if (g.sessions.some((s) => s.weekday > 0)) {
-                          onHoverPreview({
-                            code: item.code,
-                            courseName: item.name,
-                            block: item.block,
-                            name: g.option ? `${item.name} · ${g.option}` : item.name,
-                            teacher: g.teacher,
-                            sessions: g.sessions,
-                          });
-                        }
-                      }}
-                      onMouseLeave={() => onHoverPreview(null)}
-                      onClick={() => {
-                        if (swapOnly) {
-                          if (!isPicked) onSelectAdminPartner(g.offerKey, g.sessions[0]?.rowId);
-                        } else if (isPicked) {
-                          onRemoveKey(g.offerKey);
-                        } else {
-                          onSelectKey(g.offerKey, g.sessions[0]?.rowId, allowCross);
-                        }
-                      }}
-                      className={`flex flex-col justify-between gap-0.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
-                        isPicked
-                          ? 'border-brand bg-brand text-white'
-                          : hasConflict
-                            ? 'border-danger-border bg-danger-soft/35 text-ink hover:border-danger'
-                            : 'border-line bg-subtle/50 text-ink hover:border-brand hover:bg-brand-soft/45'
+                      className={`relative rounded-lg transition ${
+                        isDismissed ? 'opacity-45 hover:opacity-80' : ''
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1">
-                        <span
-                          className={`tabular-nums truncate font-semibold ${
-                            isPicked ? 'text-white' : 'text-brand'
-                          }`}
-                        >
-                          {compactPeriodText(g.sessions)}
-                        </span>
-                        {isPicked ? (
-                          <Check className="h-3.5 w-3.5 shrink-0" />
-                        ) : hasConflict ? (
-                          <span
-                            title={
-                              hasSelfConflict
-                                ? `与 ${g.conflicts.join('、')} 冲突`
-                                : `配套${g.partnerLabel || ''}与 ${g.partnerConflicts!.join('、')} 冲突`
+                      <button
+                        type="button"
+                        title={fullPlace || undefined}
+                        onMouseEnter={() => {
+                          if (g.sessions.some((s) => s.weekday > 0)) {
+                            onHoverPreview({
+                              code: item.code,
+                              courseName: item.name,
+                              block: item.block,
+                              name: g.option ? `${item.name} · ${g.option}` : item.name,
+                              teacher: g.teacher,
+                              sessions: g.sessions,
+                            });
+                          }
+                        }}
+                        onMouseLeave={() => onHoverPreview(null)}
+                        onClick={() => {
+                          if (swapOnly) {
+                            if (!isPicked) {
+                              clearDismissCard(offerCardKey);
+                              onSelectAdminPartner(g.offerKey, g.sessions[0]?.rowId);
                             }
-                            className="shrink-0 text-[10px] font-semibold text-danger"
-                          >
-                            {!hasSelfConflict && hasPartnerConflict
-                              ? `${g.partnerLabel || '配套'}撞`
-                              : '撞课'}
-                          </span>
-                        ) : null}
-                      </div>
-                      <div
-                        className={`truncate text-[10px] ${
-                          isPicked ? 'text-white/85' : 'text-muted'
+                          } else if (isPicked) {
+                            onRemoveKey(g.offerKey);
+                          } else {
+                            clearDismissCard(offerCardKey);
+                            onSelectKey(g.offerKey, g.sessions[0]?.rowId, allowCross);
+                          }
+                        }}
+                        className={`flex h-full w-full flex-col justify-between gap-0.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors duration-75 cursor-pointer ${
+                          isPicked
+                            ? 'border-brand bg-brand text-white'
+                            : isDismissed
+                              ? 'border-line/70 bg-subtle/40 text-muted hover:border-line-strong'
+                              : isStarred
+                                ? 'border-amber-300/90 bg-amber-50/45 text-ink hover:border-amber-400'
+                                : hasConflict
+                                  ? 'border-danger-border bg-danger-soft/35 text-ink hover:border-danger'
+                                  : 'border-line bg-subtle/50 text-ink hover:border-brand hover:bg-brand-soft/45'
                         }`}
                       >
-                        {placeShort || g.campus || '—'}
-                      </div>
-                    </button>
+                        <div
+                          className={`flex items-center justify-between gap-1 ${
+                            !isPicked ? 'pr-9' : ''
+                          }`}
+                        >
+                          <span
+                            className={`tabular-nums truncate font-semibold ${
+                              isPicked ? 'text-white' : isDismissed ? 'text-muted' : 'text-brand'
+                            }`}
+                          >
+                            {compactPeriodText(g.sessions)}
+                          </span>
+                          {isPicked ? (
+                            <Check className="h-3.5 w-3.5 shrink-0" />
+                          ) : hasConflict ? (
+                            <span
+                              title={
+                                hasSelfConflict
+                                  ? `与 ${g.conflicts.join('、')} 冲突`
+                                  : `配套${g.partnerLabel || ''}与 ${g.partnerConflicts!.join('、')} 冲突`
+                              }
+                              className="shrink-0 text-[10px] font-semibold text-danger"
+                            >
+                              {!hasSelfConflict && hasPartnerConflict
+                                ? `${g.partnerLabel || '配套'}撞`
+                                : '撞课'}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div
+                          className={`truncate text-[10px] ${
+                            isPicked ? 'text-white/85' : 'text-muted'
+                          }`}
+                        >
+                          {placeShort || g.campus || '—'}
+                        </div>
+                      </button>
+
+                      {!isPicked ? (
+                        <div className="absolute right-1.5 top-1 z-10 flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onHoverPreview(null);
+                              toggleStarCard(offerCardKey);
+                            }}
+                            title={isStarred ? '取消备选收藏' : '收藏备选（置顶）'}
+                            aria-label={isStarred ? '取消备选收藏' : '收藏备选（置顶）'}
+                            className={`grid h-4 w-4 place-items-center rounded transition cursor-pointer ${
+                              isStarred
+                                ? 'text-amber-500 hover:bg-amber-100/70'
+                                : 'text-muted/35 hover:bg-surface/80 hover:text-amber-500'
+                            }`}
+                          >
+                            <Star className={`h-3 w-3 ${isStarred ? 'fill-amber-400' : ''}`} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onHoverPreview(null);
+                              toggleDismissCard(offerCardKey);
+                            }}
+                            title={isDismissed ? '恢复显示' : '排除（移到末尾）'}
+                            aria-label={isDismissed ? '恢复显示' : '排除（移到末尾）'}
+                            className={`grid h-4 w-4 place-items-center rounded transition cursor-pointer ${
+                              isDismissed
+                                ? 'text-muted hover:bg-surface hover:text-ink'
+                                : 'text-muted/45 hover:bg-surface/80 hover:text-danger'
+                            }`}
+                          >
+                            {isDismissed ? (
+                              <RotateCcw className="h-3 w-3" />
+                            ) : (
+                              <X className="h-3 w-3" />
+                            )}
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
                   );
                 })}
               </div>
@@ -751,11 +1067,11 @@ export function CourseCatalog({
     const exam = examLabel(item);
     const isExt = isExternalOnlineCode(item.code);
     const isMooc = isSchoolMoocCode(item.code);
-    const dupEquivalent = findEquivalentDuplicate(dataset, state, item.code);
+    const dupEquivalent = equivalentDupMap.get(item.code.trim()) ?? null;
 
     const allGroups = groupByOffer(item, pickedRows, mainCampus, lockedSet);
     const visibleGroups = allGroups.filter((g) => {
-      const isPicked = state.selectedKeys.includes(g.offerKey);
+      const isPicked = selectedKeySet.has(g.offerKey);
       if (isPicked) return true;
       if (hideConflicts && g.conflicts.length > 0) return false;
       if (sameCampusOnly && activeTab !== 'online' && g.isCrossCampus) return false;
@@ -764,8 +1080,10 @@ export function CourseCatalog({
 
     if (allGroups.length > 0 && visibleGroups.length === 0) return null;
 
-    const pickedGroup = visibleGroups.find((g) => state.selectedKeys.includes(g.offerKey));
-    const alreadySelected = Boolean(pickedGroup || item.selected || item.added);
+    const pickedGroup = visibleGroups.find((g) => selectedKeySet.has(g.offerKey));
+    const isDirectSelected = isDirect && selectedKeySet.has(item.key);
+    const isGeneralAdded = item.kind === 'general' && selectedMoocSet.has(item.key);
+    const alreadySelected = Boolean(pickedGroup || isDirectSelected || isGeneralAdded);
     const exceedsCap = !alreadySelected && item.credit > remainingCredits;
     const exceedsExtCap =
       isExt && !alreadySelected && extOnlineCredits + item.credit > EXTERNAL_ONLINE_CREDIT_LIMIT;
@@ -809,7 +1127,7 @@ export function CourseCatalog({
             }
           }}
           onMouseLeave={() => onHoverPreview(null)}
-          className={`grid ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-xs transition ${
+          className={`grid min-h-[48px] ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-xs transition ${
             alreadySelected
               ? 'bg-brand-soft/45'
               : dupEquivalent || hasConflict
@@ -901,10 +1219,10 @@ export function CourseCatalog({
                 type="button"
                 onClick={() => {
                   if (item.kind === 'general') {
-                    if (item.added) onRemoveMooc(item.key);
+                    if (isGeneralAdded) onRemoveMooc(item.key);
                     else onAddMooc(item.key);
                   } else if (isDirect) {
-                    if (item.selected) onRemoveKey(item.key);
+                    if (isDirectSelected) onRemoveKey(item.key);
                     else onAddKey(item.key, allowCross);
                   } else if (single) {
                     if (alreadySelected) onRemoveKey(single.offerKey);
@@ -950,7 +1268,7 @@ export function CourseCatalog({
               setTeacherDayFilter(0);
             }
           }}
-          className={`grid w-full ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-left text-xs transition hover:bg-subtle/60 cursor-pointer`}
+          className={`grid min-h-[48px] w-full ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-left text-xs transition hover:bg-subtle/60 cursor-pointer`}
         >
           <div className="flex min-w-0 items-center gap-1.5">
             {isExpanded ? (
@@ -1013,11 +1331,7 @@ export function CourseCatalog({
                 <Check className="h-3 w-3" />
                 已选
               </span>
-            ) : (
-              <span className={`${ROW_ACTION_BTN} border-line bg-subtle font-medium text-muted`}>
-                {isExpanded ? '收起' : '展开'}
-              </span>
-            )}
+            ) : null}
           </div>
         </button>
 
@@ -1036,7 +1350,7 @@ export function CourseCatalog({
   ];
 
   return (
-    <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xs lg:h-[calc(100vh-64px)]">
+    <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xs xl:h-[calc(100vh-64px)]">
       {/* Official Workflow Tabs */}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-subtle/60 px-3 py-2">
         {tabs.map((t) => {
@@ -1082,15 +1396,29 @@ export function CourseCatalog({
           <div className="relative w-full max-w-xs">
             <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
             <Input
+              ref={searchInputRef}
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder={
                 activeTab === 'retake'
-                  ? '搜课程名 / 代码 / 老师（如 微积分II）'
-                  : '搜课程 / 老师'
+                  ? '搜课程名 / 代码 / 老师（按 / 聚焦）'
+                  : '搜课程 / 老师（按 / 聚焦）'
               }
-              className="pl-8"
+              className={searchQuery ? 'pl-8 pr-7' : 'pl-8'}
             />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onSearchChange('');
+                  searchInputRef.current?.focus();
+                }}
+                aria-label="清空搜索"
+                className="absolute right-2 top-1.5 grid h-5 w-5 place-items-center rounded text-muted hover:bg-subtle hover:text-ink cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
           </div>
 
           {activeTab === 'online' ? (
@@ -1189,23 +1517,48 @@ export function CourseCatalog({
               const isSwapped = Boolean(currentPickedKey && currentPickedKey !== o.offerKey);
 
               const paired = findPairedAdminCourse(dataset, state, o, currentOffer);
-              const partnerOffer = paired?.matchedOffering ?? null;
-              const partnerRows = partnerOffer ? compactRows(partnerOffer.rows) : [];
-              const partnerSessions = partnerRows.map(sessionParts);
-              const partnerConflicts =
-                partnerOffer && paired && !paired.isMatched
-                  ? findSessionConflicts(pickedRows, partnerSessions, {
-                      offerKey: paired.partnerCurrentOffering?.offerKey ?? partnerOffer.offerKey,
-                      code: partnerOffer.code,
-                      name: partnerOffer.name,
-                      block: partnerOffer.block,
-                    })
+              const partnerCurrent = paired?.partnerCurrentOffering ?? null;
+              const partnerIsSwapped = Boolean(
+                paired && partnerCurrent && partnerCurrent.offerKey !== paired.partnerPreset.offerKey,
+              );
+              const selfIdx = currentPickedKey ? state.selectedKeys.indexOf(currentPickedKey) : -1;
+              const partnerIdx = partnerCurrent
+                ? state.selectedKeys.indexOf(partnerCurrent.offerKey)
+                : -1;
+              const selfShouldFollow = Boolean(
+                paired &&
+                  !paired.isMatched &&
+                  partnerCurrent &&
+                  ((!isSwapped && partnerIsSwapped) ||
+                    (isSwapped && partnerIsSwapped && partnerIdx > selfIdx) ||
+                    !currentOffer),
+              );
+              const syncTargetOffer =
+                selfShouldFollow && partnerCurrent
+                  ? findMatchingPartnerOffering(dataset, partnerCurrent, o)
+                  : null;
+              const syncRows = syncTargetOffer ? compactRows(syncTargetOffer.rows) : [];
+              const syncSessions = syncRows.map(sessionParts);
+              const syncConflicts =
+                syncTargetOffer
+                  ? findSessionConflicts(
+                      pickedRows.filter((r) => r.offerKey !== currentOffer?.offerKey),
+                      syncSessions,
+                      {
+                        offerKey: syncTargetOffer.offerKey,
+                        code: syncTargetOffer.code,
+                        name: syncTargetOffer.name,
+                        block: syncTargetOffer.block,
+                      },
+                    )
                   : [];
-              const partnerTimeStr = partnerRows.length
-                ? [...new Set(partnerRows.map((r) => formatPeriod(r)))].join(' / ')
+              const syncTimeStr = syncRows.length
+                ? [...new Set(syncRows.map((r) => formatPeriod(r)))].join(' / ')
                 : '无固定';
-              const partnerClassCode = String(partnerOffer?.rows[0]?.classCode || '').trim();
-              const needsPartnerSync = Boolean(paired && partnerOffer && !paired.isMatched);
+              const syncClassCode = String(syncTargetOffer?.rows[0]?.classCode || '').trim();
+              const selfKindLabel = paired && !paired.partnerIsPractice ? '实践' : '理论';
+              const partnerClassCode = String(partnerCurrent?.rows[0]?.classCode || '').trim();
+              const needsPartnerSync = Boolean(selfShouldFollow && syncTargetOffer);
 
               const siblingItem = adminCourseCandidate(dataset, state, o);
               const baseSiblingGroups = groupByOffer(siblingItem, pickedRows, mainCampus, lockedSet);
@@ -1271,7 +1624,7 @@ export function CourseCatalog({
                   key={o.offerKey}
                   className={isSwapped ? 'bg-brand-soft/30' : ''}
                 >
-                  <div className={`grid ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-xs`}>
+                  <div className={`grid min-h-[48px] ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-xs`}>
                     <div
                       onClick={() => {
                         if (!canSwap) return;
@@ -1330,24 +1683,35 @@ export function CourseCatalog({
                         </span>
                       ) : null}
                       {currentOffer ? (
-                        canSwap ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setExpandedKey(isExpanded ? null : adminRowKey);
-                              setFocusedTeacherKey(null);
-                              setSportFilter('');
-                              setTeacherDayFilter(0);
-                            }}
-                            className={`${ROW_ACTION_BTN} cursor-pointer ${
-                              isExpanded
-                                ? 'border-brand bg-brand-soft text-brand'
-                                : 'border-line bg-subtle text-ink hover:border-brand hover:text-brand'
-                            }`}
-                          >
-                            {isExpanded ? '收起' : '换班'}
-                          </button>
-                        ) : null
+                        <>
+                          {isSwapped ? (
+                            <button
+                              type="button"
+                              onClick={() => onRestoreAdminPreset(o.offerKey)}
+                              className="h-7 shrink-0 rounded-lg border border-line bg-surface px-2 text-xs font-medium text-muted transition hover:border-ink hover:text-ink cursor-pointer"
+                            >
+                              恢复原班
+                            </button>
+                          ) : null}
+                          {canSwap ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExpandedKey(isExpanded ? null : adminRowKey);
+                                setFocusedTeacherKey(null);
+                                setSportFilter('');
+                                setTeacherDayFilter(0);
+                              }}
+                              className={`${ROW_ACTION_BTN} cursor-pointer ${
+                                isExpanded
+                                  ? 'border-brand bg-brand-soft text-brand'
+                                  : 'border-line bg-subtle text-ink hover:border-brand hover:text-brand'
+                              }`}
+                            >
+                              {isExpanded ? '收起' : '换班'}
+                            </button>
+                          ) : null}
+                        </>
                       ) : (
                         <>
                           <button
@@ -1368,8 +1732,8 @@ export function CourseCatalog({
                           </button>
                           <button
                             type="button"
-                            onClick={() => onAddKey(o.offerKey)}
-                            className="h-7 rounded-lg border border-line bg-surface px-2 text-xs font-medium text-muted transition hover:border-ink hover:text-ink cursor-pointer"
+                            onClick={() => onRestoreAdminPreset(o.offerKey)}
+                            className="h-7 shrink-0 rounded-lg border border-line bg-surface px-2 text-xs font-medium text-muted transition hover:border-ink hover:text-ink cursor-pointer"
                           >
                             恢复原班
                           </button>
@@ -1378,17 +1742,17 @@ export function CourseCatalog({
                     </div>
                   </div>
 
-                  {needsPartnerSync && paired && partnerOffer ? (
+                  {needsPartnerSync && paired && syncTargetOffer ? (
                     <div
                       onMouseEnter={() => {
-                        if (partnerSessions.some((s) => s.weekday > 0)) {
+                        if (syncSessions.some((s) => s.weekday > 0)) {
                           onHoverPreview({
-                            code: partnerOffer.code,
-                            courseName: partnerOffer.name,
-                            block: partnerOffer.block,
-                            name: partnerOffer.name,
-                            teacher: partnerOffer.teacher,
-                            sessions: partnerSessions,
+                            code: syncTargetOffer.code,
+                            courseName: syncTargetOffer.name,
+                            block: syncTargetOffer.block,
+                            name: syncTargetOffer.name,
+                            teacher: syncTargetOffer.teacher,
+                            sessions: syncSessions,
                           });
                         }
                       }}
@@ -1396,20 +1760,15 @@ export function CourseCatalog({
                       className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-border/50 bg-brand-soft/45 px-4 py-2 text-xs"
                     >
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span className="font-semibold text-brand">
-                          同班{paired.partnerIsPractice ? '实践' : '理论'}
-                        </span>
+                        <span className="font-semibold text-brand">同班{selfKindLabel}</span>
                         <span className="font-medium text-ink">
-                          {partnerOffer.name}
+                          {syncTargetOffer.teacher || '—'}
+                          {syncClassCode ? `（${syncClassCode}）` : ''}
                         </span>
-                        <span className="text-muted">
-                          {partnerOffer.teacher || '—'}
-                          {partnerClassCode ? `（${partnerClassCode}）` : ''}
-                        </span>
-                        <span className="tabular-nums text-brand">{partnerTimeStr}</span>
-                        {partnerConflicts.length > 0 ? (
+                        <span className="tabular-nums text-brand">{syncTimeStr}</span>
+                        {syncConflicts.length > 0 ? (
                           <span
-                            title={`与 ${partnerConflicts.join('、')} 冲突`}
+                            title={`与 ${syncConflicts.join('、')} 冲突`}
                             className="rounded bg-danger-soft px-1.5 py-0.5 text-[10px] font-semibold text-danger"
                           >
                             撞课
@@ -1420,13 +1779,11 @@ export function CourseCatalog({
                       <button
                         type="button"
                         onClick={() =>
-                          onSelectAdminPartner(partnerOffer.offerKey, partnerOffer.rows[0]?.id)
+                          onSelectAdminPartner(syncTargetOffer.offerKey, syncTargetOffer.rows[0]?.id)
                         }
                         className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-brand px-2.5 text-xs font-semibold text-white transition hover:bg-brand-hover cursor-pointer"
                       >
-                        {paired.partnerCurrentOffering
-                          ? `切换至同班${paired.partnerIsPractice ? '实践' : '理论'}`
-                          : `选同班${paired.partnerIsPractice ? '实践' : '理论'}`}
+                        {currentOffer ? '切换同班' : '选同班'}
                       </button>
                     </div>
                   ) : null}
@@ -1481,4 +1838,4 @@ export function CourseCatalog({
       </div>
     </section>
   );
-}
+});

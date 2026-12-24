@@ -1,4 +1,4 @@
-import { ArrowLeft, CloudDownload, Download, FileSpreadsheet, Search, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, CloudDownload, Download, FileSpreadsheet, Search, Trash2, Upload, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { parseClassMeta } from '@/domain/classMatch';
 import { classHits } from '@/domain/selector';
@@ -12,6 +12,7 @@ interface SetupDialogProps {
   open: boolean;
   initialTab?: 'class' | 'data';
   currentClass: string;
+  hasSelectedCourses: boolean;
   dataset: IndexedDataset;
   importing: boolean;
   error: string | null;
@@ -35,6 +36,7 @@ export function SetupDialog({
   open,
   initialTab = 'class',
   currentClass,
+  hasSelectedCourses,
   dataset,
   importing,
   error,
@@ -51,6 +53,8 @@ export function SetupDialog({
   const [selectedMajor, setSelectedMajor] = useState('');
   const [query, setQuery] = useState('');
   const [dragging, setDragging] = useState(false);
+  const [pendingClass, setPendingClass] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [prevOpen, setPrevOpen] = useState(open);
@@ -61,6 +65,8 @@ export function SetupDialog({
       setSelectedGrade(parseClassMeta(currentClass).grade);
       setSelectedMajor('');
       setQuery('');
+      setPendingClass(null);
+      setConfirmClear(false);
     }
   }
 
@@ -114,6 +120,10 @@ export function SetupDialog({
   const activeMajorGroup = majorGroups.find((g) => g.major === selectedMajor) ?? null;
 
   const handlePickClass = (name: string) => {
+    if (hasSelectedCourses && currentClass && name !== currentClass) {
+      setPendingClass(name);
+      return;
+    }
     onSelectClass(name, false);
     onClose();
   };
@@ -197,8 +207,18 @@ export function SetupDialog({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={`在 ${effectiveGrade} 级中搜索专业或班级`}
-                  className="pl-8"
+                  className={query ? 'pl-8 pr-7' : 'pl-8'}
                 />
+                {query ? (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    aria-label="清空搜索"
+                    className="absolute right-2 top-1.5 grid h-5 w-5 place-items-center rounded text-muted hover:bg-subtle hover:text-ink cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
               </div>
             )}
           </div>
@@ -260,6 +280,29 @@ export function SetupDialog({
               </div>
             )}
           </div>
+          {pendingClass ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-warn-border bg-warn-soft px-4 py-2.5 text-xs">
+              <span className="text-warn">
+                切换至 <strong className="font-semibold text-ink">{pendingClass}</strong> 将覆盖当前课表，确认？
+              </span>
+              <div className="flex items-center gap-1.5">
+                <Button size="sm" onClick={() => setPendingClass(null)}>
+                  取消
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => {
+                    onSelectClass(pendingClass, false);
+                    setPendingClass(null);
+                    onClose();
+                  }}
+                >
+                  确认切换
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : (
         <div className="space-y-4 p-4 text-xs">
@@ -340,17 +383,30 @@ export function SetupDialog({
                 </Button>
               ) : null}
 
-              <Button
-                size="sm"
-                variant="danger"
-                onClick={() => {
-                  void onClearDataset();
-                  onClose();
-                }}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                清空
-              </Button>
+              {confirmClear ? (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-danger font-medium">确认清空？</span>
+                  <Button size="sm" onClick={() => setConfirmClear(false)}>
+                    取消
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={() => {
+                      void onClearDataset();
+                      setConfirmClear(false);
+                      onClose();
+                    }}
+                  >
+                    确认
+                  </Button>
+                </div>
+              ) : (
+                <Button size="sm" variant="danger" onClick={() => setConfirmClear(true)}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                  清空
+                </Button>
+              )}
             </div>
           </div>
         </div>

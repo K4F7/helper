@@ -21,7 +21,7 @@ export function runImportAndSaveFile(file: File): Promise<CourseDataset> {
   const program = Effect.gen(function* () {
     const dataset = yield* parseUploadedFile(file);
     const repo = yield* DatasetRepository;
-    yield* repo.saveLocal(dataset);
+    yield* repo.saveLocal(dataset).pipe(Effect.catch(() => Effect.void));
     return dataset;
   });
   return appRuntime.runPromise(program);
@@ -31,7 +31,7 @@ export function runLoadRemoteDataset(url: string): Promise<CourseDataset> {
   const program = Effect.gen(function* () {
     const repo = yield* DatasetRepository;
     const dataset = yield* repo.loadRemote(url);
-    yield* repo.saveLocal(dataset);
+    yield* repo.saveLocal(dataset).pipe(Effect.catch(() => Effect.void));
     return dataset;
   });
   return appRuntime.runPromise(program);

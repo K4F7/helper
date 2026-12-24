@@ -1,5 +1,5 @@
 import { Bug, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Info, Mail } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { parseClassMeta } from '@/domain/classMatch';
 import { DEFAULT_CREDIT_LIMIT } from '@/domain/constants';
 import { fmtCredit } from '@/domain/format';
@@ -15,7 +15,7 @@ interface TopBarProps {
   onSetCreditLimit: (limit: number) => void;
 }
 
-export function TopBar({
+export const TopBar = memo(function TopBar({
   dataset,
   state,
   onOpenSetup,
@@ -54,6 +54,10 @@ export function TopBar({
     ],
   );
   const limit = state.creditLimit || DEFAULT_CREDIT_LIMIT;
+  const [limitDraft, setLimitDraft] = useState(String(limit));
+  useEffect(() => {
+    setLimitDraft(String(limit));
+  }, [limit]);
   const overLimit = limit > 0 && stats.credits > limit;
   const remaining = Math.max(0, limit - stats.credits);
 
@@ -101,8 +105,26 @@ export function TopBar({
                 min="1"
                 max="60"
                 step="0.5"
-                value={limit}
-                onChange={(e) => onSetCreditLimit(Number(e.target.value || 0))}
+                value={limitDraft}
+                onChange={(e) => setLimitDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.currentTarget.blur();
+                  } else if (e.key === 'Escape') {
+                    setLimitDraft(String(limit));
+                    e.currentTarget.blur();
+                  }
+                }}
+                onBlur={() => {
+                  const num = Number(limitDraft);
+                  if (limitDraft.trim() === '' || !Number.isFinite(num) || num < 1) {
+                    setLimitDraft(String(limit));
+                  } else {
+                    const clamped = Math.min(60, num);
+                    onSetCreditLimit(clamped);
+                    setLimitDraft(String(clamped));
+                  }
+                }}
                 className="tabular-nums h-6 w-12 rounded border border-line bg-subtle px-1 text-center text-xs font-bold text-ink outline-none focus:border-brand focus:bg-surface"
               />
               分
@@ -260,4 +282,4 @@ export function TopBar({
       </div>
     </header>
   );
-}
+});
