@@ -205,6 +205,9 @@ function renderExamTag(exam: string) {
   return null;
 }
 
+const TABLE_GRID_COLS =
+  'grid-cols-[minmax(180px,1.35fr)_136px_minmax(140px,1fr)_128px]';
+
 export function CourseCatalog({
   dataset,
   state,
@@ -791,7 +794,7 @@ export function CourseCatalog({
             }
           }}
           onMouseLeave={() => onHoverPreview(null)}
-          className={`grid grid-cols-[minmax(170px,1.3fr)_110px_minmax(120px,1fr)_auto] items-center gap-3 px-4 py-2.5 text-xs transition ${
+          className={`grid ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-xs transition ${
             alreadySelected
               ? 'bg-brand-soft/45'
               : dupEquivalent || hasConflict
@@ -893,7 +896,7 @@ export function CourseCatalog({
               setTeacherDayFilter(0);
             }
           }}
-          className="grid w-full grid-cols-[minmax(170px,1.3fr)_110px_minmax(120px,1fr)_auto] items-center gap-3 px-4 py-2.5 text-left text-xs transition hover:bg-subtle/60 cursor-pointer"
+          className={`grid w-full ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-left text-xs transition hover:bg-subtle/60 cursor-pointer`}
         >
           <div className="flex min-w-0 items-center gap-1.5">
             {isExpanded ? (
@@ -1104,11 +1107,11 @@ export function CourseCatalog({
       ) : null}
 
       {/* Column Header */}
-      <div className="grid grid-cols-[minmax(170px,1.3fr)_110px_minmax(120px,1fr)_auto] items-center gap-3 border-b border-line bg-subtle/40 px-4 py-1.5 text-[11px] font-medium text-muted">
+      <div className={`grid ${TABLE_GRID_COLS} items-center gap-3 border-b border-line bg-subtle/40 px-4 py-1.5 text-[11px] font-medium text-muted`}>
         <span>课程</span>
         <span>教师</span>
         <span>时间</span>
-        <span className="min-w-[52px] text-right">状态</span>
+        <span className="text-right">状态</span>
       </div>
 
       {/* Scrollable List */}
@@ -1208,7 +1211,7 @@ export function CourseCatalog({
                   key={o.offerKey}
                   className={isSwapped ? 'bg-brand-soft/30' : ''}
                 >
-                  <div className="grid grid-cols-[minmax(170px,1.3fr)_110px_minmax(120px,1fr)_auto] items-center gap-3 px-4 py-2.5 text-xs">
+                  <div className={`grid ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-xs`}>
                     <div
                       onClick={() => {
                         if (!canSwap) return;
