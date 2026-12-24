@@ -1241,6 +1241,35 @@ export function applyRemoveSelectedRow(
   };
 }
 
+export function applyToggleLockKey(state: UserState, offerKey: string): UserState {
+  const locked = state.lockedKeys.includes(offerKey);
+  return {
+    ...state,
+    history: pushUndo(state),
+    lockedKeys: locked
+      ? state.lockedKeys.filter((k) => k !== offerKey)
+      : uniq([...state.lockedKeys, offerKey]),
+  };
+}
+
+export function applyToggleLockAllAdmin(dataset: IndexedDataset, state: UserState): UserState {
+  if (state.lockedKeys.length > 0) {
+    return {
+      ...state,
+      history: pushUndo(state),
+      lockedKeys: [],
+    };
+  }
+  const presetKeys = keysForClass(dataset, state.currentClass);
+  const selectedSet = new Set(state.selectedKeys);
+  const toRelock = presetKeys.filter((k) => selectedSet.has(k));
+  return {
+    ...state,
+    history: pushUndo(state),
+    lockedKeys: toRelock,
+  };
+}
+
 export function applyUndo(state: UserState): UserState {
   if (!state.history.length) return state;
   const prev = state.history[state.history.length - 1];

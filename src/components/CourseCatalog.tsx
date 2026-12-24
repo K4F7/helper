@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, Lock, Search } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Lock, Search, Unlock } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   examLabel,
@@ -14,9 +14,9 @@ import {
   EMPTY_FILTERS,
   findEquivalentDuplicate,
   findSessionConflicts,
+  keysForClass,
   primaryCampusForState,
   selectedExternalOnlineCredits,
-  selectedOfferings,
   selectedRows,
   selectedStats,
   workflowCandidates,
@@ -46,6 +46,8 @@ interface CourseCatalogProps {
   onRemoveKey: (offerKey: string) => void;
   onAddMooc: (gid: string) => void;
   onRemoveMooc: (gid: string) => void;
+  onToggleLockKey: (offerKey: string) => void;
+  onToggleLockAllAdmin: () => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
 }
 
@@ -206,6 +208,8 @@ export function CourseCatalog({
   onRemoveKey,
   onAddMooc,
   onRemoveMooc,
+  onToggleLockKey,
+  onToggleLockAllAdmin,
   onHoverPreview,
 }: CourseCatalogProps) {
   const [hideConflicts, setHideConflicts] = useState(false);
@@ -226,16 +230,20 @@ export function CourseCatalog({
     [dataset, state],
   );
 
-  const lockedOfferings = useMemo(() => {
-    const off = selectedOfferings(dataset, state).filter((o) => lockedSet.has(o.offerKey));
+  const adminPresetOfferings = useMemo(() => {
+    const presetKeys = keysForClass(dataset, state.currentClass);
+    const allKeys = [...new Set([...state.lockedKeys, ...presetKeys])];
     const seen = new Set<string>();
-    return off.filter((o) => {
-      const id = `${o.code}|${o.name}`;
-      if (seen.has(id)) return false;
-      seen.add(id);
-      return true;
-    });
-  }, [dataset, lockedSet, state]);
+    return allKeys
+      .map((k) => dataset.offerMap.get(k))
+      .filter((o): o is NonNullable<typeof o> => Boolean(o))
+      .filter((o) => {
+        const id = `${o.code}|${o.name}`;
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+  }, [dataset, state.currentClass, state.lockedKeys]);
 
   const tabCounts = useMemo(() => {
     const r1 = workflowCandidates(dataset, state, 'round1', '', EMPTY_FILTERS);
@@ -874,7 +882,38 @@ export function CourseCatalog({
       </div>
 
       {/* Filter Toolbar */}
-      {activeTab !== 'locked' ? (
+      {activeTab === 'locked' ? (
+        adminPresetOfferings.length > 0 ? (
+          <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2 text-xs">
+            <span className="tabular-nums text-muted">
+              {state.lockedKeys.length > 0
+                ? `已锁定 ${state.lockedKeys.length} 门行政预选课`
+                : '行政课已全部解锁，可退选或换班'}
+            </span>
+            <button
+              type="button"
+              onClick={onToggleLockAllAdmin}
+              className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition cursor-pointer ${
+                state.lockedKeys.length > 0
+                  ? 'border-line-strong bg-surface text-ink hover:border-brand hover:text-brand'
+                  : 'border-brand bg-brand-soft text-brand hover:bg-brand hover:text-white'
+              }`}
+            >
+              {state.lockedKeys.length > 0 ? (
+                <>
+                  <Unlock className="h-3.5 w-3.5" />
+                  解锁行政课
+                </>
+              ) : (
+                <>
+                  <Lock className="h-3.5 w-3.5" />
+                  重新锁定
+                </>
+              )}
+            </button>
+          </div>
+        ) : null
+      ) : (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
           <div className="relative w-full max-w-xs">
             <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
@@ -943,7 +982,7 @@ export function CourseCatalog({
             </div>
           )}
         </div>
-      ) : null}
+      )}
 
       {/* Column Header */}
       <div className="grid grid-cols-[minmax(170px,1.3fr)_110px_minmax(120px,1fr)_auto] items-center gap-3 border-b border-line bg-subtle/40 px-4 py-1.5 text-[11px] font-medium text-muted">
@@ -956,9 +995,11 @@ export function CourseCatalog({
       {/* Scrollable List */}
       <div className="flex-1 divide-y divide-line/70 overflow-y-auto">
         {activeTab === 'locked' ? (
-          lockedOfferings.length > 0 ? (
-            lockedOfferings.map((o) => {
-              const rows = compactRows(pickedRows.filter((r) => r.offerKey === o.offerKey));
+          adminPresetOfferings.length > 0 ? (
+            adminPresetOfferings.map((o) => {
+              const isLocked = lockedSet.has(o.offerKey);
+              const isSelected = state.selectedKeys.includes(o.offerKey);
+              const rows = compactRows(o.rows);
               const online = isOnlineRows(o.rows);
               const exam = examLabel({ exam: o.exam, category: o.category, online });
               const timeStr = rows.length
@@ -969,7 +1010,9 @@ export function CourseCatalog({
               return (
                 <div
                   key={o.offerKey}
-                  className="grid grid-cols-[minmax(170px,1.3fr)_110px_minmax(120px,1fr)_auto] items-center gap-3 px-4 py-2.5 text-xs"
+                  className={`grid grid-cols-[minmax(170px,1.3fr)_110px_minmax(120px,1fr)_auto] items-center gap-3 px-4 py-2.5 text-xs ${
+                    !isSelected ? 'opacity-60' : ''
+                  }`}
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="truncate text-[13px] font-semibold text-ink">{o.name}</span>
@@ -980,8 +1023,43 @@ export function CourseCatalog({
                   </div>
                   <div className="truncate font-medium text-ink">{o.teacher || '—'}</div>
                   <div className="tabular-nums truncate text-brand">{timeStr}</div>
-                  <div className="flex min-w-[52px] justify-end">
-                    <Lock className="h-3.5 w-3.5 text-muted" />
+                  <div className="flex shrink-0 items-center justify-end gap-1.5">
+                    {isLocked ? (
+                      <button
+                        type="button"
+                        onClick={() => onToggleLockKey(o.offerKey)}
+                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-line bg-subtle px-2 text-xs font-medium text-muted transition hover:border-brand hover:bg-surface hover:text-brand cursor-pointer"
+                      >
+                        <Unlock className="h-3 w-3" />
+                        解锁
+                      </button>
+                    ) : isSelected ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onRemoveKey(o.offerKey)}
+                          className="h-7 rounded-lg border border-danger-border bg-surface px-2.5 text-xs font-semibold text-danger transition hover:bg-danger-soft cursor-pointer"
+                        >
+                          退选
+                        </button>
+                        <button
+                          type="button"
+                          title="重新锁定"
+                          onClick={() => onToggleLockKey(o.offerKey)}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-subtle text-muted transition hover:border-ink hover:text-ink cursor-pointer"
+                        >
+                          <Lock className="h-3 w-3" />
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onAddKey(o.offerKey)}
+                        className="h-7 rounded-lg border border-line-strong bg-surface px-2.5 text-xs font-semibold text-ink transition hover:border-brand hover:text-brand cursor-pointer"
+                      >
+                        恢复
+                      </button>
+                    )}
                   </div>
                 </div>
               );

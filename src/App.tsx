@@ -79,6 +79,8 @@ export function App() {
           onRemoveKey={store.removeKey}
           onAddMooc={store.addMooc}
           onRemoveMooc={store.removeMooc}
+          onToggleLockKey={store.toggleLockKey}
+          onToggleLockAllAdmin={store.toggleLockAllAdmin}
           onHoverPreview={setHoveredPreview}
         />
 
@@ -100,6 +102,7 @@ export function App() {
         onSelectKey={store.selectKey}
         onHidePendingRow={store.hidePendingRow}
         onRemoveSelectedRow={store.removeSelectedRow}
+        onToggleLockKey={store.toggleLockKey}
       />
 
       <SetupDialog

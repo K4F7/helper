@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_CREDIT_LIMIT, STORAGE_KEY } from '@/domain/constants';
 import {
   applyAddKey,
@@ -9,6 +9,8 @@ import {
   applyRemovePendingCourse,
   applyRemoveSelectedRow,
   applySelectKey,
+  applyToggleLockAllAdmin,
+  applyToggleLockKey,
   applyUndo,
   buildIndexedDataset,
   createDefaultState,
@@ -31,10 +33,10 @@ import {
 
 const CAP26_MIGRATED_KEY = `${STORAGE_KEY}:cap26-migrated`;
 
-function loadPersistedUserState(): UserState {
+function loadPersistedUserState(): { state: UserState; needsLockedHydration: boolean } {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createDefaultState();
+    if (!raw) return { state: createDefaultState(), needsLockedHydration: false };
     const parsed = JSON.parse(raw) as Partial<UserState>;
     let creditLimit = parsed.creditLimit ?? DEFAULT_CREDIT_LIMIT;
     if (!localStorage.getItem(CAP26_MIGRATED_KEY)) {
@@ -44,13 +46,16 @@ function loadPersistedUserState(): UserState {
       localStorage.setItem(CAP26_MIGRATED_KEY, '1');
     }
     return {
-      ...createDefaultState(),
-      ...parsed,
-      creditLimit,
-      history: [],
+      state: {
+        ...createDefaultState(),
+        ...parsed,
+        creditLimit,
+        history: [],
+      },
+      needsLockedHydration: parsed.lockedKeys === undefined,
     };
   } catch {
-    return createDefaultState();
+    return { state: createDefaultState(), needsLockedHydration: false };
   }
 }
 
@@ -71,7 +76,11 @@ export function useCourseStore() {
   const [importError, setImportError] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
 
-  const [state, setState] = useState<UserState>(loadPersistedUserState);
+  const initialLoaded = useRef<ReturnType<typeof loadPersistedUserState> | null>(null);
+  if (initialLoaded.current === null) {
+    initialLoaded.current = loadPersistedUserState();
+  }
+  const [state, setState] = useState<UserState>(() => initialLoaded.current!.state);
   const [filters, setFilters] = useState<CandidateFilters>({ campus: '', exam: '' });
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -86,15 +95,18 @@ export function useCourseStore() {
         if (!active) return;
         const indexed = buildIndexedDataset(loaded);
         setDataset(indexed);
-        setState((prev) => {
-          if (prev.currentClass && prev.lockedKeys.length === 0 && indexed.schedule.length > 0) {
-            const fixed = keysForClass(indexed, prev.currentClass);
-            if (fixed.length > 0) {
-              return { ...prev, lockedKeys: fixed };
+        if (initialLoaded.current?.needsLockedHydration) {
+          initialLoaded.current.needsLockedHydration = false;
+          setState((prev) => {
+            if (prev.currentClass && prev.lockedKeys.length === 0 && indexed.schedule.length > 0) {
+              const fixed = keysForClass(indexed, prev.currentClass);
+              if (fixed.length > 0) {
+                return { ...prev, lockedKeys: fixed };
+              }
             }
-          }
-          return prev;
-        });
+            return prev;
+          });
+        }
       })
       .finally(() => {
         if (active) setDatasetLoading(false);
@@ -228,6 +240,16 @@ export function useCourseStore() {
     [dataset],
   );
 
+  const toggleLockKey = useCallback(
+    (offerKey: string) => setState((prev) => applyToggleLockKey(prev, offerKey)),
+    [],
+  );
+
+  const toggleLockAllAdmin = useCallback(
+    () => setState((prev) => applyToggleLockAllAdmin(dataset, prev)),
+    [dataset],
+  );
+
   const addMooc = useCallback((gid: string) => {
     setState((prev) => {
       if (prev.selectedMooc.includes(gid)) return prev;
@@ -313,6 +335,8 @@ export function useCourseStore() {
     selectKey,
     addKey,
     removeKey,
+    toggleLockKey,
+    toggleLockAllAdmin,
     removeSelectedRow,
     addMooc,
     removeMooc,
