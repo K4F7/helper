@@ -1,5 +1,7 @@
 export const STORAGE_KEY = 'course-helper-v4';
 
+export const DEFAULT_CREDIT_LIMIT = 26;
+
 export const EXTERNAL_ONLINE_CREDIT_LIMIT = 2;
 
 /**

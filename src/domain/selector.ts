@@ -29,7 +29,7 @@ import {
   rowMatchesClassQuery,
   rowMatchesGradeMajorQuery,
 } from './classMatch';
-import { DEFAULT_BLOCKS, EQUIVALENT_COURSE_PAIRS } from './constants';
+import { DEFAULT_BLOCKS, DEFAULT_CREDIT_LIMIT, EQUIVALENT_COURSE_PAIRS } from './constants';
 import {
   compactCandidateRows,
   courseIdentity,
@@ -76,7 +76,7 @@ export function createEmptyDataset(): CourseDataset {
 export function createDefaultState(): UserState {
   return {
     week: 1,
-    creditLimit: 30,
+    creditLimit: DEFAULT_CREDIT_LIMIT,
     currentClass: '',
     requiredSeededClass: '',
     lockedKeys: [],

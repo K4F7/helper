@@ -6,7 +6,7 @@ import {
   isOnlineRows,
   isSchoolMoocCode,
 } from '@/domain/classification';
-import { EXTERNAL_ONLINE_CREDIT_LIMIT } from '@/domain/constants';
+import { DEFAULT_CREDIT_LIMIT, EXTERNAL_ONLINE_CREDIT_LIMIT } from '@/domain/constants';
 import { compactRows, formatPeriod } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
 import {
@@ -220,7 +220,7 @@ export function CourseCatalog({
   const lockedSet = useMemo(() => new Set(state.lockedKeys), [state.lockedKeys]);
   const pickedRows = useMemo(() => selectedRows(dataset, state), [dataset, state]);
   const mainCampus = useMemo(() => primaryCampusForState(dataset, state), [dataset, state]);
-  const remainingCredits = Math.max(0, (state.creditLimit || 30) - stats.credits);
+  const remainingCredits = Math.max(0, (state.creditLimit || DEFAULT_CREDIT_LIMIT) - stats.credits);
   const extOnlineCredits = useMemo(
     () => selectedExternalOnlineCredits(dataset, state),
     [dataset, state],

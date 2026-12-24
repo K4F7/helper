@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Info, Lock } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseClassMeta } from '@/domain/classMatch';
+import { DEFAULT_CREDIT_LIMIT } from '@/domain/constants';
 import { fmtCredit } from '@/domain/format';
 import { selectedStats } from '@/domain/selector';
 import type { IndexedDataset, UserState } from '@/domain/types';
@@ -36,7 +37,7 @@ export function TopBar({
 
   const classMeta = useMemo(() => parseClassMeta(state.currentClass), [state.currentClass]);
   const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
-  const limit = state.creditLimit || 30;
+  const limit = state.creditLimit || DEFAULT_CREDIT_LIMIT;
   const overLimit = limit > 0 && stats.credits > limit;
   const remaining = Math.max(0, limit - stats.credits);
 
@@ -133,7 +134,7 @@ export function TopBar({
                 <ul className="m-0 list-disc space-y-1.5 pl-4 text-[11px] leading-relaxed text-muted">
                   <li>
                     <strong className="text-ink">学分上限：</strong>
-                    按各专业培养方案执行（无全校统一值，超上限不计入），可直接修改上方数字。
+                    262 选课通知规定普通本科生统一为 26 学分（含预选必修、重修与补修）；辅修/转专业/大四等系统会自动扩学分，可直接修改上方数字。
                   </li>
                   <li>
                     <strong className="text-ink">行政预选：</strong>

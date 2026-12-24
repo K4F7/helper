@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { STORAGE_KEY } from '@/domain/constants';
+import { DEFAULT_CREDIT_LIMIT, STORAGE_KEY } from '@/domain/constants';
 import {
   applyAddKey,
   applyAddPendingCourse,
@@ -29,14 +29,24 @@ import {
   runLoadRemoteDataset,
 } from '@/services/runtime';
 
+const CAP26_MIGRATED_KEY = `${STORAGE_KEY}:cap26-migrated`;
+
 function loadPersistedUserState(): UserState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDefaultState();
     const parsed = JSON.parse(raw) as Partial<UserState>;
+    let creditLimit = parsed.creditLimit ?? DEFAULT_CREDIT_LIMIT;
+    if (!localStorage.getItem(CAP26_MIGRATED_KEY)) {
+      if (creditLimit === 30) {
+        creditLimit = DEFAULT_CREDIT_LIMIT;
+      }
+      localStorage.setItem(CAP26_MIGRATED_KEY, '1');
+    }
     return {
       ...createDefaultState(),
       ...parsed,
+      creditLimit,
       history: [],
     };
   } catch {
@@ -149,7 +159,10 @@ export function useCourseStore() {
   }, []);
 
   const setCreditLimit = useCallback((limit: number) => {
-    const clamped = Math.max(0, Math.min(60, Number.isFinite(limit) ? limit : 30));
+    const clamped = Math.max(
+      0,
+      Math.min(60, Number.isFinite(limit) ? limit : DEFAULT_CREDIT_LIMIT),
+    );
     setState((prev) => ({ ...prev, creditLimit: clamped }));
   }, []);
 
