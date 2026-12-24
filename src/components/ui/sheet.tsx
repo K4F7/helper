@@ -12,14 +12,7 @@ interface SheetProps {
   children: ReactNode;
 }
 
-export function Sheet({
-  open,
-  onOpenChange,
-  title,
-  subtitle,
-  className,
-  children,
-}: SheetProps) {
+export function Sheet({ open, onOpenChange, title, subtitle, className, children }: SheetProps) {
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>

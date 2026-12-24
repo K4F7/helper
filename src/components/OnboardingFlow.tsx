@@ -105,12 +105,12 @@ export function OnboardingFlow({
       <div className="w-full max-w-[560px] space-y-5">
         {/* Step Indicator */}
         <div className="flex items-center justify-center gap-3 text-xs">
-          <div className={`inline-flex items-center gap-1.5 font-medium ${hasDataset ? 'text-brand' : 'text-ink'}`}>
+          <div
+            className={`inline-flex items-center gap-1.5 font-medium ${hasDataset ? 'text-brand' : 'text-ink'}`}
+          >
             <span
               className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${
-                hasDataset
-                  ? 'bg-brand text-white'
-                  : 'border border-brand bg-brand-soft text-brand'
+                hasDataset ? 'bg-brand text-white' : 'border border-brand bg-brand-soft text-brand'
               }`}
             >
               {hasDataset ? <Check className="h-3 w-3" /> : '1'}
@@ -118,7 +118,9 @@ export function OnboardingFlow({
             导入课表
           </div>
           <span className="h-px w-8 bg-line-strong" />
-          <div className={`inline-flex items-center gap-1.5 font-medium ${hasDataset ? 'text-ink' : 'text-muted'}`}>
+          <div
+            className={`inline-flex items-center gap-1.5 font-medium ${hasDataset ? 'text-ink' : 'text-muted'}`}
+          >
             <span
               className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${
                 hasDataset
@@ -137,7 +139,20 @@ export function OnboardingFlow({
             <div className="space-y-4 p-6">
               <h1 className="text-center text-base font-semibold text-ink">导入预排课表</h1>
 
-              <div
+              <input
+                ref={inputRef}
+                type="file"
+                accept=".xls,.xlsx,.csv,.json"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  void handleFile(file);
+                }}
+              />
+              <button
+                type="button"
+                disabled={importing}
                 onDragOver={(e) => {
                   e.preventDefault();
                   setDragging(true);
@@ -153,35 +168,26 @@ export function OnboardingFlow({
                   void handleFile(e.dataTransfer.files?.[0]);
                 }}
                 onClick={() => inputRef.current?.click()}
-                className={`flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed px-6 py-10 text-center transition ${
+                className={`flex w-full cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed px-6 py-10 text-center transition disabled:cursor-not-allowed disabled:opacity-70 ${
                   dragging
                     ? 'border-brand bg-brand-soft'
                     : 'border-line-strong bg-subtle/50 hover:border-brand hover:bg-brand-soft/30'
                 }`}
               >
-                <div className="grid h-11 w-11 place-items-center rounded-full bg-surface text-brand shadow-2xs">
+                <span className="grid h-11 w-11 place-items-center rounded-full bg-surface text-brand shadow-2xs">
                   <FileSpreadsheet className="h-5 w-5" />
-                </div>
-                <div className="text-sm font-semibold text-ink">
+                </span>
+                <span className="block text-sm font-semibold text-ink">
                   {importing ? '解析中...' : '拖拽或点击选择课表文件'}
-                </div>
-                <div className="font-mono text-[11px] text-muted">.xls / .xlsx / .csv / .json</div>
-                <input
-                  ref={inputRef}
-                  type="file"
-                  accept=".xls,.xlsx,.csv,.json"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    void handleFile(file);
-                  }}
-                />
-                <Button variant="primary" size="sm" disabled={importing} className="mt-1">
+                </span>
+                <span className="block font-mono text-[11px] text-muted">
+                  .xls / .xlsx / .csv / .json
+                </span>
+                <span className="mt-1 inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-brand px-3 text-xs font-medium text-white shadow-2xs">
                   <Upload className="h-3.5 w-3.5" />
                   选择文件
-                </Button>
-              </div>
+                </span>
+              </button>
 
               {remoteUrl ? (
                 <div className="space-y-2 pt-1">

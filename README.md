@@ -1,10 +1,10 @@
 # 课表助手
 
-基于 **React 19 + TypeScript + Vite + Effect v4 + Tailwind CSS v4 + Radix Dialog**（暖纸底 Stone `#fafaf9` + 钴蓝 `#1d4ed8` · 仅浅色）构建的纯静态选课排课工具，部署在 Cloudflare Workers Static Assets（`pick.sein.moe`）。
+基于 **React 19 + TypeScript + Vite + Zod + Tailwind CSS v4 + Radix Dialog**（暖纸底 Stone `#fafaf9` + 钴蓝 `#1d4ed8` · 仅浅色）构建的纯静态选课排课工具，部署在 Cloudflare Workers Static Assets（`pick.sein.moe`）。
 
 仓库内不包含学校原始课表或课程库文件：
 - **内置云端 JSON 源**：默认从 `/courses-262.json`（由 `VITE_REMOTE_DATASET_URL` 覆盖，文件被 `.gitignore` 忽略，随静态资源发布）按需拉取预排课表并缓存至浏览器 IndexedDB。
-- **本地上传覆盖**：支持上传 `.xls` / `.xlsx` / `.csv` / `.json`（浏览器端懒加载 SheetJS 解析，CSV 使用 `raw: true`），也支持将已导入数据一键导出为标准 `.json`。
+- **本地上传覆盖**：支持上传 `.xls` / `.xlsx` / `.csv` / `.json`（浏览器端懒加载 SheetJS `0.20.x` 解析，支持 BIFF8 `.xls` 与 CSV `raw: true`），也支持将已导入数据一键导出为标准 `.json`。
 
 ## 功能概览
 
@@ -33,7 +33,7 @@
     ├── lib/
     │   └── cn.ts               # className 合并工具
     ├── domain/                 # 纯 TypeScript 业务引擎（不依赖 React）
-    │   ├── types.ts            # Effect v4 Schema 与领域类型
+    │   ├── types.ts            # Zod Schema 与领域类型
     │   ├── constants.ts        # 默认学分上限、板块集合、互斥课号映射
     │   ├── format.ts           # 归一化、学分格式化、去重工具
     │   ├── classification.ts   # 必修/体育/辅修/网课/平台/四类通识模块归类
@@ -44,11 +44,11 @@
     │   ├── pairing.ts          # 行政预选配套课（理论/实践）配对与联动换班
     │   ├── candidates.ts       # 工作流标签页分流、候选聚合、重修与第二轮外专业/跨班候选查询
     │   └── selectionSummary.ts # 换班/自选核对清单与编号格式化
-    ├── services/               # Effect v4 服务层
-    │   ├── errors.ts           # Data.TaggedError 结构化错误
+    ├── services/               # 数据源与解析服务层（Result 判别联合）
+    │   ├── errors.ts           # Result 与结构化错误类型
     │   ├── excelParser.ts      # SheetJS .xls/.xlsx/.csv/.json 解析与 JSON 导出
-    │   ├── datasetRepo.ts      # Context.Service（IndexedDB + 15s 超时远程 JSON）
-    │   └── runtime.ts          # ManagedRuntime 与 REMOTE_DATASET_URL 入口
+    │   ├── datasetRepo.ts      # IndexedDB 缓存 + 15s 超时远程 JSON 拉取
+    │   └── runtime.ts          # REMOTE_DATASET_URL 与读写编排入口
     ├── store/
     │   └── useCourseStore.ts   # React 状态 Hook（localStorage + IndexedDB）
     └── components/
@@ -76,10 +76,12 @@ pnpm install
 pnpm dev
 ```
 
-类型检查与生产构建（输出 `dist/`）：
+类型检查、测试、代码检查与生产构建（输出 `dist/`）：
 
 ```bash
 pnpm typecheck
+pnpm test
+pnpm lint
 pnpm build
 ```
 
@@ -87,10 +89,10 @@ pnpm build
 
 - `public/courses-262.json` 被 `.gitignore` 排除，不会提交到 Git 仓库。
 - 在页面通过「切换班级 → 课表数据 → 导出 JSON」生成标准 JSON，放置到 `public/courses-262.json`（或上传至 R2 / 其他静态源并通过环境变量 `VITE_REMOTE_DATASET_URL` 覆盖）。
-- 使用 Wrangler 部署静态资源至 Cloudflare Workers Static Assets（配置见 `wrangler.jsonc`）：
+- 使用项目本地 Wrangler 部署静态资源至 Cloudflare Workers Static Assets（配置见 `wrangler.jsonc`）：
 
 ```bash
-pnpm build && wrangler deploy
+pnpm deploy
 ```
 
 > 默认 `fetch(url)` 遵循静态资源 `ETag` / `cache-control: public, max-age=0, must-revalidate` 策略，更新发布后用户刷新即可获取新版本。

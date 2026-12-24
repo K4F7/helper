@@ -1,5 +1,7 @@
 export function norm(value: unknown): string {
-  return String(value ?? '').toLowerCase().replace(/\s+/g, '');
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/\s+/g, '');
 }
 
 export function uniq(list: readonly (string | undefined | null)[]): string[] {

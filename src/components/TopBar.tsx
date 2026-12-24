@@ -1,4 +1,12 @@
-import { Bug, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Info, Mail } from 'lucide-react';
+import {
+  Bug,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Info,
+  Mail,
+} from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { parseClassMeta } from '@/domain/classMatch';
 import { DEFAULT_CREDIT_LIMIT } from '@/domain/constants';
@@ -51,9 +59,9 @@ export const TopBar = memo(function TopBar({
   }, []);
 
   const classMeta = useMemo(() => parseClassMeta(state.currentClass), [state.currentClass]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const stats = useMemo(
     () => selectedStats(dataset, state),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       dataset,
       state.currentClass,
@@ -142,7 +150,10 @@ export const TopBar = memo(function TopBar({
           </div>
 
           <div className="hidden h-2 w-24 overflow-hidden rounded-full bg-line sm:flex xl:w-32">
-            <div className="h-full bg-stone-500 transition-all" style={{ width: `${lockedPct}%` }} />
+            <div
+              className="h-full bg-stone-500 transition-all"
+              style={{ width: `${lockedPct}%` }}
+            />
             <div
               className={`h-full transition-all ${overLimit ? 'bg-danger' : 'bg-brand'}`}
               style={{ width: `${electivePct}%` }}
@@ -190,7 +201,8 @@ export const TopBar = memo(function TopBar({
                 <ul className="m-0 list-disc space-y-1.5 pl-4 text-[11px] leading-relaxed text-muted">
                   <li>
                     <strong className="text-ink">学分上限：</strong>
-                    262 选课通知规定普通本科生统一为 26 学分（含预选必修、重修与补修）；辅修/转专业/大四等系统会自动扩学分，可直接修改上方数字。
+                    262 选课通知规定普通本科生统一为 26
+                    学分（含预选必修、重修与补修）；辅修/转专业/大四等系统会自动扩学分，可直接修改上方数字。
                   </li>
                   <li>
                     <strong className="text-ink">行政预选：</strong>
@@ -202,11 +214,15 @@ export const TopBar = memo(function TopBar({
                   </li>
                   <li>
                     <strong className="text-ink">重修选课：</strong>
-                    可跨年级搜索本学期全校开课（如插班大一），学分计入 26 分上限；正选走「重修选课」或「外年级/专业」通道（仅输课程名/代码）。
+                    可跨年级搜索本学期全校开课（如插班大一），学分计入 26
+                    分上限；正选走「重修选课」或「外年级/专业」通道（仅输课程名/代码）。
                   </li>
                   <li>
                     <strong className="text-ink">外校网课（16开头）与校级慕课（15开头）：</strong>
-                    毕业学分均不设上限（多修都计入通识毕业学分）；限制的是计入加权成绩的权重上限——外校网课（尔雅/智慧树）四年最高按 2 学分计入课程与推免加权；校级慕课 2026 新规改为四年最高按 5 学分计入课程加权、3 学分计入推免加权。两者均无补考且挂科计记录（3 学分及以上校级慕课常需线下期末考）。
+                    毕业学分均不设上限（多修都计入通识毕业学分）；限制的是计入加权成绩的权重上限——外校网课（尔雅/智慧树）四年最高按
+                    2 学分计入课程与推免加权；校级慕课 2026 新规改为四年最高按 5 学分计入课程加权、3
+                    学分计入推免加权。两者均无补考且挂科计记录（3
+                    学分及以上校级慕课常需线下期末考）。
                   </li>
                   <li>
                     <strong className="text-ink">26 级大一《国家安全教育》二选一：</strong>
@@ -253,8 +269,7 @@ export const TopBar = memo(function TopBar({
                   className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-ink transition hover:bg-subtle"
                 >
                   <span className="inline-flex items-center gap-2 font-medium">
-                    <ExternalLink className="h-3.5 w-3.5 text-brand" />
-                    提 GitHub Issue
+                    <ExternalLink className="h-3.5 w-3.5 text-brand" />提 GitHub Issue
                   </span>
                 </a>
                 <a

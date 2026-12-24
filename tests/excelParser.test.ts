@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import * as XLSX from 'xlsx';
+import { CourseDatasetSchema } from '@/domain/types';
+import {
+  expandWeeks,
+  parseTimePlaceSessions,
+  parseUploadedFile,
+  parseWorkbookToDataset,
+} from '@/services/excelParser';
+
+describe('expandWeeks', () => {
+  it('expands ranges, Chinese separators, and per-segment odd/even parity', () => {
+    expect(expandWeeks('1-6周')).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(expandWeeks('1-6(单)')).toEqual([1, 3, 5]);
+    expect(expandWeeks('2—6，8双')).toEqual([2, 3, 4, 5, 6, 8]);
+    expect(expandWeeks('3至5，8-10(双)')).toEqual([3, 4, 5, 8, 10]);
+    expect(expandWeeks('2,3-7(单)')).toEqual([2, 3, 5, 7]);
+    expect(expandWeeks('1,2,3,4(单)')).toEqual([1, 3]);
+    expect(expandWeeks('10,2,2,99,0')).toEqual([2, 10]);
+  });
+});
+
+describe('parseTimePlaceSessions', () => {
+  it('parses multi-segment, fullwidth comma, and untimed entries', () => {
+    const multi = parseTimePlaceSessions('1-8周 一[6-9] 教学楼A101，2-10(双)周 三[1-2] 实验楼B202');
+    expect(multi).toHaveLength(2);
+    expect(multi[0]).toMatchObject({
+      weekday: 1,
+      start: 6,
+      end: 9,
+      periodRaw: '一[6-9节]',
+      place: '教学楼A101',
+      weeks: [1, 2, 3, 4, 5, 6, 7, 8],
+    });
+    expect(multi[1]).toMatchObject({
+      weekday: 3,
+      start: 1,
+      end: 2,
+      periodRaw: '三[1-2节]',
+      place: '实验楼B202',
+      weeks: [2, 4, 6, 8, 10],
+    });
+
+    const untimed = parseTimePlaceSessions('2-9周 [] 线上');
+    expect(untimed).toEqual([
+      {
+        weeksRaw: '2-9',
+        weeks: [2, 3, 4, 5, 6, 7, 8, 9],
+        weekday: 0,
+        start: 0,
+        end: 0,
+        periodRaw: '',
+        place: '线上',
+      },
+    ]);
+  });
+});
+
+describe('SheetJS 0.20.x BIFF8 .xls & Zod schema validation', () => {
+  it('parses a synthetic BIFF8 .xls workbook into a valid CourseDataset', () => {
+    const sheet = XLSX.utils.aoa_to_sheet([
+      [
+        '承担单位',
+        '课程',
+        '学分',
+        '课程类别一',
+        '课程类别二',
+        '上课班号',
+        '任课教师',
+        '合班信息',
+        '上课时间地点',
+        '校区',
+      ],
+      [
+        '示例学院',
+        '[1000000001]示例课程',
+        2,
+        '必修课',
+        '专业必修',
+        '001',
+        '张老师',
+        '示例251',
+        '1-8周 一[1-2] 教学楼101',
+        '主校区',
+      ],
+    ]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, sheet, '课表');
+    const biff8Buffer = XLSX.write(wb, { type: 'array', bookType: 'biff8' }) as ArrayBuffer;
+
+    const dataset = parseWorkbookToDataset(XLSX, biff8Buffer, 'synthetic.xls');
+    expect(dataset.schedule).toHaveLength(1);
+    expect(dataset.schedule[0]).toMatchObject({
+      code: '1000000001',
+      name: '示例课程',
+      classCode: '001',
+      weekday: 1,
+      start: 1,
+      end: 2,
+      campus: '主校区',
+    });
+    expect(CourseDatasetSchema.safeParse(dataset).success).toBe(true);
+    expect(CourseDatasetSchema.safeParse({ blocks: 'bad' }).success).toBe(false);
+  });
+
+  it('preserves leading zeros and ranges when reading CSV via parseUploadedFile', async () => {
+    const csv = [
+      '课程代码,课程,学分,上课班号,任课教师,合班信息,上课时间地点,校区',
+      '001234,示例CSV课,2,001,李老师,示例251,1-8周 二[3-4] 教室202,主校区',
+    ].join('\n');
+    const csvFile = new File([`\uFEFF${csv}`], 'synthetic.csv', { type: 'text/csv' });
+
+    const result = await parseUploadedFile(csvFile);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.schedule[0]?.code).toBe('001234');
+    expect(result.data.schedule[0]?.classCode).toBe('001');
+    expect(result.data.schedule[0]?.weeks).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it('strips UTF-8 BOM for JSON imports and rejects files over 30 MB', async () => {
+    const payload = JSON.stringify({
+      blocks: ['必修课'],
+      classes: [],
+      schedule: [],
+      generalCourses: [],
+    });
+    const jsonFile = new File([`\uFEFF${payload}`], 'synthetic.json', {
+      type: 'application/json',
+    });
+    const okResult = await parseUploadedFile(jsonFile);
+    expect(okResult.ok).toBe(true);
+
+    const oversized = { name: 'huge.xlsx', size: 31 * 1024 * 1024 } as File;
+    const errResult = await parseUploadedFile(oversized);
+    expect(errResult.ok).toBe(false);
+    if (errResult.ok) return;
+    expect(errResult.error.kind).toBe('ExcelParseError');
+  });
+});

@@ -1,4 +1,10 @@
-import { blockTitle, examLabel, isOnlineRows, rowBlock, rowOptionLabel } from '@/domain/classification';
+import {
+  blockTitle,
+  examLabel,
+  isOnlineRows,
+  rowBlock,
+  rowOptionLabel,
+} from '@/domain/classification';
 import { formatPeriod } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
 import { formatCourseCode } from '@/domain/selectionSummary';
@@ -9,8 +15,7 @@ import { Button } from './ui/button';
 import { Sheet } from './ui/sheet';
 
 export type DetailDrawerState =
-  | { readonly kind: 'closed' }
-  | { readonly kind: 'row'; readonly rowId: string | number };
+  { readonly kind: 'closed' } | { readonly kind: 'row'; readonly rowId: string | number };
 
 interface DetailSheetProps {
   drawer: DetailDrawerState;
@@ -35,7 +40,11 @@ export function DetailSheet({
   const isSelected = state.selectedKeys.includes(row.offerKey);
   const isLocked = state.lockedKeys.includes(row.offerKey);
   const opt = rowOptionLabel(row);
-  const exam = examLabel({ exam: row.exam || '', category: row.category, online: isOnlineRows([row]) });
+  const exam = examLabel({
+    exam: row.exam || '',
+    category: row.category,
+    online: isOnlineRows([row]),
+  });
   const codeStr = formatCourseCode(row.code, String(row.classCode || '').trim());
 
   return (
@@ -61,10 +70,14 @@ export function DetailSheet({
         <dd className="tabular-nums m-0 font-semibold text-brand">{formatPeriod(row)}</dd>
 
         <dt className="text-muted">周次</dt>
-        <dd className="tabular-nums m-0 text-ink">{row.weeksRaw ? `${row.weeksRaw}周` : '未标明'}</dd>
+        <dd className="tabular-nums m-0 text-ink">
+          {row.weeksRaw ? `${row.weeksRaw}周` : '未标明'}
+        </dd>
 
         <dt className="text-muted">地点</dt>
-        <dd className="m-0 text-ink">{[row.campus, row.place].filter(Boolean).join(' · ') || '—'}</dd>
+        <dd className="m-0 text-ink">
+          {[row.campus, row.place].filter(Boolean).join(' · ') || '—'}
+        </dd>
 
         <dt className="text-muted">板块</dt>
         <dd className="m-0 text-ink">{blockTitle(rowBlock(row))}</dd>

@@ -21,7 +21,7 @@
 | `weeksRaw`, `weeks`, `weekday`, `start`, `end`, `periodRaw`, `place` | `上课时间地点`/`时间地点`、`周次`、`节次`、`上课地点`/`地点`/`教室` | 支持多段逗号/中文逗号分隔、分散周次、单双周（按段解析，全单周列表继承末尾单双标记）及 `—`/`至` 范围 |
 | `campus` | `校区` | 用于同校区筛选与跨校区连续上课风险检测 |
 
-## 二、标准 JSON 结构（Effect v4 `CourseDatasetSchema`）
+## 二、标准 JSON 结构（Zod `CourseDatasetSchema`）
 
 格式由 [`src/domain/types.ts`](../src/domain/types.ts) 中的 `CourseDatasetSchema` 定义并校验，可通过「切换班级 → 课表数据 → 导出 JSON」生成：
 

@@ -362,9 +362,7 @@ export function resolveClassInput(
 export function selectedOfferings(dataset: IndexedDataset, state: UserState): CourseOffering[] {
   return state.selectedKeys
     .map((key) => dataset.offerMap.get(key))
-    .filter((o): o is CourseOffering =>
-      Boolean(o && o.rows.some((r) => !isMinorTextRow(r))),
-    );
+    .filter((o): o is CourseOffering => Boolean(o && o.rows.some((r) => !isMinorTextRow(r))));
 }
 
 export function selectedRows(dataset: IndexedDataset, state: UserState): IndexedScheduleRow[] {
@@ -492,7 +490,10 @@ export function requiredPendingKeysForClass(dataset: IndexedDataset, query: stri
   return uniq(keys);
 }
 
-export function selectedStats(dataset: IndexedDataset, state: UserState): {
+export function selectedStats(
+  dataset: IndexedDataset,
+  state: UserState,
+): {
   credits: number;
   lockedCredits: number;
   electiveCredits: number;
@@ -636,19 +637,13 @@ export function findSessionConflicts(
     if (!s.weekday || !s.start || !s.end) continue;
     for (const r of selected) {
       if (exclude?.offerKey && r.offerKey === exclude.offerKey) continue;
-      if (
-        exclude &&
-        !exclude.lockedKeys?.has(r.offerKey) &&
-        isSameExclusiveCourse(r, exclude)
-      ) {
+      if (exclude && !exclude.lockedKeys?.has(r.offerKey) && isSameExclusiveCourse(r, exclude)) {
         continue;
       }
       if (r.weekday !== s.weekday || !r.start || !r.end) continue;
       if (s.start > r.end || r.start > s.end) continue;
       const weeksOverlap =
-        !s.weekNumbers.length ||
-        !r.weeks.length ||
-        s.weekNumbers.some((w) => r.weeks.includes(w));
+        !s.weekNumbers.length || !r.weeks.length || s.weekNumbers.some((w) => r.weeks.includes(w));
       if (!weeksOverlap) continue;
       conflicts.add(r.name);
     }
@@ -657,7 +652,11 @@ export function findSessionConflicts(
   return [...conflicts];
 }
 
-export function dropCourseFrom(dataset: IndexedDataset, list: readonly string[], id: string): string[] {
+export function dropCourseFrom(
+  dataset: IndexedDataset,
+  list: readonly string[],
+  id: string,
+): string[] {
   return list.filter((key) => {
     const offer = dataset.offerMap.get(key);
     return !offer || courseIdentity(offer) !== id;
@@ -723,7 +722,9 @@ export function applyLoadClass(
   };
 
   const keep = append
-    ? state.selectedKeys.filter((k) => offerAllowedForActiveClass(dataset.offerMap.get(k), nextBase))
+    ? state.selectedKeys.filter((k) =>
+        offerAllowedForActiveClass(dataset.offerMap.get(k), nextBase),
+      )
     : [];
   const keepSet = new Set(keep);
   const keepPending = append ? pendingOfferKeys(dataset, nextBase) : [];
@@ -768,11 +769,7 @@ export function applySelectKey(
       ? (getOffersByCourseIdMap(dataset).get(courseIdentity(picked)) ?? [])
           .flatMap((o) => o.rows)
           .filter((x) => teachingClassKey(x) === teachingClassKey(picked) && !isMinorTextRow(x))
-          .sort(
-            (a, b) =>
-              (a.weekday || 9) - (b.weekday || 9) ||
-              (a.start || 99) - (b.start || 99),
-          )
+          .sort((a, b) => (a.weekday || 9) - (b.weekday || 9) || (a.start || 99) - (b.start || 99))
       : teachingClassRows(dataset, state, picked)
     : [];
   const rowIds = picked ? groupRows.map((x) => String(x.id)) : [];
@@ -781,9 +778,20 @@ export function applySelectKey(
   return {
     ...state,
     history: pushUndo(state),
-    selectedKeys: uniq([...dropExclusiveFrom(dataset, state.selectedKeys, base, state.lockedKeys), ...keys]),
-    selectedRowIds: uniq([...dropRowIdsForExclusive(dataset, state.selectedRowIds, base, state.lockedKeys), ...rowIds]),
-    hiddenPendingRowIds: dropRowIdsForExclusive(dataset, state.hiddenPendingRowIds, base, state.lockedKeys),
+    selectedKeys: uniq([
+      ...dropExclusiveFrom(dataset, state.selectedKeys, base, state.lockedKeys),
+      ...keys,
+    ]),
+    selectedRowIds: uniq([
+      ...dropRowIdsForExclusive(dataset, state.selectedRowIds, base, state.lockedKeys),
+      ...rowIds,
+    ]),
+    hiddenPendingRowIds: dropRowIdsForExclusive(
+      dataset,
+      state.hiddenPendingRowIds,
+      base,
+      state.lockedKeys,
+    ),
     pendingKeys: dropExclusiveFrom(dataset, state.pendingKeys, base, state.lockedKeys),
   };
 }
@@ -803,10 +811,18 @@ export function applyAddKey(
   return {
     ...state,
     history: pushUndo(state),
-    selectedKeys: uniq([...dropExclusiveFrom(dataset, state.selectedKeys, next, state.lockedKeys), offerKey]),
+    selectedKeys: uniq([
+      ...dropExclusiveFrom(dataset, state.selectedKeys, next, state.lockedKeys),
+      offerKey,
+    ]),
     pendingKeys: dropExclusiveFrom(dataset, state.pendingKeys, next, state.lockedKeys),
     selectedRowIds: dropRowIdsForExclusive(dataset, state.selectedRowIds, next, state.lockedKeys),
-    hiddenPendingRowIds: dropRowIdsForExclusive(dataset, state.hiddenPendingRowIds, next, state.lockedKeys),
+    hiddenPendingRowIds: dropRowIdsForExclusive(
+      dataset,
+      state.hiddenPendingRowIds,
+      next,
+      state.lockedKeys,
+    ),
   };
 }
 
@@ -859,8 +875,14 @@ export function applyRemoveSelectedRow(
   return {
     ...state,
     history: pushUndo(state),
-    selectedKeys: uniq([...dropCourseFrom(dataset, state.selectedKeys, id), ...rest.map((x) => x.offerKey)]),
-    selectedRowIds: uniq([...dropRowIdsForCourse(dataset, state.selectedRowIds, id), ...rest.map((x) => String(x.id))]),
+    selectedKeys: uniq([
+      ...dropCourseFrom(dataset, state.selectedKeys, id),
+      ...rest.map((x) => x.offerKey),
+    ]),
+    selectedRowIds: uniq([
+      ...dropRowIdsForCourse(dataset, state.selectedRowIds, id),
+      ...rest.map((x) => String(x.id)),
+    ]),
   };
 }
 

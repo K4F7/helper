@@ -1,4 +1,13 @@
-import { ArrowLeft, CloudDownload, Download, FileSpreadsheet, Search, Trash2, Upload, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  CloudDownload,
+  Download,
+  FileSpreadsheet,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { parseClassMeta } from '@/domain/classMatch';
 import { classHits } from '@/domain/selector';
@@ -294,7 +303,8 @@ export function SetupDialog({
           {pendingClass ? (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-warn-border bg-warn-soft px-4 py-2.5 text-xs">
               <span className="text-warn">
-                切换至 <strong className="font-semibold text-ink">{pendingClass}</strong> 将覆盖当前课表，确认？
+                切换至 <strong className="font-semibold text-ink">{pendingClass}</strong>{' '}
+                将覆盖当前课表，确认？
               </span>
               <div className="flex items-center gap-1.5">
                 <Button size="sm" onClick={() => setPendingClass(null)}>
@@ -317,7 +327,20 @@ export function SetupDialog({
         </div>
       ) : (
         <div className="space-y-4 p-4 text-xs">
-          <div
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".xls,.xlsx,.csv,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              void handleFile(file);
+            }}
+          />
+          <button
+            type="button"
+            disabled={importing}
             onDragOver={(e) => {
               e.preventDefault();
               setDragging(true);
@@ -333,33 +356,24 @@ export function SetupDialog({
               void handleFile(e.dataTransfer.files?.[0]);
             }}
             onClick={() => inputRef.current?.click()}
-            className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-7 text-center transition ${
+            className={`flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-7 text-center transition disabled:cursor-not-allowed disabled:opacity-70 ${
               dragging
                 ? 'border-brand bg-brand-soft'
                 : 'border-line-strong bg-subtle/50 hover:border-brand'
             }`}
           >
             <FileSpreadsheet className="h-6 w-6 text-brand" />
-            <div className="font-semibold text-ink">
+            <span className="block font-semibold text-ink">
               {importing ? '解析中...' : '拖拽或选择新的课表文件'}
-            </div>
-            <div className="font-mono text-[11px] text-muted">.xls / .xlsx / .csv / .json</div>
-            <input
-              ref={inputRef}
-              type="file"
-              accept=".xls,.xlsx,.csv,.json"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                void handleFile(file);
-              }}
-            />
-            <Button variant="primary" size="sm" disabled={importing}>
+            </span>
+            <span className="block font-mono text-[11px] text-muted">
+              .xls / .xlsx / .csv / .json
+            </span>
+            <span className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-brand px-3 text-xs font-medium text-white shadow-2xs">
               <Upload className="h-3.5 w-3.5" />
               选择文件
-            </Button>
-          </div>
+            </span>
+          </button>
 
           {error ? (
             <div className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-xs text-danger">
@@ -369,7 +383,9 @@ export function SetupDialog({
 
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-subtle/60 px-3 py-2.5">
             <div className="flex items-center gap-2">
-              <Badge variant="brand">{SOURCE_LABEL[dataset.meta.source] || dataset.meta.source}</Badge>
+              <Badge variant="brand">
+                {SOURCE_LABEL[dataset.meta.source] || dataset.meta.source}
+              </Badge>
               <span className="tabular-nums text-muted">
                 {dataset.schedule.length} 条排课 · {dataset.classes.length} 班
               </span>

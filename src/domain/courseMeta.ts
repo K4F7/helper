@@ -1,9 +1,11 @@
-import { DAYS } from './constants';
 import { isPeRow, rowOptionLabel } from './classification';
+import { DAYS } from './constants';
 import { uniq } from './format';
 import type { GridScheduleRow, IndexedScheduleRow, ScheduleRow, SessionPart } from './types';
 
-export function courseIdentity(course: { readonly code?: string; readonly name?: string } | undefined): string {
+export function courseIdentity(
+  course: { readonly code?: string; readonly name?: string } | undefined,
+): string {
   return [(course?.code || '').trim(), (course?.name || '').trim()].join('|');
 }
 

@@ -91,7 +91,7 @@ export function findPairedAdminCourse(
     return Boolean(o && courseIdentity(o) === partnerId);
   });
   const partnerCurrentOffering = partnerCurrentKey
-    ? dataset.offerMap.get(partnerCurrentKey) ?? null
+    ? (dataset.offerMap.get(partnerCurrentKey) ?? null)
     : null;
 
   const matchedOffering = currentOffer

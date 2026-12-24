@@ -1,4 +1,4 @@
-import { findSessionConflicts, selectedRows } from '@/domain/selector';
+import { findSessionConflicts, type selectedRows } from '@/domain/selector';
 import type { CandidateItem, SessionPart } from '@/domain/types';
 
 export interface TimetablePreview {
@@ -33,8 +33,7 @@ interface TeacherBucket {
   readonly pickedOffer: GroupedOfferRow | null;
 }
 
-export const TABLE_GRID_COLS =
-  'grid-cols-[minmax(180px,1.35fr)_132px_minmax(120px,0.85fr)_236px]';
+export const TABLE_GRID_COLS = 'grid-cols-[minmax(180px,1.35fr)_132px_minmax(120px,0.85fr)_236px]';
 
 export const ROW_ACTION_BTN =
   'inline-flex h-7 w-[64px] shrink-0 items-center justify-center rounded-lg border text-xs font-semibold transition';

@@ -52,7 +52,4 @@ export const OPEN_CHOICE_BLOCKS = new Set([
   '公共任选课',
 ]);
 
-export const MAJOR_CHOICE_BLOCKS = new Set([
-  '专业方向选修课',
-  '学科开放选修课',
-]);
+export const MAJOR_CHOICE_BLOCKS = new Set(['专业方向选修课', '学科开放选修课']);

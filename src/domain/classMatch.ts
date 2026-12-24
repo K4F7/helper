@@ -5,7 +5,10 @@ export function classFieldMatches(text: string | undefined, query: string): bool
   const target = norm(query);
   if (!target) return false;
   const raw = String(text || '');
-  const tokens = raw.split(/[,;\s，；、/]+/).map(norm).filter(Boolean);
+  const tokens = raw
+    .split(/[,;\s，；、/]+/)
+    .map(norm)
+    .filter(Boolean);
   return tokens.includes(target) || norm(raw) === target;
 }
 
@@ -55,7 +58,13 @@ export function parseClassMeta(text: string): { readonly grade: string; readonly
   if (trail) {
     return { grade: trail[2], major: trail[1].trim() };
   }
-  return { grade: '', major: s.replace(/[-－]\d+$/, '').replace(/\d+$/, '').trim() };
+  return {
+    grade: '',
+    major: s
+      .replace(/[-－]\d+$/, '')
+      .replace(/\d+$/, '')
+      .trim(),
+  };
 }
 
 export function classMajorToken(text: string): string {
@@ -74,7 +83,10 @@ export function classFieldGradeMajorMatches(
   const targetMajor = norm(major);
   if (!targetMajor) return false;
   const raw = String(text || '');
-  const tokens = raw.split(/[,;\s，；、/]+/).map((s) => s.trim()).filter(Boolean);
+  const tokens = raw
+    .split(/[,;\s，；、/]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
   return tokens.some((tok) => {
     const meta = parseClassMeta(tok);
     if (norm(meta.major) !== targetMajor) return false;

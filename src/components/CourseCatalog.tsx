@@ -5,8 +5,8 @@ import {
   retakeCandidates,
   round2ExtraCandidates,
   selectedExternalOnlineCredits,
-  workflowCandidates,
   type WorkflowTab,
+  workflowCandidates,
 } from '@/domain/candidates';
 import {
   externalPlatformOf,
@@ -31,8 +31,8 @@ import {
 } from '@/domain/selector';
 import type { IndexedDataset, UserState } from '@/domain/types';
 import { AdminPresetList } from './catalog/AdminPresetList';
-import { TABLE_GRID_COLS, type TimetablePreview } from './catalog/catalogHelpers';
 import { CourseRow } from './catalog/CourseRow';
+import { TABLE_GRID_COLS, type TimetablePreview } from './catalog/catalogHelpers';
 import { useCardMarks } from './catalog/useCardMarks';
 import { Input } from './ui/input';
 
@@ -108,9 +108,9 @@ export const CourseCatalog = memo(function CourseCatalog({
     };
   }, [activeTab]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const stats = useMemo(
     () => selectedStats(dataset, state),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       dataset,
       state.currentClass,
@@ -121,13 +121,14 @@ export const CourseCatalog = memo(function CourseCatalog({
     ],
   );
   const lockedSet = useMemo(() => new Set(state.lockedKeys), [state.lockedKeys]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const pickedRows = useMemo(
     () => selectedRows(dataset, state),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [dataset, state.selectedKeys, state.selectedRowIds],
   );
   const selectedKeySet = useMemo(() => new Set(state.selectedKeys), [state.selectedKeys]);
   const selectedMoocSet = useMemo(() => new Set(state.selectedMooc), [state.selectedMooc]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const equivalentDupMap = useMemo(() => {
     const map = new Map<string, string>();
     const pickedOffers = selectedOfferings(dataset, state);
@@ -144,17 +145,16 @@ export const CourseCatalog = memo(function CourseCatalog({
       if (nameB && !map.has(a)) map.set(a, nameB);
     }
     return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataset, state.selectedKeys]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const mainCampus = useMemo(
     () => primaryCampusForState(dataset, state),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [dataset, state.lockedKeys, state.selectedKeys, state.selectedRowIds],
   );
   const remainingCredits = Math.max(0, (state.creditLimit || DEFAULT_CREDIT_LIMIT) - stats.credits);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const extOnlineCredits = useMemo(
     () => selectedExternalOnlineCredits(dataset, state),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [dataset, state.selectedKeys, state.selectedMooc],
   );
 
@@ -173,29 +173,29 @@ export const CourseCatalog = memo(function CourseCatalog({
       });
   }, [dataset, state.currentClass, state.lockedKeys]);
 
-  const staticTabCounts = useMemo(
-    () => {
-      const r1 = workflowCandidates(dataset, state, 'round1', '', EMPTY_FILTERS);
-      const r2 = workflowCandidates(dataset, state, 'round2', '', EMPTY_FILTERS);
-      const on = workflowCandidates(dataset, state, 'online', '', EMPTY_FILTERS);
-      const on15 = on.filter((item) => isSchoolMoocCode(item.code)).length;
-      const onErya = on.filter((item) => externalPlatformOf(item.code, item.name) === 'erya').length;
-      const onZhs = on.filter((item) => externalPlatformOf(item.code, item.name) === 'zhihuishu').length;
-      const op = round2ExtraCandidates(dataset, state, '');
-      return {
-        round1: r1.length,
-        round2: r2.length,
-        online: on.length,
-        online15: on15,
-        onlineErya: onErya,
-        onlineZhs: onZhs,
-        open: op.length,
-      };
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dataset, state.currentClass, state.lockedKeys],
-  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
+  const staticTabCounts = useMemo(() => {
+    const r1 = workflowCandidates(dataset, state, 'round1', '', EMPTY_FILTERS);
+    const r2 = workflowCandidates(dataset, state, 'round2', '', EMPTY_FILTERS);
+    const on = workflowCandidates(dataset, state, 'online', '', EMPTY_FILTERS);
+    const on15 = on.filter((item) => isSchoolMoocCode(item.code)).length;
+    const onErya = on.filter((item) => externalPlatformOf(item.code, item.name) === 'erya').length;
+    const onZhs = on.filter(
+      (item) => externalPlatformOf(item.code, item.name) === 'zhihuishu',
+    ).length;
+    const op = round2ExtraCandidates(dataset, state, '');
+    return {
+      round1: r1.length,
+      round2: r2.length,
+      online: on.length,
+      online15: on15,
+      onlineErya: onErya,
+      onlineZhs: onZhs,
+      open: op.length,
+    };
+  }, [dataset, state.currentClass, state.lockedKeys]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const retakeCount = useMemo(() => {
     const ids = new Set<string>();
     for (const k of state.selectedKeys) {
@@ -205,29 +205,25 @@ export const CourseCatalog = memo(function CourseCatalog({
       }
     }
     return ids.size;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataset, state.currentClass, state.lockedKeys, state.selectedKeys]);
 
   const tabCounts = { ...staticTabCounts, retake: retakeCount };
 
-  const baseTabList = useMemo(
-    () => {
-      if (activeTab === 'locked' || activeTab === 'retake') return [];
-      if (activeTab === 'open') {
-        return round2ExtraCandidates(dataset, state, searchQuery);
-      }
-      const list = workflowCandidates(dataset, state, activeTab, searchQuery, EMPTY_FILTERS);
-      if (activeTab === 'online' && onlineFilter !== 'all') {
-        return list.filter((item) => {
-          if (onlineFilter === '15') return isSchoolMoocCode(item.code);
-          return externalPlatformOf(item.code, item.name) === onlineFilter;
-        });
-      }
-      return list;
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeTab, dataset, onlineFilter, searchQuery, state.currentClass, state.lockedKeys],
-  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
+  const baseTabList = useMemo(() => {
+    if (activeTab === 'locked' || activeTab === 'retake') return [];
+    if (activeTab === 'open') {
+      return round2ExtraCandidates(dataset, state, searchQuery);
+    }
+    const list = workflowCandidates(dataset, state, activeTab, searchQuery, EMPTY_FILTERS);
+    if (activeTab === 'online' && onlineFilter !== 'all') {
+      return list.filter((item) => {
+        if (onlineFilter === '15') return isSchoolMoocCode(item.code);
+        return externalPlatformOf(item.code, item.name) === onlineFilter;
+      });
+    }
+    return list;
+  }, [activeTab, dataset, onlineFilter, searchQuery, state.currentClass, state.lockedKeys]);
 
   const moduleCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -248,9 +244,9 @@ export const CourseCatalog = memo(function CourseCatalog({
     return baseTabList;
   }, [activeTab, baseTabList, effectiveModuleFilter]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const retakeList = useMemo(
     () => (activeTab === 'retake' ? retakeCandidates(dataset, state, searchQuery) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [activeTab, dataset, searchQuery, state.currentClass, state.lockedKeys, state.selectedKeys],
   );
 
@@ -359,7 +355,9 @@ export const CourseCatalog = memo(function CourseCatalog({
               >
                 <span>{t.label}</span>
                 {t.meta ? (
-                  <span className={`tabular-nums text-[11px] ${active ? 'opacity-80' : 'text-muted'}`}>
+                  <span
+                    className={`tabular-nums text-[11px] ${active ? 'opacity-80' : 'text-muted'}`}
+                  >
                     {t.meta}
                   </span>
                 ) : null}
@@ -438,7 +436,8 @@ export const CourseCatalog = memo(function CourseCatalog({
                 title="毕业学分不设上限；四年最高按 2 学分计入课程与推免加权"
                 className="tabular-nums text-[11px] text-muted"
               >
-                外校加权 {fmtCredit(Math.min(extOnlineCredits, EXTERNAL_ONLINE_CREDIT_LIMIT))}/{EXTERNAL_ONLINE_CREDIT_LIMIT}分
+                外校加权 {fmtCredit(Math.min(extOnlineCredits, EXTERNAL_ONLINE_CREDIT_LIMIT))}/
+                {EXTERNAL_ONLINE_CREDIT_LIMIT}分
               </span>
             </div>
           ) : (
@@ -517,7 +516,9 @@ export const CourseCatalog = memo(function CourseCatalog({
       ) : null}
 
       {/* Column Header */}
-      <div className={`grid ${TABLE_GRID_COLS} items-center gap-3 border-b border-line bg-subtle/40 px-4 py-1.5 text-[11px] font-medium text-muted`}>
+      <div
+        className={`grid ${TABLE_GRID_COLS} items-center gap-3 border-b border-line bg-subtle/40 px-4 py-1.5 text-[11px] font-medium text-muted`}
+      >
         <span className="pl-5">课程</span>
         <span>教师</span>
         <span>{activeTab === 'online' ? '类型' : '时间'}</span>

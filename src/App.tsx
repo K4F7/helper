@@ -2,7 +2,7 @@ import { Monitor } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { CourseCatalog } from '@/components/CourseCatalog';
 import type { TimetablePreview } from '@/components/catalog/catalogHelpers';
-import { DetailSheet, type DetailDrawerState } from '@/components/DetailSheet';
+import { type DetailDrawerState, DetailSheet } from '@/components/DetailSheet';
 import { MiniTimetable } from '@/components/MiniTimetable';
 import { OnboardingFlow } from '@/components/OnboardingFlow';
 import { SetupDialog } from '@/components/SetupDialog';

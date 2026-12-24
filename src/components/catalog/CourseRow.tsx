@@ -14,8 +14,8 @@ import {
   compactPeriodText,
   groupByOffer,
   groupOffersByTeacher,
-  renderExamTag,
   ROW_ACTION_BTN,
+  renderExamTag,
   sharedTimeLabelOf,
   TABLE_GRID_COLS,
   type TimetablePreview,
@@ -137,6 +137,7 @@ export function CourseRow({
       : '';
 
     return (
+      // biome-ignore lint/a11y/noStaticElementInteractions: hover preview only; selection uses buttons inside
       <div
         title={placeTooltip || undefined}
         onMouseEnter={() => {
@@ -244,9 +245,7 @@ export function CourseRow({
               撞课
             </span>
           ) : null}
-          {exceedsCap ? (
-            <span className="text-[11px] font-medium text-danger">超限</span>
-          ) : null}
+          {exceedsCap ? <span className="text-[11px] font-medium text-danger">超限</span> : null}
 
           {isLocked ? (
             <span className={`${ROW_ACTION_BTN} border-line bg-subtle font-medium text-muted`}>

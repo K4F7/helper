@@ -1,9 +1,5 @@
 import { courseIdentity, formatPeriod } from './courseMeta';
-import {
-  keysForClass,
-  selectedGeneral,
-  selectedOfferings,
-} from './selector';
+import { keysForClass, selectedGeneral, selectedOfferings } from './selector';
 import type { CourseOffering, IndexedDataset, UserState } from './types';
 
 export interface SelectionEntry {

@@ -9,8 +9,8 @@ import type { CourseOffering, IndexedDataset, IndexedScheduleRow, UserState } fr
 import {
   compactPeriodText,
   groupByOffer,
-  renderExamTag,
   ROW_ACTION_BTN,
+  renderExamTag,
   TABLE_GRID_COLS,
   type TimetablePreview,
 } from './catalogHelpers';
@@ -81,7 +81,9 @@ export function AdminPresetList({
           const off = dataset.offerMap.get(k);
           return Boolean(off && courseIdentity(off) === id);
         });
-        const currentOffer = currentPickedKey ? dataset.offerMap.get(currentPickedKey) ?? o : null;
+        const currentOffer = currentPickedKey
+          ? (dataset.offerMap.get(currentPickedKey) ?? o)
+          : null;
         const isSwapped = Boolean(currentPickedKey && currentPickedKey !== o.offerKey);
 
         const paired = findPairedAdminCourse(dataset, state, o, currentOffer);
@@ -133,12 +135,7 @@ export function AdminPresetList({
             r.offerKey !== currentOffer?.offerKey &&
             r.offerKey !== paired?.partnerCurrentOffering?.offerKey,
         );
-        const baseSiblingGroups = groupByOffer(
-          siblingItem,
-          swapBasePicked,
-          mainCampus,
-          lockedSet,
-        );
+        const baseSiblingGroups = groupByOffer(siblingItem, swapBasePicked, mainCampus, lockedSet);
         const enrichedSiblingGroups = paired
           ? baseSiblingGroups.map((g) => {
               const candOffer = dataset.offerMap.get(g.offerKey);
@@ -192,29 +189,37 @@ export function AdminPresetList({
 
         return (
           <div key={o.offerKey} className={isSwapped ? 'bg-brand-soft/30' : ''}>
-            <div className={`grid min-h-[48px] ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-xs`}>
-              <div
-                onClick={() => {
-                  if (!canSwap) return;
-                  onToggleExpand(adminRowKey);
-                }}
-                className={`flex min-w-0 items-center gap-1.5 ${canSwap ? 'cursor-pointer' : ''}`}
-              >
-                {canSwap ? (
-                  isExpanded ? (
+            <div
+              className={`grid min-h-[48px] ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-xs`}
+            >
+              {canSwap ? (
+                <button
+                  type="button"
+                  onClick={() => onToggleExpand(adminRowKey)}
+                  aria-expanded={isExpanded}
+                  className="flex min-w-0 cursor-pointer items-center gap-1.5 text-left"
+                >
+                  {isExpanded ? (
                     <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
                   ) : (
                     <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" />
-                  )
-                ) : (
+                  )}
+                  <span className="truncate text-[13px] font-semibold text-ink">{o.name}</span>
+                  <span className="tabular-nums shrink-0 text-[11px] text-muted">
+                    {fmtCredit(o.credit)}分
+                  </span>
+                  {renderExamTag(exam)}
+                </button>
+              ) : (
+                <div className="flex min-w-0 items-center gap-1.5">
                   <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                )}
-                <span className="truncate text-[13px] font-semibold text-ink">{o.name}</span>
-                <span className="tabular-nums shrink-0 text-[11px] text-muted">
-                  {fmtCredit(o.credit)}分
-                </span>
-                {renderExamTag(exam)}
-              </div>
+                  <span className="truncate text-[13px] font-semibold text-ink">{o.name}</span>
+                  <span className="tabular-nums shrink-0 text-[11px] text-muted">
+                    {fmtCredit(o.credit)}分
+                  </span>
+                  {renderExamTag(exam)}
+                </div>
+              )}
 
               <div className="truncate font-medium text-ink">
                 {currentOffer ? (
@@ -296,6 +301,7 @@ export function AdminPresetList({
             </div>
 
             {needsPartnerSync && paired && syncTargetOffer ? (
+              // biome-ignore lint/a11y/noStaticElementInteractions: hover preview only; sync action uses button inside
               <div
                 onMouseEnter={() => {
                   if (syncSessions.some((s) => s.weekday > 0)) {

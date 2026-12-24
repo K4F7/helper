@@ -302,7 +302,9 @@ export function ShareDialog({ open, dataset, state, onClose }: ShareDialogProps)
 
   const handleDownloadImage = () => {
     if (!stats) return;
-    const url = previewUrl || renderShareCanvas(state, stats, selfPicked, swappedAdmin)?.toDataURL('image/png');
+    const url =
+      previewUrl ||
+      renderShareCanvas(state, stats, selfPicked, swappedAdmin)?.toDataURL('image/png');
     if (!url) return;
     const link = document.createElement('a');
     link.href = url;
@@ -332,11 +334,7 @@ export function ShareDialog({ open, dataset, state, onClose }: ShareDialogProps)
         <div className="space-y-3 p-4">
           {previewUrl ? (
             <div className="max-h-[62vh] overflow-auto rounded-lg border border-line bg-canvas p-1.5">
-              <img
-                src={previewUrl}
-                alt="选课清单图片预览"
-                className="block w-full rounded-md"
-              />
+              <img src={previewUrl} alt="选课清单图片预览" className="block w-full rounded-md" />
             </div>
           ) : null}
 
@@ -356,7 +354,11 @@ export function ShareDialog({ open, dataset, state, onClose }: ShareDialogProps)
               {copiedImage ? '已复制图片' : '复制图片'}
             </Button>
             <Button variant="primary" onClick={handleDownloadImage}>
-              {savedImage ? <Check className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
+              {savedImage ? (
+                <Check className="h-3.5 w-3.5" />
+              ) : (
+                <Download className="h-3.5 w-3.5" />
+              )}
               {savedImage ? '已下载图片' : '下载图片'}
             </Button>
           </div>

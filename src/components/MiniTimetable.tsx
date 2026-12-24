@@ -37,9 +37,9 @@ export function MiniTimetable({
 }: MiniTimetableProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const lockedSet = useMemo(() => new Set(state.lockedKeys), [state.lockedKeys]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const allSelectedRows = useMemo(
     () => selectedRows(dataset, state),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [dataset, state.selectedKeys, state.selectedRowIds],
   );
   const visible = useMemo(() => visibleRows(dataset, state), [dataset, state]);
@@ -51,11 +51,17 @@ export function MiniTimetable({
   );
   const cross = useMemo(() => crossCampusWarnings(visible), [visible]);
   const hasSat = useMemo(
-    () => allSelectedRows.some((r) => !isMinorTextRow(r) && r.weekday === 6 && r.start > 0 && r.end > 0),
+    () =>
+      allSelectedRows.some(
+        (r) => !isMinorTextRow(r) && r.weekday === 6 && r.start > 0 && r.end > 0,
+      ),
     [allSelectedRows],
   );
   const hasSun = useMemo(
-    () => allSelectedRows.some((r) => !isMinorTextRow(r) && r.weekday === 7 && r.start > 0 && r.end > 0),
+    () =>
+      allSelectedRows.some(
+        (r) => !isMinorTextRow(r) && r.weekday === 7 && r.start > 0 && r.end > 0,
+      ),
     [allSelectedRows],
   );
   const weekdays = useMemo(() => {
@@ -75,9 +81,9 @@ export function MiniTimetable({
       ),
     ];
   }, [preview, weekdays]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const stats = useMemo(
     () => selectedStats(dataset, state),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       dataset,
       state.currentClass,
@@ -90,14 +96,9 @@ export function MiniTimetable({
   const overLimit = state.creditLimit > 0 && stats.credits > state.creditLimit;
 
   const blocks = useMemo(() => {
-    const raw = allSelectedRows
-      .filter(
-        (r) =>
-          !isMinorTextRow(r) &&
-          weekdays.includes(r.weekday) &&
-          r.start > 0 &&
-          r.end > 0,
-      );
+    const raw = allSelectedRows.filter(
+      (r) => !isMinorTextRow(r) && weekdays.includes(r.weekday) && r.start > 0 && r.end > 0,
+    );
 
     const byKey = new Map<string, GridScheduleRow & { _inCurrentWeek: boolean }>();
     for (const r of raw) {
@@ -170,9 +171,9 @@ export function MiniTimetable({
   }, [allSelectedRows, lockedSet, preview, weekdays]);
 
   // Split swapped admin courses (must drop old class first, then pick new class) vs regular self-picked courses
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const { selfPicked, swappedAdmin, selfPickedCredits } = useMemo(
     () => buildSelectionSummary(dataset, state),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       dataset,
       state.currentClass,
@@ -275,9 +276,7 @@ export function MiniTimetable({
                 key={`mc-${day}-${period}`}
                 className={`border-r border-line/50 ${
                   idx === weekdays.length - 1 ? 'border-r-0' : ''
-                } ${
-                  sep ? 'border-b-2 border-b-line-strong/70' : 'border-b border-b-line/45'
-                }`}
+                } ${sep ? 'border-b-2 border-b-line-strong/70' : 'border-b border-b-line/45'}`}
                 style={{ gridColumn: idx + 2, gridRow: period + 1 }}
               />
             ));
@@ -403,66 +402,67 @@ export function MiniTimetable({
         <div className="flex-1 overflow-y-auto">
           {swappedAdmin.length > 0 ? (
             <div className="divide-y divide-line/45">
-                {swappedAdmin.map((item) => {
-                  const oldCodeStr = formatCourseCode(item.oldCode, item.oldClassCode);
-                  const newCodeStr = formatCourseCode(item.code, item.classCode);
-                  return (
-                    <div key={`swap-${item.key}`} className="px-3 py-2 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-semibold text-ink">{item.name}</span>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <span className="tabular-nums text-[11px] text-muted">
-                            {fmtCredit(item.credit)}分
-                          </span>
-                          <button
-                            type="button"
-                            title="移除此换班（可在行政预选恢复原班）"
-                            aria-label={`移除 ${item.name} 换班`}
-                            onClick={() => onRemoveKey(item.key)}
-                            className="text-muted hover:text-danger cursor-pointer"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="mt-1.5 space-y-1">
-                        <div className="flex items-center gap-2 text-[11px] leading-snug">
-                          <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded bg-danger-soft text-[10px] font-bold text-danger">
-                            退
-                          </span>
-                          <span className="min-w-0 flex-1 truncate text-muted line-through decoration-danger/40">
-                            {item.oldTeacher} · {item.oldTime}
-                          </span>
-                          {oldCodeStr ? (
-                            <span className="font-mono tabular-nums shrink-0 text-[11.5px] text-muted line-through decoration-danger/40">
-                              {oldCodeStr}
-                            </span>
-                          ) : null}
-                        </div>
-
-                        <div className="flex items-center gap-2 text-[11px] leading-snug">
-                          <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded bg-brand-soft text-[10px] font-bold text-brand">
-                            选
-                          </span>
-                          <span className="min-w-0 flex-1 truncate text-ink">
-                            <span className="font-semibold">{item.teacher}</span>
-                            <span className="tabular-nums font-medium text-brand"> · {item.time}</span>
-                          </span>
-                          {newCodeStr ? <CopyCodeChip code={newCodeStr} /> : null}
-                        </div>
+              {swappedAdmin.map((item) => {
+                const oldCodeStr = formatCourseCode(item.oldCode, item.oldClassCode);
+                const newCodeStr = formatCourseCode(item.code, item.classCode);
+                return (
+                  <div key={`swap-${item.key}`} className="px-3 py-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-semibold text-ink">{item.name}</span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="tabular-nums text-[11px] text-muted">
+                          {fmtCredit(item.credit)}分
+                        </span>
+                        <button
+                          type="button"
+                          title="移除此换班（可在行政预选恢复原班）"
+                          aria-label={`移除 ${item.name} 换班`}
+                          onClick={() => onRemoveKey(item.key)}
+                          className="text-muted hover:text-danger cursor-pointer"
+                        >
+                          ×
+                        </button>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+
+                    <div className="mt-1.5 space-y-1">
+                      <div className="flex items-center gap-2 text-[11px] leading-snug">
+                        <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded bg-danger-soft text-[10px] font-bold text-danger">
+                          退
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-muted line-through decoration-danger/40">
+                          {item.oldTeacher} · {item.oldTime}
+                        </span>
+                        {oldCodeStr ? (
+                          <span className="font-mono tabular-nums shrink-0 text-[11.5px] text-muted line-through decoration-danger/40">
+                            {oldCodeStr}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="flex items-center gap-2 text-[11px] leading-snug">
+                        <span className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded bg-brand-soft text-[10px] font-bold text-brand">
+                          选
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-ink">
+                          <span className="font-semibold">{item.teacher}</span>
+                          <span className="tabular-nums font-medium text-brand">
+                            {' '}
+                            · {item.time}
+                          </span>
+                        </span>
+                        {newCodeStr ? <CopyCodeChip code={newCodeStr} /> : null}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           ) : null}
 
           {selfPicked.length > 0 ? (
             <div>
-              {swappedAdmin.length > 0 ? (
-                <div className="mx-3 border-t border-line/60" />
-              ) : null}
+              {swappedAdmin.length > 0 ? <div className="mx-3 border-t border-line/60" /> : null}
               <div className="divide-y divide-line/45">
                 {selfPicked.map((item) => {
                   const codeStr = formatCourseCode(item.code, item.classCode);
@@ -473,7 +473,8 @@ export function MiniTimetable({
                     >
                       <div className="min-w-0 space-y-0.5">
                         <div className="truncate font-semibold text-ink">
-                          {item.name} <span className="font-normal text-muted">· {item.teacher}</span>
+                          {item.name}{' '}
+                          <span className="font-normal text-muted">· {item.teacher}</span>
                         </div>
                         {codeStr ? <CopyCodeChip code={codeStr} /> : null}
                       </div>

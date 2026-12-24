@@ -2,11 +2,15 @@ import { MAJOR_CHOICE_BLOCKS, OPEN_CHOICE_BLOCKS } from './constants';
 import type { CandidateItem, CourseOffering, GeneralCourse, ScheduleRow } from './types';
 
 export function isSchoolMoocCode(code: string | undefined): boolean {
-  return String(code || '').trim().startsWith('15');
+  return String(code || '')
+    .trim()
+    .startsWith('15');
 }
 
 export function isExternalOnlineCode(code: string | undefined): boolean {
-  return String(code || '').trim().startsWith('16');
+  return String(code || '')
+    .trim()
+    .startsWith('16');
 }
 
 export type ExternalOnlinePlatform = 'erya' | 'zhihuishu' | '';
@@ -67,7 +71,9 @@ export function isPeRow(row: Pick<ScheduleRow, 'category' | 'unit' | 'name'>): b
   return false;
 }
 
-export function inferRowType(row: Pick<ScheduleRow, 'category' | 'block' | 'name' | 'unit' | 'className'>): string {
+export function inferRowType(
+  row: Pick<ScheduleRow, 'category' | 'block' | 'name' | 'unit' | 'className'>,
+): string {
   if (isMinorTextRow(row)) return 'minor';
   if (isPeRow(row)) return 'pe';
   const cat = String(row.category || '');
@@ -80,7 +86,9 @@ export function inferRowType(row: Pick<ScheduleRow, 'category' | 'block' | 'name
   return 'other';
 }
 
-export function rowBlock(row: Pick<ScheduleRow, 'category' | 'block' | 'name' | 'classText' | 'unit' | 'className'>): string {
+export function rowBlock(
+  row: Pick<ScheduleRow, 'category' | 'block' | 'name' | 'classText' | 'unit' | 'className'>,
+): string {
   const cat = String(row.category || '');
   const block = String(row.block || '');
   const text = `${row.name || ''}${cat}${row.classText || ''}`;
@@ -147,7 +155,18 @@ export function isRequiredCourse(row: Pick<ScheduleRow, 'category'>): boolean {
 }
 
 export function isMinorTextRow(
-  row: Partial<Pick<ScheduleRow, 'category' | 'className' | 'classGroup' | 'mainClass' | 'groupName' | 'adminClass' | 'classText'>>,
+  row: Partial<
+    Pick<
+      ScheduleRow,
+      | 'category'
+      | 'className'
+      | 'classGroup'
+      | 'mainClass'
+      | 'groupName'
+      | 'adminClass'
+      | 'classText'
+    >
+  >,
 ): boolean {
   const text = [
     row.category,
@@ -200,7 +219,9 @@ export function hasTimedRows(rows: readonly ScheduleRow[]): boolean {
   return rows.some((r) => Number(r.weekday) > 0 && Number(r.start) > 0 && Number(r.end) > 0);
 }
 
-export function rowOptionLabel(row: Pick<ScheduleRow, 'category' | 'unit' | 'name' | 'className' | 'classText'>): string {
+export function rowOptionLabel(
+  row: Pick<ScheduleRow, 'category' | 'unit' | 'name' | 'className' | 'classText'>,
+): string {
   if (!isPeRow(row)) return '';
   const className = String(row.className || '').trim();
   if (className && !/辅修/.test(className)) return className;
@@ -209,7 +230,10 @@ export function rowOptionLabel(row: Pick<ScheduleRow, 'category' | 'unit' | 'nam
   return match ? match[1] : '';
 }
 
-export function optionLabel(offering: Pick<CourseOffering, 'name'>, rows: readonly ScheduleRow[]): string {
+export function optionLabel(
+  offering: Pick<CourseOffering, 'name'>,
+  rows: readonly ScheduleRow[],
+): string {
   const firstClassName = String(rows[0]?.className || '').trim();
   if (String(offering.name || '').includes('体育')) {
     if (firstClassName) return firstClassName;

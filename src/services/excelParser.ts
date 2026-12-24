@@ -1,8 +1,12 @@
-import { Effect, Schema } from 'effect';
-import { DEFAULT_BLOCKS } from '@/domain/constants';
 import { inferRowType, normalizeBlocks, rowBlock } from '@/domain/classification';
-import { CourseDatasetSchema, type ClassEntry, type CourseDataset, type ScheduleRow } from '@/domain/types';
-import { ExcelParseError } from './errors';
+import { DEFAULT_BLOCKS } from '@/domain/constants';
+import {
+  type ClassEntry,
+  type CourseDataset,
+  CourseDatasetSchema,
+  type ScheduleRow,
+} from '@/domain/types';
+import { type ExcelParseError, err, ok, type Result } from './errors';
 
 const WEEKDAY_MAP: Record<string, number> = {
   一: 1,
@@ -271,7 +275,8 @@ export function parseWorkbookToDataset(
   }
 
   let selectedMatrix: unknown[][] | null = null;
-  let detected: { headerRowIndex: number; colMap: Partial<Record<HeaderField, number>> } | null = null;
+  let detected: { headerRowIndex: number; colMap: Partial<Record<HeaderField, number>> } | null =
+    null;
 
   for (const sheetName of workbook.SheetNames) {
     const sheet = workbook.Sheets[sheetName];
@@ -286,7 +291,9 @@ export function parseWorkbookToDataset(
   }
 
   if (!selectedMatrix || !detected) {
-    throw new Error('未识别到有效的排课表表头（需包含“课程”以及“上课时间地点 / 上课班号 / 任课教师”列）');
+    throw new Error(
+      '未识别到有效的排课表表头（需包含“课程”以及“上课时间地点 / 上课班号 / 任课教师”列）',
+    );
   }
 
   const { headerRowIndex, colMap } = detected;
@@ -399,7 +406,7 @@ export function parseWorkbookToDataset(
         adminClass,
         classText,
         weeksRaw: session.weeksRaw,
-        weeks: session.weeks,
+        weeks: [...session.weeks],
         periodRaw: session.periodRaw,
         weekday: session.weekday,
         start: session.start,
@@ -446,30 +453,44 @@ function decodeCsvText(buffer: ArrayBuffer): string {
   }
 }
 
-export const parseUploadedFile = Effect.fn('parseUploadedFile')(function* (file: File) {
+export async function parseUploadedFile(
+  file: File,
+): Promise<Result<CourseDataset, ExcelParseError>> {
   if (file.size > MAX_UPLOAD_BYTES) {
-    return yield* Effect.fail(
-      new ExcelParseError({ message: '文件超过 30 MB 上限，请确认是否选对了排课表' }),
-    );
+    return err({
+      kind: 'ExcelParseError',
+      message: '文件超过 30 MB 上限，请确认是否选对了排课表',
+    });
   }
 
   const lowerName = file.name.toLowerCase();
 
   if (lowerName.endsWith('.json')) {
-    const text = yield* Effect.tryPromise({
-      try: () => file.text(),
-      catch: (cause) => new ExcelParseError({ message: '读取 JSON 文件失败', cause }),
-    });
-    const rawJson = yield* Effect.try({
-      try: () => JSON.parse(text.replace(/^\uFEFF/, '')) as unknown,
-      catch: (cause) => new ExcelParseError({ message: 'JSON 格式无效，无法解析', cause }),
-    });
-    const decoded = yield* Schema.decodeUnknownEffect(CourseDatasetSchema)(rawJson).pipe(
-      Effect.mapError(
-        (cause) => new ExcelParseError({ message: 'JSON 数据结构不符合课表 Schema 要求', cause }),
-      ),
-    );
-    return {
+    let text: string;
+    try {
+      text = await file.text();
+    } catch (cause) {
+      return err({ kind: 'ExcelParseError', message: '读取 JSON 文件失败', cause });
+    }
+
+    let rawJson: unknown;
+    try {
+      rawJson = JSON.parse(text.replace(/^\uFEFF/, '')) as unknown;
+    } catch (cause) {
+      return err({ kind: 'ExcelParseError', message: 'JSON 格式无效，无法解析', cause });
+    }
+
+    const parsed = CourseDatasetSchema.safeParse(rawJson);
+    if (!parsed.success) {
+      return err({
+        kind: 'ExcelParseError',
+        message: 'JSON 数据结构不符合课表 Schema 要求',
+        cause: parsed.error,
+      });
+    }
+
+    const decoded = parsed.data;
+    return ok({
       ...decoded,
       meta: {
         label: decoded.meta?.label || file.name.replace(/\.json$/i, ''),
@@ -477,40 +498,46 @@ export const parseUploadedFile = Effect.fn('parseUploadedFile')(function* (file:
         updatedAt: new Date().toISOString(),
         fileName: file.name,
       },
-    };
+    });
   }
 
   if (lowerName.endsWith('.xls') || lowerName.endsWith('.xlsx') || lowerName.endsWith('.csv')) {
-    const buffer = yield* Effect.tryPromise({
-      try: () => file.arrayBuffer(),
-      catch: (cause) => new ExcelParseError({ message: '读取 Excel 文件内容失败', cause }),
-    });
-    const XLSX = yield* Effect.tryPromise({
-      try: () => import('xlsx'),
-      catch: (cause) => new ExcelParseError({ message: '加载 Excel 解析引擎失败', cause }),
-    });
-    return yield* Effect.try({
-      try: () => {
-        if (lowerName.endsWith('.csv')) {
-          const text = decodeCsvText(buffer);
-          const csvWb = XLSX.read(text, { type: 'string', raw: true });
-          const out = XLSX.write(csvWb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
-          return parseWorkbookToDataset(XLSX, out, file.name);
-        }
-        return parseWorkbookToDataset(XLSX, buffer, file.name);
-      },
-      catch: (cause) =>
-        new ExcelParseError({
-          message: cause instanceof Error ? cause.message : '解析 Excel 课表失败',
-          cause,
-        }),
-    });
+    let buffer: ArrayBuffer;
+    try {
+      buffer = await file.arrayBuffer();
+    } catch (cause) {
+      return err({ kind: 'ExcelParseError', message: '读取 Excel 文件内容失败', cause });
+    }
+
+    let XLSX: typeof import('xlsx');
+    try {
+      XLSX = await import('xlsx');
+    } catch (cause) {
+      return err({ kind: 'ExcelParseError', message: '加载 Excel 解析引擎失败', cause });
+    }
+
+    try {
+      if (lowerName.endsWith('.csv')) {
+        const text = decodeCsvText(buffer);
+        const csvWb = XLSX.read(text, { type: 'string', raw: true });
+        const out = XLSX.write(csvWb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+        return ok(parseWorkbookToDataset(XLSX, out, file.name));
+      }
+      return ok(parseWorkbookToDataset(XLSX, buffer, file.name));
+    } catch (cause) {
+      return err({
+        kind: 'ExcelParseError',
+        message: cause instanceof Error ? cause.message : '解析 Excel 课表失败',
+        cause,
+      });
+    }
   }
 
-  return yield* Effect.fail(
-    new ExcelParseError({ message: '仅支持导入 .xls / .xlsx / .csv 排课表或标准 .json 课表文件' }),
-  );
-});
+  return err({
+    kind: 'ExcelParseError',
+    message: '仅支持导入 .xls / .xlsx / .csv 排课表或标准 .json 课表文件',
+  });
+}
 
 export function exportDatasetToJsonFile(dataset: CourseDataset) {
   const safeLabel = (dataset.meta?.label || 'courses-export').replace(/[\\/:*?"<>|\s]+/g, '_');

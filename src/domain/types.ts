@@ -1,83 +1,83 @@
-import { Schema } from 'effect';
+import { z } from 'zod';
 
-export const ScheduleRowSchema = Schema.Struct({
-  id: Schema.Union([Schema.Number, Schema.String]),
-  offerKey: Schema.String,
-  code: Schema.String,
-  name: Schema.String,
-  credit: Schema.Number,
-  hours: Schema.optional(Schema.Number),
-  teacher: Schema.String,
-  otherTeachers: Schema.optional(Schema.String),
-  category: Schema.String,
-  block: Schema.String,
-  displayBlock: Schema.optional(Schema.String),
-  type: Schema.String,
-  status: Schema.optional(Schema.String),
-  method: Schema.optional(Schema.String),
-  exam: Schema.optional(Schema.String),
-  classCode: Schema.optional(Schema.String),
-  className: Schema.optional(Schema.String),
-  classGroup: Schema.optional(Schema.String),
-  mainClass: Schema.optional(Schema.String),
-  groupName: Schema.optional(Schema.String),
-  adminClass: Schema.optional(Schema.String),
-  classText: Schema.String,
-  weeksRaw: Schema.String,
-  weeks: Schema.Array(Schema.Number),
-  periodRaw: Schema.String,
-  weekday: Schema.Number,
-  start: Schema.Number,
-  end: Schema.Number,
-  place: Schema.String,
-  unit: Schema.optional(Schema.String),
-  college: Schema.optional(Schema.String),
-  campus: Schema.String,
-  searchText: Schema.String,
+export const ScheduleRowSchema = z.object({
+  id: z.union([z.number(), z.string()]),
+  offerKey: z.string(),
+  code: z.string(),
+  name: z.string(),
+  credit: z.number(),
+  hours: z.number().optional(),
+  teacher: z.string(),
+  otherTeachers: z.string().optional(),
+  category: z.string(),
+  block: z.string(),
+  displayBlock: z.string().optional(),
+  type: z.string(),
+  status: z.string().optional(),
+  method: z.string().optional(),
+  exam: z.string().optional(),
+  classCode: z.string().optional(),
+  className: z.string().optional(),
+  classGroup: z.string().optional(),
+  mainClass: z.string().optional(),
+  groupName: z.string().optional(),
+  adminClass: z.string().optional(),
+  classText: z.string(),
+  weeksRaw: z.string(),
+  weeks: z.array(z.number()),
+  periodRaw: z.string(),
+  weekday: z.number(),
+  start: z.number(),
+  end: z.number(),
+  place: z.string(),
+  unit: z.string().optional(),
+  college: z.string().optional(),
+  campus: z.string(),
+  searchText: z.string(),
 });
 
-export const GeneralCourseSchema = Schema.Struct({
-  gid: Schema.String,
-  sheet: Schema.optional(Schema.String),
-  applies: Schema.optional(Schema.String),
-  module: Schema.optional(Schema.String),
-  block: Schema.String,
-  code: Schema.String,
-  name: Schema.String,
-  owner: Schema.String,
-  credit: Schema.Number,
-  remark: Schema.optional(Schema.String),
-  online: Schema.Boolean,
-  forGrade24: Schema.Boolean,
-  inSchedule: Schema.optional(Schema.Boolean),
-  searchText: Schema.String,
+export const GeneralCourseSchema = z.object({
+  gid: z.string(),
+  sheet: z.string().optional(),
+  applies: z.string().optional(),
+  module: z.string().optional(),
+  block: z.string(),
+  code: z.string(),
+  name: z.string(),
+  owner: z.string(),
+  credit: z.number(),
+  remark: z.string().optional(),
+  online: z.boolean(),
+  forGrade24: z.boolean(),
+  inSchedule: z.boolean().optional(),
+  searchText: z.string(),
 });
 
-export const ClassEntrySchema = Schema.Struct({
-  name: Schema.String,
-  count: Schema.Number,
+export const ClassEntrySchema = z.object({
+  name: z.string(),
+  count: z.number(),
 });
 
-export const DatasetMetaSchema = Schema.Struct({
-  label: Schema.String,
-  source: Schema.Literals(['empty', 'local-excel', 'local-json', 'remote-json']),
-  updatedAt: Schema.String,
-  fileName: Schema.optional(Schema.String),
+export const DatasetMetaSchema = z.object({
+  label: z.string(),
+  source: z.enum(['empty', 'local-excel', 'local-json', 'remote-json']),
+  updatedAt: z.string(),
+  fileName: z.string().optional(),
 });
 
-export const CourseDatasetSchema = Schema.Struct({
-  blocks: Schema.Array(Schema.String),
-  classes: Schema.Array(ClassEntrySchema),
-  schedule: Schema.Array(ScheduleRowSchema),
-  generalCourses: Schema.Array(GeneralCourseSchema),
-  meta: Schema.optional(DatasetMetaSchema),
+export const CourseDatasetSchema = z.object({
+  blocks: z.array(z.string()),
+  classes: z.array(ClassEntrySchema),
+  schedule: z.array(ScheduleRowSchema),
+  generalCourses: z.array(GeneralCourseSchema),
+  meta: DatasetMetaSchema.optional(),
 });
 
-export type ScheduleRow = typeof ScheduleRowSchema.Type;
-export type GeneralCourse = typeof GeneralCourseSchema.Type;
-export type ClassEntry = typeof ClassEntrySchema.Type;
-export type DatasetMeta = typeof DatasetMetaSchema.Type;
-export type CourseDataset = typeof CourseDatasetSchema.Type;
+export type ScheduleRow = z.infer<typeof ScheduleRowSchema>;
+export type GeneralCourse = z.infer<typeof GeneralCourseSchema>;
+export type ClassEntry = z.infer<typeof ClassEntrySchema>;
+export type DatasetMeta = z.infer<typeof DatasetMetaSchema>;
+export type CourseDataset = z.infer<typeof CourseDatasetSchema>;
 
 export interface DoneCourse {
   readonly id: string;

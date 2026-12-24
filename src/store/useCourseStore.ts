@@ -16,7 +16,7 @@ import {
   resolveClassInput,
   takeSnapshot,
 } from '@/domain/selector';
-import type { CourseDataset, IndexedDataset, UserState } from '@/domain/types';
+import type { IndexedDataset, UserState } from '@/domain/types';
 import { exportDatasetToJsonFile } from '@/services/excelParser';
 import {
   REMOTE_DATASET_URL,
@@ -97,7 +97,8 @@ export function useCourseStore() {
   if (initialLoaded.current === null) {
     initialLoaded.current = loadPersistedUserState();
   }
-  const [state, setState] = useState<UserState>(() => initialLoaded.current!.state);
+  const initialState = initialLoaded.current.state;
+  const [state, setState] = useState<UserState>(initialState);
   const [searchQuery, setSearchQuery] = useState('');
 
   const didMountRef = useRef(false);
@@ -141,14 +142,14 @@ export function useCourseStore() {
     setImporting(true);
     setImportError(null);
     try {
-      const parsed: CourseDataset = await runImportAndSaveFile(file);
-      setDataset(buildIndexedDataset(parsed));
+      const result = await runImportAndSaveFile(file);
+      if (!result.ok) {
+        setImportError(result.error.message || '导入失败，请检查文件格式');
+        return false;
+      }
+      setDataset(buildIndexedDataset(result.data));
       setState(createDefaultState());
       return true;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '导入失败，请检查文件格式';
-      setImportError(msg);
-      return false;
     } finally {
       setImporting(false);
     }
@@ -159,25 +160,21 @@ export function useCourseStore() {
     setImporting(true);
     setImportError(null);
     try {
-      const loaded = await runLoadRemoteDataset(url);
-      setDataset(buildIndexedDataset(loaded));
+      const result = await runLoadRemoteDataset(url);
+      if (!result.ok) {
+        setImportError(result.error.message || '拉取云端课表失败');
+        return false;
+      }
+      setDataset(buildIndexedDataset(result.data));
       setState(createDefaultState());
       return true;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '拉取云端课表失败';
-      setImportError(msg);
-      return false;
     } finally {
       setImporting(false);
     }
   }, []);
 
   const clearDataset = useCallback(async () => {
-    try {
-      await runClearLocalDataset();
-    } catch {
-      // Proceed to clear in-memory state even when IndexedDB is unavailable
-    }
+    await runClearLocalDataset();
     setDataset(buildIndexedDataset(createEmptyDataset()));
     setState(createDefaultState());
   }, []);

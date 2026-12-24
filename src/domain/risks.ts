@@ -2,7 +2,10 @@ import { DAYS } from './constants';
 import { compactPeriods, uniq, uniqNumbers } from './format';
 import type { ScheduleRow } from './types';
 
-function sharedWeeks(a: ScheduleRow, b: ScheduleRow): { overlaps: boolean; weeks: readonly number[] } {
+function sharedWeeks(
+  a: ScheduleRow,
+  b: ScheduleRow,
+): { overlaps: boolean; weeks: readonly number[] } {
   if (!a.weeks.length && !b.weeks.length) {
     return { overlaps: true, weeks: [] };
   }
@@ -118,7 +121,9 @@ export function crossCampusWarnings(rows: readonly ScheduleRow[]): string[] {
       // Skip overlapping slots (already flagged as time conflicts) or non-overlapping weeks
       if (gap <= 0 || prev.campus === curr.campus) continue;
       if (!sharedWeeks(prev, curr).overlaps) continue;
-      out.add(`${DAYS[curr.weekday]} ${prev.periodRaw} ${prev.campus} → ${curr.periodRaw} ${curr.campus}`);
+      out.add(
+        `${DAYS[curr.weekday]} ${prev.periodRaw} ${prev.campus} → ${curr.periodRaw} ${curr.campus}`,
+      );
     }
   }
 

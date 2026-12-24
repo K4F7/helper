@@ -4,9 +4,9 @@ import { courseIdentity } from '@/domain/courseMeta';
 import type { CandidateItem } from '@/domain/types';
 import {
   compactPeriodText,
+  type GroupedOfferRow,
   groupOffersByTeacher,
   shortPlace,
-  type GroupedOfferRow,
   type TimetablePreview,
 } from './catalogHelpers';
 import type { useCardMarks } from './useCardMarks';
@@ -109,15 +109,16 @@ export function ExpandedClassPicker({
 }: ExpandedClassPickerProps) {
   const allowCross = allowCrossScope || activeTab === 'retake' || activeTab === 'open';
   const teacherBuckets = groupOffersByTeacher(visibleGroups, selectedKeySet);
-  const distinctOptions = [
-    ...new Set(visibleGroups.map((g) => g.option).filter(Boolean)),
-  ].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
+  const distinctOptions = [...new Set(visibleGroups.map((g) => g.option).filter(Boolean))].sort(
+    (a, b) => a.localeCompare(b, 'zh-Hans-CN'),
+  );
 
   const effectiveTeacherBucket =
     teacherBuckets.length === 1 && teacherBuckets[0].offers.length > 1
       ? teacherBuckets[0]
       : focusedTeacherKey
-        ? teacherBuckets.find((b) => b.bucketKey === focusedTeacherKey && b.offers.length > 1) ?? null
+        ? (teacherBuckets.find((b) => b.bucketKey === focusedTeacherKey && b.offers.length > 1) ??
+          null)
         : null;
 
   const itemId = courseIdentity(item);
@@ -200,7 +201,8 @@ export function ExpandedClassPicker({
             const activeOffer = bucket.pickedOffer ?? singleOffer;
             const isPicked = Boolean(bucket.pickedOffer);
             const isFocused = effectiveTeacherBucket?.bucketKey === bucket.bucketKey;
-            const isLocked = !swapOnly && Boolean(singleOffer && lockedSet.has(singleOffer.offerKey));
+            const isLocked =
+              !swapOnly && Boolean(singleOffer && lockedSet.has(singleOffer.offerKey));
             const allConflict = !isPicked && bucket.freeCount === 0;
             const cardKey = `${itemId}|${bucket.bucketKey}`;
             const isDismissed = !isPicked && !isLocked && cardMarks.dismissedCards.has(cardKey);
@@ -280,13 +282,20 @@ export function ExpandedClassPicker({
                       if (swapOnly) {
                         if (!isPicked) {
                           cardMarks.clearDismissCard(cardKey);
-                          onSelectAdminPartner(singleOffer.offerKey, singleOffer.sessions[0]?.rowId);
+                          onSelectAdminPartner(
+                            singleOffer.offerKey,
+                            singleOffer.sessions[0]?.rowId,
+                          );
                         }
                       } else if (isPicked) {
                         onRemoveKey(singleOffer.offerKey);
                       } else {
                         cardMarks.clearDismissCard(cardKey);
-                        onSelectKey(singleOffer.offerKey, singleOffer.sessions[0]?.rowId, allowCross);
+                        onSelectKey(
+                          singleOffer.offerKey,
+                          singleOffer.sessions[0]?.rowId,
+                          allowCross,
+                        );
                       }
                     } else {
                       onSetFocusedTeacherKey(isFocused ? null : bucket.bucketKey);
@@ -347,7 +356,9 @@ export function ExpandedClassPicker({
                               : undefined
                         }
                       >
-                        {singleOffer && singleOffer.conflicts.length === 0 && singleOffer.partnerConflicts?.length
+                        {singleOffer &&
+                        singleOffer.conflicts.length === 0 &&
+                        singleOffer.partnerConflicts?.length
                           ? `${singleOffer.partnerLabel || '配套'}撞`
                           : '撞课'}
                       </span>
@@ -406,208 +417,210 @@ export function ExpandedClassPicker({
         </div>
       ) : null}
 
-      {effectiveTeacherBucket ? (() => {
-        const daysInBucket = [
-          ...new Set(
-            effectiveTeacherBucket.offers
-              .flatMap((o) => o.sessions.map((s) => s.weekday))
-              .filter((d) => d >= 1 && d <= 7),
-          ),
-        ].sort((a, b) => a - b);
-        const dayNames = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-        const baseFilteredOffers = teacherDayFilter
-          ? effectiveTeacherBucket.offers.filter((o) =>
-              o.sessions.some((s) => s.weekday === teacherDayFilter),
-            )
-          : effectiveTeacherBucket.offers;
-        const filteredOffers = [...baseFilteredOffers].sort((a, b) => {
-          const aRank = cardMarks.cardRank(
-            `${itemId}|offer|${a.offerKey}`,
-            selectedKeySet.has(a.offerKey),
-          );
-          const bRank = cardMarks.cardRank(
-            `${itemId}|offer|${b.offerKey}`,
-            selectedKeySet.has(b.offerKey),
-          );
-          return aRank - bRank;
-        });
+      {effectiveTeacherBucket
+        ? (() => {
+            const daysInBucket = [
+              ...new Set(
+                effectiveTeacherBucket.offers
+                  .flatMap((o) => o.sessions.map((s) => s.weekday))
+                  .filter((d) => d >= 1 && d <= 7),
+              ),
+            ].sort((a, b) => a - b);
+            const dayNames = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+            const baseFilteredOffers = teacherDayFilter
+              ? effectiveTeacherBucket.offers.filter((o) =>
+                  o.sessions.some((s) => s.weekday === teacherDayFilter),
+                )
+              : effectiveTeacherBucket.offers;
+            const filteredOffers = [...baseFilteredOffers].sort((a, b) => {
+              const aRank = cardMarks.cardRank(
+                `${itemId}|offer|${a.offerKey}`,
+                selectedKeySet.has(a.offerKey),
+              );
+              const bRank = cardMarks.cardRank(
+                `${itemId}|offer|${b.offerKey}`,
+                selectedKeySet.has(b.offerKey),
+              );
+              return aRank - bRank;
+            });
 
-        return (
-          <div className="space-y-2 rounded-xl border border-brand-border bg-surface p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-1.5 font-semibold text-ink">
-                <span>{effectiveTeacherBucket.teacher}</span>
-                {effectiveTeacherBucket.option ? (
-                  <span className="rounded bg-brand-soft px-1.5 py-px text-[11px] text-brand">
-                    {effectiveTeacherBucket.option}
-                  </span>
-                ) : null}
-                <span className="tabular-nums font-normal text-muted">
-                  · {filteredOffers.length} 个时间段
-                </span>
-              </div>
+            return (
+              <div className="space-y-2 rounded-xl border border-brand-border bg-surface p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 font-semibold text-ink">
+                    <span>{effectiveTeacherBucket.teacher}</span>
+                    {effectiveTeacherBucket.option ? (
+                      <span className="rounded bg-brand-soft px-1.5 py-px text-[11px] text-brand">
+                        {effectiveTeacherBucket.option}
+                      </span>
+                    ) : null}
+                    <span className="tabular-nums font-normal text-muted">
+                      · {filteredOffers.length} 个时间段
+                    </span>
+                  </div>
 
-              {daysInBucket.length > 1 ? (
-                <div className="flex flex-wrap items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => onSetTeacherDayFilter(0)}
-                    className={`rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
-                      teacherDayFilter === 0
-                        ? 'bg-brand text-white'
-                        : 'bg-subtle text-muted hover:text-ink'
-                    }`}
-                  >
-                    全部
-                  </button>
-                  {daysInBucket.map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => onSetTeacherDayFilter(d)}
-                      className={`rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
-                        teacherDayFilter === d
-                          ? 'bg-brand text-white'
-                          : 'bg-subtle text-muted hover:text-ink'
-                      }`}
-                    >
-                      {dayNames[d]}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-              {filteredOffers.map((g) => {
-                const isPicked = selectedKeySet.has(g.offerKey);
-                const hasSelfConflict = g.conflicts.length > 0;
-                const hasPartnerConflict = Boolean(g.partnerConflicts?.length);
-                const hasConflict = !isPicked && (hasSelfConflict || hasPartnerConflict);
-                const placeShort = shortPlace(g.sessions);
-                const fullPlace = [
-                  ...[...new Set(g.sessions.map((s) => s.place).filter(Boolean))],
-                  g.partnerTime ? `配套${g.partnerLabel || ''}：${g.partnerTime}` : '',
-                  hasPartnerConflict
-                    ? `配套${g.partnerLabel || ''}与 ${g.partnerConflicts!.join('、')} 冲突`
-                    : '',
-                ]
-                  .filter(Boolean)
-                  .join('；');
-
-                const offerCardKey = `${itemId}|offer|${g.offerKey}`;
-                const isDismissed = !isPicked && cardMarks.dismissedCards.has(offerCardKey);
-                const isStarred = !isPicked && cardMarks.starredCards.has(offerCardKey);
-
-                return (
-                  <div
-                    key={g.offerKey}
-                    className={`relative rounded-lg transition ${
-                      isDismissed ? 'opacity-45 hover:opacity-80' : ''
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      title={fullPlace || undefined}
-                      onMouseEnter={() => {
-                        if (g.sessions.some((s) => s.weekday > 0)) {
-                          onHoverPreview({
-                            code: item.code,
-                            courseName: item.name,
-                            block: item.block,
-                            name: g.option ? `${item.name} · ${g.option}` : item.name,
-                            teacher: g.teacher,
-                            sessions: g.sessions,
-                            excludeOfferKeys,
-                          });
-                        }
-                      }}
-                      onMouseLeave={() => onHoverPreview(null)}
-                      onClick={() => {
-                        if (swapOnly) {
-                          if (!isPicked) {
-                            cardMarks.clearDismissCard(offerCardKey);
-                            onSelectAdminPartner(g.offerKey, g.sessions[0]?.rowId);
-                          }
-                        } else if (isPicked) {
-                          onRemoveKey(g.offerKey);
-                        } else {
-                          cardMarks.clearDismissCard(offerCardKey);
-                          onSelectKey(g.offerKey, g.sessions[0]?.rowId, allowCross);
-                        }
-                      }}
-                      className={`flex h-full w-full flex-col justify-between gap-0.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors duration-75 cursor-pointer ${
-                        isPicked
-                          ? 'border-brand bg-brand text-white'
-                          : isDismissed
-                            ? 'border-line/70 bg-subtle/40 text-muted hover:border-line-strong'
-                            : isStarred
-                              ? 'border-amber-300/90 bg-amber-50/45 text-ink hover:border-amber-400'
-                              : hasConflict
-                                ? 'border-danger-border bg-danger-soft/35 text-ink hover:border-danger'
-                                : 'border-line bg-subtle/50 text-ink hover:border-brand hover:bg-brand-soft/45'
-                      }`}
-                    >
-                      <div
-                        className={`flex items-center justify-between gap-1 ${
-                          !isPicked ? 'pr-9' : ''
+                  {daysInBucket.length > 1 ? (
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onSetTeacherDayFilter(0)}
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                          teacherDayFilter === 0
+                            ? 'bg-brand text-white'
+                            : 'bg-subtle text-muted hover:text-ink'
                         }`}
                       >
-                        <span
-                          className={`tabular-nums truncate font-semibold ${
-                            isPicked ? 'text-white' : isDismissed ? 'text-muted' : 'text-brand'
+                        全部
+                      </button>
+                      {daysInBucket.map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => onSetTeacherDayFilter(d)}
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                            teacherDayFilter === d
+                              ? 'bg-brand text-white'
+                              : 'bg-subtle text-muted hover:text-ink'
                           }`}
                         >
-                          {compactPeriodText(g.sessions)}
-                        </span>
-                        {isPicked ? (
-                          <Check className="h-3.5 w-3.5 shrink-0" />
-                        ) : hasConflict ? (
-                          <span
-                            title={
-                              hasSelfConflict
-                                ? `与 ${g.conflicts.join('、')} 冲突`
-                                : `配套${g.partnerLabel || ''}与 ${g.partnerConflicts!.join('、')} 冲突`
-                            }
-                            className="shrink-0 text-[10px] font-semibold text-danger"
-                          >
-                            {!hasSelfConflict && hasPartnerConflict
-                              ? `${g.partnerLabel || '配套'}撞`
-                              : '撞课'}
-                          </span>
-                        ) : null}
-                      </div>
+                          {dayNames[d]}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                  {filteredOffers.map((g) => {
+                    const isPicked = selectedKeySet.has(g.offerKey);
+                    const hasSelfConflict = g.conflicts.length > 0;
+                    const hasPartnerConflict = Boolean(g.partnerConflicts?.length);
+                    const hasConflict = !isPicked && (hasSelfConflict || hasPartnerConflict);
+                    const placeShort = shortPlace(g.sessions);
+                    const fullPlace = [
+                      ...[...new Set(g.sessions.map((s) => s.place).filter(Boolean))],
+                      g.partnerTime ? `配套${g.partnerLabel || ''}：${g.partnerTime}` : '',
+                      hasPartnerConflict
+                        ? `配套${g.partnerLabel || ''}与 ${g.partnerConflicts!.join('、')} 冲突`
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join('；');
+
+                    const offerCardKey = `${itemId}|offer|${g.offerKey}`;
+                    const isDismissed = !isPicked && cardMarks.dismissedCards.has(offerCardKey);
+                    const isStarred = !isPicked && cardMarks.starredCards.has(offerCardKey);
+
+                    return (
                       <div
-                        className={`truncate text-[10px] ${
-                          isPicked ? 'text-white/85' : 'text-muted'
+                        key={g.offerKey}
+                        className={`relative rounded-lg transition ${
+                          isDismissed ? 'opacity-45 hover:opacity-80' : ''
                         }`}
                       >
-                        {placeShort || g.campus || '—'}
-                      </div>
-                    </button>
+                        <button
+                          type="button"
+                          title={fullPlace || undefined}
+                          onMouseEnter={() => {
+                            if (g.sessions.some((s) => s.weekday > 0)) {
+                              onHoverPreview({
+                                code: item.code,
+                                courseName: item.name,
+                                block: item.block,
+                                name: g.option ? `${item.name} · ${g.option}` : item.name,
+                                teacher: g.teacher,
+                                sessions: g.sessions,
+                                excludeOfferKeys,
+                              });
+                            }
+                          }}
+                          onMouseLeave={() => onHoverPreview(null)}
+                          onClick={() => {
+                            if (swapOnly) {
+                              if (!isPicked) {
+                                cardMarks.clearDismissCard(offerCardKey);
+                                onSelectAdminPartner(g.offerKey, g.sessions[0]?.rowId);
+                              }
+                            } else if (isPicked) {
+                              onRemoveKey(g.offerKey);
+                            } else {
+                              cardMarks.clearDismissCard(offerCardKey);
+                              onSelectKey(g.offerKey, g.sessions[0]?.rowId, allowCross);
+                            }
+                          }}
+                          className={`flex h-full w-full flex-col justify-between gap-0.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors duration-75 cursor-pointer ${
+                            isPicked
+                              ? 'border-brand bg-brand text-white'
+                              : isDismissed
+                                ? 'border-line/70 bg-subtle/40 text-muted hover:border-line-strong'
+                                : isStarred
+                                  ? 'border-amber-300/90 bg-amber-50/45 text-ink hover:border-amber-400'
+                                  : hasConflict
+                                    ? 'border-danger-border bg-danger-soft/35 text-ink hover:border-danger'
+                                    : 'border-line bg-subtle/50 text-ink hover:border-brand hover:bg-brand-soft/45'
+                          }`}
+                        >
+                          <div
+                            className={`flex items-center justify-between gap-1 ${
+                              !isPicked ? 'pr-9' : ''
+                            }`}
+                          >
+                            <span
+                              className={`tabular-nums truncate font-semibold ${
+                                isPicked ? 'text-white' : isDismissed ? 'text-muted' : 'text-brand'
+                              }`}
+                            >
+                              {compactPeriodText(g.sessions)}
+                            </span>
+                            {isPicked ? (
+                              <Check className="h-3.5 w-3.5 shrink-0" />
+                            ) : hasConflict ? (
+                              <span
+                                title={
+                                  hasSelfConflict
+                                    ? `与 ${g.conflicts.join('、')} 冲突`
+                                    : `配套${g.partnerLabel || ''}与 ${g.partnerConflicts!.join('、')} 冲突`
+                                }
+                                className="shrink-0 text-[10px] font-semibold text-danger"
+                              >
+                                {!hasSelfConflict && hasPartnerConflict
+                                  ? `${g.partnerLabel || '配套'}撞`
+                                  : '撞课'}
+                              </span>
+                            ) : null}
+                          </div>
+                          <div
+                            className={`truncate text-[10px] ${
+                              isPicked ? 'text-white/85' : 'text-muted'
+                            }`}
+                          >
+                            {placeShort || g.campus || '—'}
+                          </div>
+                        </button>
 
-                    {!isPicked ? (
-                      <CardActionButtons
-                        isStarred={isStarred}
-                        isDismissed={isDismissed}
-                        topClass="top-1"
-                        onToggleStar={() => {
-                          onHoverPreview(null);
-                          cardMarks.toggleStarCard(offerCardKey);
-                        }}
-                        onToggleDismiss={() => {
-                          onHoverPreview(null);
-                          cardMarks.toggleDismissCard(offerCardKey);
-                        }}
-                      />
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })() : null}
+                        {!isPicked ? (
+                          <CardActionButtons
+                            isStarred={isStarred}
+                            isDismissed={isDismissed}
+                            topClass="top-1"
+                            onToggleStar={() => {
+                              onHoverPreview(null);
+                              cardMarks.toggleStarCard(offerCardKey);
+                            }}
+                            onToggleDismiss={() => {
+                              onHoverPreview(null);
+                              cardMarks.toggleDismissCard(offerCardKey);
+                            }}
+                          />
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()
+        : null}
     </div>
   );
 }
