@@ -1,4 +1,4 @@
-import { Lock, Search } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Lock, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { blockTitle, examLabel, isOnlineRows } from '@/domain/classification';
 import { compactRows, formatPeriod } from '@/domain/courseMeta';
@@ -14,7 +14,6 @@ import {
   selectedStats,
 } from '@/domain/selector';
 import type { CandidateItem, IndexedDataset, SessionPart, UserState } from '@/domain/types';
-import { Badge } from './ui/badge';
 import { Input } from './ui/input';
 
 export interface TimetablePreview {
@@ -55,7 +54,10 @@ function groupByOffer(
   pickedRows: ReturnType<typeof selectedRows>,
   mainCampus: string,
 ): GroupedOfferRow[] {
-  const map = new Map<string, { offerKey: string; teacher: string; option: string; campus: string; sessions: SessionPart[] }>();
+  const map = new Map<
+    string,
+    { offerKey: string; teacher: string; option: string; campus: string; sessions: SessionPart[] }
+  >();
   for (const s of sessions) {
     const key = s.offerKey || `${s.teacher}|${s.option}`;
     const existing = map.get(key);
@@ -72,37 +74,35 @@ function groupByOffer(
     }
   }
 
-  return [...map.values()].map((g) => {
-    const conflicts = findSessionConflicts(pickedRows, g.sessions, g.offerKey);
-    const isCrossCampus = Boolean(mainCampus && g.campus && g.campus !== mainCampus);
-    return {
-      ...g,
-      conflicts,
-      isCrossCampus,
-    };
-  });
+  return [...map.values()].map((g) => ({
+    ...g,
+    conflicts: findSessionConflicts(pickedRows, g.sessions, g.offerKey),
+    isCrossCampus: Boolean(mainCampus && g.campus && g.campus !== mainCampus),
+  }));
 }
 
-function renderExamBadge(exam: string) {
+function compactPeriodText(sessions: readonly SessionPart[]): string {
+  return sessions
+    .map((s) => `${s.period.replace(/节\]$/, ']')} ${s.weeks.replace(/周$/, 'w')}`)
+    .join(' / ');
+}
+
+function renderExamTag(exam: string) {
   if (exam === '考试') {
     return (
-      <span className="shrink-0 rounded border border-warn-border bg-warn-soft px-1.5 py-0.5 text-[11px] font-semibold text-warn">
+      <span className="shrink-0 rounded bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold text-warn">
         考试
       </span>
     );
   }
   if (exam === '考查') {
     return (
-      <span className="shrink-0 rounded border border-brand-border bg-brand-soft px-1.5 py-0.5 text-[11px] font-semibold text-brand">
+      <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
         考查
       </span>
     );
   }
-  return (
-    <span className="shrink-0 rounded border border-line bg-subtle px-1.5 py-0.5 text-[11px] text-muted">
-      考核未标
-    </span>
-  );
+  return null;
 }
 
 export function CourseCatalog({
@@ -121,15 +121,14 @@ export function CourseCatalog({
 }: CourseCatalogProps) {
   const [hideConflicts, setHideConflicts] = useState(false);
   const [sameCampusOnly, setSameCampusOnly] = useState(false);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
   const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
   const lockedSet = useMemo(() => new Set(state.lockedKeys), [state.lockedKeys]);
   const pickedRows = useMemo(() => selectedRows(dataset, state), [dataset, state]);
   const mainCampus = useMemo(() => primaryCampusForState(dataset, state), [dataset, state]);
-
   const remainingCredits = Math.max(0, (state.creditLimit || 30) - stats.credits);
 
-  // Locked admin preset courses
   const lockedOfferings = useMemo(() => {
     const off = selectedOfferings(dataset, state).filter((o) => lockedSet.has(o.offerKey));
     const seen = new Set<string>();
@@ -141,7 +140,6 @@ export function CourseCatalog({
     });
   }, [dataset, lockedSet, state]);
 
-  // Elective / selectable category tabs
   const categoryTabs = useMemo(() => {
     const off = selectedOfferings(dataset, state);
     return dataset.blocks
@@ -157,16 +155,11 @@ export function CourseCatalog({
           seen.add(id);
           credits += o.credit;
         }
-        return {
-          block,
-          count: candidates.length,
-          pickedCredits: credits,
-        };
+        return { block, count: candidates.length, pickedCredits: credits };
       })
       .filter((t) => t.count > 0 || t.pickedCredits > 0);
   }, [dataset, lockedSet, state]);
 
-  // Resolve effective active tab
   const resolvedTab = useMemo(() => {
     if (activeTab === LOCKED_TAB) return LOCKED_TAB;
     if (categoryTabs.some((t) => t.block === activeTab)) return activeTab;
@@ -178,7 +171,8 @@ export function CourseCatalog({
     return blockCandidates(dataset, state, resolvedTab, searchQuery, EMPTY_FILTERS);
   }, [dataset, resolvedTab, searchQuery, state]);
 
-  const renderCandidateCourse = (item: CandidateItem) => {
+  const renderCourseRow = (item: CandidateItem) => {
+    const rowIdKey = `${item.kind}-${item.key}`;
     const isDirect = directSelectCandidate(item);
     const exam = examLabel(item);
     const allGroups = groupByOffer(item.sessions, pickedRows, mainCampus);
@@ -192,149 +186,259 @@ export function CourseCatalog({
 
     if (allGroups.length > 0 && visibleGroups.length === 0) return null;
 
-    const alreadySelectedCourse = Boolean(item.selected || item.added);
-    const exceedsCap = !alreadySelectedCourse && item.credit > remainingCredits;
+    const pickedGroup = visibleGroups.find((g) => state.selectedKeys.includes(g.offerKey));
+    const alreadySelected = Boolean(pickedGroup || item.selected || item.added);
+    const exceedsCap = !alreadySelected && item.credit > remainingCredits;
+
+    // Case A: Single teaching class or direct online course -> clean 1-line direct selection!
+    if (item.kind === 'general' || isDirect || visibleGroups.length <= 1) {
+      const single = visibleGroups[0];
+      const hasConflict = Boolean(single && !alreadySelected && single.conflicts.length > 0);
+      const isLocked = Boolean(single && lockedSet.has(single.offerKey));
+      const teacherText = single
+        ? single.option
+          ? `${single.teacher} · ${single.option}`
+          : single.teacher
+        : item.teacher;
+      const timeText = single ? compactPeriodText(single.sessions) : '线上';
+      const placeTooltip = single
+        ? [...new Set(single.sessions.map((s) => s.place).filter(Boolean))].join('；')
+        : '';
+
+      return (
+        <div
+          key={rowIdKey}
+          title={placeTooltip || undefined}
+          onMouseEnter={() => {
+            if (single) {
+              onHoverPreview({
+                name: single.option ? `${item.name} · ${single.option}` : item.name,
+                teacher: single.teacher,
+                sessions: single.sessions,
+              });
+            }
+          }}
+          onMouseLeave={() => onHoverPreview(null)}
+          className={`grid grid-cols-[minmax(160px,1.2fr)_110px_minmax(130px,1fr)_auto] items-center gap-3 px-4 py-2.5 text-xs transition ${
+            alreadySelected
+              ? 'bg-brand-soft/45'
+              : hasConflict
+                ? 'bg-danger-soft/15 hover:bg-danger-soft/25'
+                : 'hover:bg-subtle/60'
+          }`}
+        >
+          {/* Course + Credit + Exam */}
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-[13px] font-semibold text-ink">{item.name}</span>
+            <span className="tabular-nums shrink-0 text-[11px] text-muted">
+              {fmtCredit(item.credit)}分
+            </span>
+            {renderExamTag(exam)}
+          </div>
+
+          {/* Teacher */}
+          <div className="truncate font-medium text-ink">{teacherText}</div>
+
+          {/* Time */}
+          <div className="tabular-nums truncate text-brand">{timeText}</div>
+
+          {/* Status + Action */}
+          <div className="flex shrink-0 items-center justify-end gap-2">
+            {single?.isCrossCampus ? (
+              <span className="text-[11px] font-medium text-warn">跨校区</span>
+            ) : null}
+            {hasConflict ? (
+              <span
+                title={`与 ${single?.conflicts.join('、')} 冲突`}
+                className="text-[11px] font-semibold text-danger"
+              >
+                撞课
+              </span>
+            ) : null}
+            {exceedsCap ? (
+              <span className="text-[11px] font-medium text-danger">超限</span>
+            ) : null}
+
+            {isLocked ? (
+              <Lock className="h-3.5 w-3.5 text-muted" />
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (item.kind === 'general') {
+                    if (item.added) onRemoveMooc(item.key);
+                    else onAddMooc(item.key);
+                  } else if (isDirect) {
+                    if (item.selected) onRemoveKey(item.key);
+                    else onAddKey(item.key);
+                  } else if (single) {
+                    if (alreadySelected) onRemoveKey(single.offerKey);
+                    else onSelectKey(single.offerKey, single.sessions[0]?.rowId);
+                  }
+                }}
+                className={`h-7 min-w-[52px] rounded-lg border px-2.5 text-xs font-semibold transition cursor-pointer ${
+                  alreadySelected
+                    ? 'border-brand bg-brand text-white hover:bg-brand-hover'
+                    : hasConflict
+                      ? 'border-danger-border bg-surface text-danger hover:bg-danger-soft'
+                      : 'border-line-strong bg-surface text-ink hover:border-brand hover:text-brand'
+                }`}
+              >
+                {alreadySelected ? '已选' : '选课'}
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // Case B: Multiple teaching classes -> collapsed 1-line summary, click to expand!
+    const isExpanded = expandedKey === rowIdKey;
+    const freeCount = visibleGroups.filter((g) => g.conflicts.length === 0).length;
 
     return (
-      <article
-        key={`${item.kind}-${item.key}`}
-        className={`overflow-hidden rounded-xl border bg-surface transition ${
-          alreadySelectedCourse ? 'border-brand-border' : 'border-line'
-        }`}
-      >
-        {/* Course header: Course Name + Credit + Exam Type */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-subtle/50 px-3.5 py-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h3 className="text-sm font-bold text-ink">{item.name}</h3>
-            <span className="tabular-nums rounded bg-surface px-1.5 py-0.5 text-xs font-semibold text-brand border border-line">
-              {fmtCredit(item.credit)} 学分
+      <div key={rowIdKey} className={alreadySelected ? 'bg-brand-soft/35' : ''}>
+        <button
+          type="button"
+          onClick={() => setExpandedKey(isExpanded ? null : rowIdKey)}
+          className="grid w-full grid-cols-[minmax(160px,1.2fr)_110px_minmax(130px,1fr)_auto] items-center gap-3 px-4 py-2.5 text-left text-xs transition hover:bg-subtle/60 cursor-pointer"
+        >
+          {/* Course + Credit + Exam */}
+          <div className="flex min-w-0 items-center gap-1.5">
+            {isExpanded ? (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" />
+            )}
+            <span className="truncate text-[13px] font-semibold text-ink">{item.name}</span>
+            <span className="tabular-nums shrink-0 text-[11px] text-muted">
+              {fmtCredit(item.credit)}分
             </span>
-            {renderExamBadge(exam)}
-            {exceedsCap ? (
-              <Badge variant="danger">选后超上限</Badge>
-            ) : null}
+            {renderExamTag(exam)}
           </div>
 
-          {item.kind === 'general' || isDirect ? (
-            <button
-              type="button"
-              onClick={() => {
-                if (item.kind === 'general') {
-                  if (item.added) onRemoveMooc(item.key);
-                  else onAddMooc(item.key);
-                } else if (item.selected) {
-                  onRemoveKey(item.key);
-                } else {
-                  onAddKey(item.key);
-                }
-              }}
-              className={`rounded-lg border px-3 py-1 text-xs font-semibold cursor-pointer ${
-                alreadySelectedCourse
-                  ? 'border-danger-border bg-surface text-danger hover:bg-danger-soft'
-                  : 'border-brand bg-brand text-white hover:bg-brand-hover'
-              }`}
-            >
-              {alreadySelectedCourse ? '退选' : '选课'}
-            </button>
-          ) : null}
-        </div>
+          {/* Summary teacher or picked teacher */}
+          <div className="truncate text-ink">
+            {pickedGroup ? (
+              <span className="font-semibold text-brand">{pickedGroup.teacher}</span>
+            ) : (
+              <span className="text-muted">{visibleGroups.length} 个班</span>
+            )}
+          </div>
 
-        {/* Teaching-class rows: Teacher | Time | Conflict Status | Action */}
-        {visibleGroups.length > 0 ? (
-          <div className="divide-y divide-line/60">
-            {visibleGroups.map((g) => {
-              const isPicked = state.selectedKeys.includes(g.offerKey);
-              const isLocked = lockedSet.has(g.offerKey);
-              const hasConflict = !isPicked && g.conflicts.length > 0;
+          {/* Summary time or availability */}
+          <div className="tabular-nums truncate">
+            {pickedGroup ? (
+              <span className="font-medium text-brand">{compactPeriodText(pickedGroup.sessions)}</span>
+            ) : freeCount > 0 ? (
+              <span className="text-muted">{freeCount} 个无冲突</span>
+            ) : (
+              <span className="text-danger">均冲突</span>
+            )}
+          </div>
 
-              return (
-                <div
-                  key={g.offerKey}
-                  onMouseEnter={() =>
-                    onHoverPreview({
-                      name: g.option ? `${item.name} · ${g.option}` : item.name,
-                      teacher: g.teacher,
-                      sessions: g.sessions,
-                    })
-                  }
-                  onMouseLeave={() => onHoverPreview(null)}
-                  className={`grid grid-cols-1 items-center gap-2 px-3.5 py-2 text-xs transition sm:grid-cols-[150px_minmax(0,1fr)_auto] ${
-                    isPicked
-                      ? 'bg-brand-soft/60'
-                      : hasConflict
-                        ? 'bg-danger-soft/20 hover:bg-danger-soft/35'
-                        : 'hover:bg-subtle/60'
-                  }`}
-                >
-                  {/* Column 1: Teacher (+ PE option) */}
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="truncate text-[13px] font-bold text-ink">{g.teacher}</span>
-                    {g.option ? (
-                      <span className="shrink-0 rounded bg-brand-soft px-1.5 py-px text-[11px] font-semibold text-brand">
-                        {g.option}
-                      </span>
-                    ) : null}
-                  </div>
+          {/* Right status */}
+          <div className="flex shrink-0 items-center justify-end gap-2">
+            {exceedsCap ? <span className="text-[11px] font-medium text-danger">超限</span> : null}
+            {pickedGroup ? (
+              <span className="inline-flex h-7 items-center gap-1 rounded-lg bg-brand px-2.5 text-xs font-semibold text-white">
+                <Check className="h-3 w-3" />
+                已选
+              </span>
+            ) : (
+              <span className="inline-flex h-7 items-center rounded-lg border border-line bg-subtle px-2.5 text-xs font-medium text-muted">
+                {isExpanded ? '收起' : '展开'}
+              </span>
+            )}
+          </div>
+        </button>
 
-                  {/* Column 2: Time (+ subtle campus/place) */}
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-                      {g.sessions.map((s, idx) => (
-                        <span key={`${s.period}-${idx}`} className="tabular-nums text-xs">
-                          <strong className="font-semibold text-brand">{s.period}</strong>
-                          <span className="ml-1 text-ink">{s.weeks}</span>
-                          {s.place ? (
-                            <span className="ml-1.5 text-[11px] text-muted">{s.place}</span>
-                          ) : null}
+        {/* Expanded teaching classes (clean compact sub-rows) */}
+        {isExpanded ? (
+          <div className="border-t border-line/60 bg-subtle/40 px-4 py-1.5">
+            <div className="divide-y divide-line/50 rounded-lg border border-line/80 bg-surface">
+              {visibleGroups.map((g) => {
+                const isPicked = state.selectedKeys.includes(g.offerKey);
+                const isLocked = lockedSet.has(g.offerKey);
+                const hasConflict = !isPicked && g.conflicts.length > 0;
+                const placeTooltip = [...new Set(g.sessions.map((s) => s.place).filter(Boolean))].join('；');
+
+                return (
+                  <div
+                    key={g.offerKey}
+                    title={placeTooltip || undefined}
+                    onMouseEnter={() =>
+                      onHoverPreview({
+                        name: g.option ? `${item.name} · ${g.option}` : item.name,
+                        teacher: g.teacher,
+                        sessions: g.sessions,
+                      })
+                    }
+                    onMouseLeave={() => onHoverPreview(null)}
+                    className={`grid grid-cols-[140px_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-xs transition ${
+                      isPicked
+                        ? 'bg-brand-soft/60'
+                        : hasConflict
+                          ? 'bg-danger-soft/15 hover:bg-danger-soft/30'
+                          : 'hover:bg-subtle/60'
+                    }`}
+                  >
+                    {/* Teacher (+ PE option) */}
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate font-semibold text-ink">{g.teacher}</span>
+                      {g.option ? (
+                        <span className="shrink-0 rounded bg-brand-soft px-1 py-px text-[10px] font-semibold text-brand">
+                          {g.option}
                         </span>
-                      ))}
+                      ) : null}
+                    </div>
+
+                    {/* Time */}
+                    <div className="tabular-nums truncate font-medium text-brand">
+                      {compactPeriodText(g.sessions)}
+                    </div>
+
+                    {/* Conflict + Pick */}
+                    <div className="flex shrink-0 items-center gap-2">
+                      {g.isCrossCampus ? (
+                        <span className="text-[11px] font-medium text-warn">跨校区</span>
+                      ) : null}
+                      {hasConflict ? (
+                        <span
+                          title={`与 ${g.conflicts.join('、')} 冲突`}
+                          className="text-[11px] font-semibold text-danger"
+                        >
+                          撞课
+                        </span>
+                      ) : null}
+                      {isLocked ? (
+                        <Lock className="h-3.5 w-3.5 text-muted" />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isPicked) onRemoveKey(g.offerKey);
+                            else onSelectKey(g.offerKey, g.sessions[0]?.rowId);
+                          }}
+                          className={`h-6 rounded-md border px-2.5 text-[11px] font-semibold transition cursor-pointer ${
+                            isPicked
+                              ? 'border-brand bg-brand text-white hover:bg-brand-hover'
+                              : hasConflict
+                                ? 'border-danger-border bg-surface text-danger hover:bg-danger-soft'
+                                : 'border-brand/50 bg-surface text-brand hover:bg-brand hover:text-white'
+                          }`}
+                        >
+                          {isPicked ? '已选' : '选定'}
+                        </button>
+                      )}
                     </div>
                   </div>
-
-                  {/* Column 3: Conflict status + Action */}
-                  <div className="flex shrink-0 items-center justify-end gap-2">
-                    {g.isCrossCampus ? <Badge variant="warn">跨校区</Badge> : null}
-                    {hasConflict ? (
-                      <Badge variant="danger" title={`与 ${g.conflicts.join('、')} 冲突`}>
-                        撞 · {g.conflicts[0]}
-                      </Badge>
-                    ) : null}
-
-                    {isLocked ? (
-                      <Badge variant="neutral">
-                        <Lock className="h-3 w-3" />
-                        预选
-                      </Badge>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (isPicked) onRemoveKey(g.offerKey);
-                          else onSelectKey(g.offerKey, g.sessions[0]?.rowId);
-                        }}
-                        className={`rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer ${
-                          isPicked
-                            ? 'border-brand bg-brand text-white hover:bg-brand-hover'
-                            : hasConflict
-                              ? 'border-danger-border bg-surface text-danger hover:bg-danger-soft'
-                              : 'border-brand/50 bg-surface text-brand hover:bg-brand hover:text-white'
-                        }`}
-                      >
-                        {isPicked ? '已选' : '选课'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
-        ) : (
-          <div className="flex items-center justify-between px-3.5 py-2 text-xs">
-            <span className="font-semibold text-ink">{item.teacher}</span>
-            <span className="text-muted">线上 / 无固定节次</span>
-          </div>
-        )}
-      </article>
+        ) : null}
+      </div>
     );
   };
 
@@ -344,8 +448,11 @@ export function CourseCatalog({
       <div className="flex items-center gap-1.5 overflow-x-auto border-b border-line bg-subtle/60 px-3 py-2">
         <button
           type="button"
-          onClick={() => onTabChange(LOCKED_TAB)}
-          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+          onClick={() => {
+            setExpandedKey(null);
+            onTabChange(LOCKED_TAB);
+          }}
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
             resolvedTab === LOCKED_TAB
               ? 'border-ink bg-ink text-white'
               : 'border-line bg-surface text-ink hover:border-line-strong'
@@ -353,7 +460,7 @@ export function CourseCatalog({
         >
           <Lock className="h-3 w-3" />
           行政预选
-          <span className="tabular-nums opacity-80">{fmtCredit(stats.lockedCredits)}分</span>
+          <span className="tabular-nums opacity-75">{fmtCredit(stats.lockedCredits)}分</span>
         </button>
 
         <span className="mx-0.5 h-4 w-px shrink-0 bg-line-strong" />
@@ -364,8 +471,11 @@ export function CourseCatalog({
             <button
               key={t.block}
               type="button"
-              onClick={() => onTabChange(t.block)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+              onClick={() => {
+                setExpandedKey(null);
+                onTabChange(t.block);
+              }}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
                 active
                   ? 'border-brand bg-brand text-white'
                   : 'border-line bg-surface text-ink hover:border-brand/60'
@@ -378,10 +488,10 @@ export function CourseCatalog({
                     active ? 'bg-white/20 text-white' : 'bg-brand-soft text-brand'
                   }`}
                 >
-                  +{fmtCredit(t.pickedCredits)}分
+                  +{fmtCredit(t.pickedCredits)}
                 </span>
               ) : (
-                <span className={`tabular-nums text-[11px] ${active ? 'text-white/80' : 'text-muted'}`}>
+                <span className={`tabular-nums text-[11px] ${active ? 'text-white/75' : 'text-muted'}`}>
                   {t.count}
                 </span>
               )}
@@ -390,9 +500,9 @@ export function CourseCatalog({
         })}
       </div>
 
-      {/* Filter Toolbar (only for selectable tabs) */}
+      {/* Filter Toolbar */}
       {resolvedTab !== LOCKED_TAB ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3.5 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
           <div className="relative w-full max-w-xs">
             <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
             <Input
@@ -421,68 +531,63 @@ export function CourseCatalog({
                   onChange={(e) => setSameCampusOnly(e.target.checked)}
                   className="accent-brand"
                 />
-                只看{mainCampus}
+                {mainCampus}
               </label>
             ) : null}
           </div>
         </div>
       ) : null}
 
-      {/* Main Scrollable Course List */}
-      <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
+      {/* Clean column header for quick visual anchoring */}
+      <div className="grid grid-cols-[minmax(160px,1.2fr)_110px_minmax(130px,1fr)_auto] items-center gap-3 border-b border-line bg-subtle/40 px-4 py-1.5 text-[11px] font-medium text-muted">
+        <span>课程</span>
+        <span>教师</span>
+        <span>时间</span>
+        <span className="min-w-[52px] text-right">状态</span>
+      </div>
+
+      {/* Scrollable Clean 1-line List */}
+      <div className="flex-1 divide-y divide-line/70 overflow-y-auto">
         {resolvedTab === LOCKED_TAB ? (
           lockedOfferings.length > 0 ? (
-            <div className="space-y-2">
-              {lockedOfferings.map((o) => {
-                const rows = compactRows(
-                  pickedRows.filter((r) => r.offerKey === o.offerKey),
-                );
-                const online = isOnlineRows(o.rows);
-                const exam = examLabel({ exam: o.exam, category: o.category, online });
-                return (
-                  <div
-                    key={o.offerKey}
-                    className="grid grid-cols-1 items-center gap-2 rounded-xl border border-line bg-subtle/40 px-3.5 py-2.5 text-xs sm:grid-cols-[minmax(180px,1.2fr)_110px_70px_minmax(180px,1.2fr)_auto]"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate text-[13px] font-bold text-ink">{o.name}</div>
-                      <div className="tabular-nums text-[11px] text-muted">
-                        {fmtCredit(o.credit)} 学分
-                      </div>
-                    </div>
-
-                    <div className="truncate font-semibold text-ink">{o.teacher || '—'}</div>
-
-                    <div>{renderExamBadge(exam)}</div>
-
-                    <div className="space-y-0.5">
-                      {rows.length ? (
-                        rows.map((r) => (
-                          <div key={r.id} className="tabular-nums text-xs">
-                            <span className="font-semibold text-brand">{formatPeriod(r)}</span>
-                            <span className="ml-1 text-muted">{r.weeksRaw ? `${r.weeksRaw}周` : ''}</span>
-                          </div>
-                        ))
-                      ) : (
-                        <span className="text-muted">{online ? '线上' : '无固定节次'}</span>
-                      )}
-                    </div>
-
-                    <Badge variant="neutral" className="justify-self-end">
-                      <Lock className="h-3 w-3" />
-                      已锁定
-                    </Badge>
+            lockedOfferings.map((o) => {
+              const rows = compactRows(pickedRows.filter((r) => r.offerKey === o.offerKey));
+              const online = isOnlineRows(o.rows);
+              const exam = examLabel({ exam: o.exam, category: o.category, online });
+              const timeStr = rows.length
+                ? rows
+                    .map((r) => `${formatPeriod(r).replace(/节\]$/, ']')} ${r.weeksRaw ? `${r.weeksRaw}w` : ''}`)
+                    .join(' / ')
+                : online
+                  ? '线上'
+                  : '无固定';
+              return (
+                <div
+                  key={o.offerKey}
+                  className="grid grid-cols-[minmax(160px,1.2fr)_110px_minmax(130px,1fr)_auto] items-center gap-3 px-4 py-2.5 text-xs"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-[13px] font-semibold text-ink">{o.name}</span>
+                    <span className="tabular-nums shrink-0 text-[11px] text-muted">
+                      {fmtCredit(o.credit)}分
+                    </span>
+                    {renderExamTag(exam)}
                   </div>
-                );
-              })}
-            </div>
+                  <div className="truncate font-medium text-ink">{o.teacher || '—'}</div>
+                  <div className="tabular-nums truncate text-brand">{timeStr}</div>
+                  <div className="flex min-w-[52px] justify-end">
+                    <Lock className="h-3.5 w-3.5 text-muted" />
+                  </div>
+                </div>
+              );
+            })
           ) : (
-            <div className="py-10 text-center text-xs text-muted">无行政预选课</div>
+            <div className="py-12 text-center text-xs text-muted">无行政预选课</div>
           )
         ) : candidates.length > 0 ? (
-          candidates.slice(0, 120).map(renderCandidateCourse)
+          candidates.slice(0, 150).map(renderCourseRow)
         ) : (
-          <div className="py-10 text-center text-xs text-muted">无匹配课程</div>
+          <div className="py-12 text-center text-xs text-muted">无匹配课程</div>
         )}
       </div>
     </section>

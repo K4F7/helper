@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Lock } from 'lucide-react';
-import { useMemo } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, Info, Lock } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { fmtCredit } from '@/domain/format';
 import { selectedStats } from '@/domain/selector';
 import type { IndexedDataset, UserState } from '@/domain/types';
@@ -20,6 +20,19 @@ export function TopBar({
   onSetWeek,
   onSetCreditLimit,
 }: TopBarProps) {
+  const [showRules, setShowRules] = useState(false);
+  const rulesRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (rulesRef.current && !rulesRef.current.contains(e.target as Node)) {
+        setShowRules(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
   const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
   const limit = state.creditLimit || 30;
   const overLimit = limit > 0 && stats.credits > limit;
@@ -42,7 +55,7 @@ export function TopBar({
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
         </button>
 
-        {/* Center: 3-part Semester Credit Budget (Locked Presets + Self-Selected vs Limit) */}
+        {/* Center: 3-part Semester Credit Budget + tiny collapsible rules dropdown */}
         <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-3 text-xs">
           <div className="tabular-nums flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 text-muted">
@@ -73,7 +86,7 @@ export function TopBar({
             </label>
           </div>
 
-          <div className="hidden h-2 w-36 overflow-hidden rounded-full bg-line sm:flex">
+          <div className="hidden h-2 w-32 overflow-hidden rounded-full bg-line sm:flex">
             <div className="h-full bg-stone-500 transition-all" style={{ width: `${lockedPct}%` }} />
             <div
               className={`h-full transition-all ${overLimit ? 'bg-danger' : 'bg-brand'}`}
@@ -83,15 +96,58 @@ export function TopBar({
 
           <span
             className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-              overLimit
-                ? 'bg-danger-soft text-danger'
-                : 'bg-brand-soft text-brand'
+              overLimit ? 'bg-danger-soft text-danger' : 'bg-brand-soft text-brand'
             }`}
           >
             {overLimit
-              ? `超 ${fmtCredit(stats.credits - limit)} 分（多余不计）`
-              : `还可自选 ${fmtCredit(remaining)} 分`}
+              ? `超 ${fmtCredit(stats.credits - limit)} 分`
+              : `余 ${fmtCredit(remaining)} 分`}
           </span>
+
+          {/* Tiny collapsible factual rules dropdown */}
+          <div ref={rulesRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setShowRules((v) => !v)}
+              title="选课规则与数据说明"
+              className={`inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-[11px] transition cursor-pointer ${
+                showRules
+                  ? 'border-brand bg-brand-soft text-brand'
+                  : 'border-line bg-surface text-muted hover:text-ink'
+              }`}
+            >
+              <Info className="h-3 w-3" />
+              <ChevronDown className="h-3 w-3" />
+            </button>
+
+            {showRules ? (
+              <div className="absolute right-0 top-8 z-50 w-80 space-y-2 rounded-xl border border-line bg-surface p-3.5 text-xs shadow-xl">
+                <div className="font-semibold text-ink">选课规则与表内说明</div>
+                <ul className="m-0 list-disc space-y-1.5 pl-4 text-[11px] leading-relaxed text-muted">
+                  <li>
+                    <strong className="text-ink">学分上限：</strong>
+                    按各专业培养方案执行（无全校统一值，超上限不计入），可直接修改上方数字。
+                  </li>
+                  <li>
+                    <strong className="text-ink">行政预选：</strong>
+                    教务预置必修课已自动锁定为基底，不退选。
+                  </li>
+                  <li>
+                    <strong className="text-ink">跨校区：</strong>
+                    选课指南规定不允许跨校区选课。
+                  </li>
+                  <li>
+                    <strong className="text-ink">外校网络通识（16开头）：</strong>
+                    累计认定不超过 2 学分。
+                  </li>
+                  <li>
+                    <strong className="text-ink">考核方式：</strong>
+                    当前 262 预排表未导出「考试/考查」列；导入含该列的表格会自动显示标签。
+                  </li>
+                </ul>
+              </div>
+            ) : null}
+          </div>
         </div>
 
         {/* Week Stepper */}
