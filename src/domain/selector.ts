@@ -49,6 +49,7 @@ import type {
   IndexedDataset,
   IndexedScheduleRow,
   ScheduleRow,
+  SessionPart,
   UserState,
   UserStateSnapshot,
 } from './types';
@@ -75,6 +76,7 @@ export function createDefaultState(): UserState {
     creditLimit: 30,
     currentClass: '',
     requiredSeededClass: '',
+    lockedKeys: [],
     selectedKeys: [],
     selectedRowIds: [],
     hiddenPendingRowIds: [],
@@ -92,6 +94,7 @@ export function takeSnapshot(state: UserState): UserStateSnapshot {
     creditLimit: state.creditLimit,
     currentClass: state.currentClass,
     requiredSeededClass: state.requiredSeededClass,
+    lockedKeys: [...state.lockedKeys],
     selectedKeys: [...state.selectedKeys],
     selectedRowIds: [...state.selectedRowIds],
     hiddenPendingRowIds: [...state.hiddenPendingRowIds],
@@ -507,15 +510,24 @@ export function ambiguousRequiredGroups(dataset: IndexedDataset, state: UserStat
 
 export function selectedStats(dataset: IndexedDataset, state: UserState): {
   credits: number;
+  lockedCredits: number;
+  electiveCredits: number;
   count: number;
+  lockedCount: number;
+  electiveCount: number;
   offline: number;
   online: number;
 } {
   const off = selectedOfferings(dataset, state);
   const mo = selectedGeneral(dataset, state);
+  const lockedSet = new Set(state.lockedKeys);
   const seen = new Set<string>();
   let credits = 0;
+  let lockedCredits = 0;
+  let electiveCredits = 0;
   let count = 0;
+  let lockedCount = 0;
+  let electiveCount = 0;
   let offline = 0;
   let online = 0;
 
@@ -523,8 +535,16 @@ export function selectedStats(dataset: IndexedDataset, state: UserState): {
     const key = `${o.code || ''}|${o.name || ''}`;
     if (!key.trim() || seen.has(key)) continue;
     seen.add(key);
-    credits += Number(o.credit) || 0;
+    const c = Number(o.credit) || 0;
+    credits += c;
     count += 1;
+    if (lockedSet.has(o.offerKey)) {
+      lockedCredits += c;
+      lockedCount += 1;
+    } else {
+      electiveCredits += c;
+      electiveCount += 1;
+    }
     const rows = rowsForOfferingScoped(o, state);
     if (isOnlineRows(rows)) online += 1;
     else offline += 1;
@@ -534,13 +554,72 @@ export function selectedStats(dataset: IndexedDataset, state: UserState): {
     const key = `mooc|${g.code || g.gid}|${g.name}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    credits += Number(g.credit) || 0;
+    const c = Number(g.credit) || 0;
+    credits += c;
+    electiveCredits += c;
     count += 1;
+    electiveCount += 1;
     if (g.online) online += 1;
     else offline += 1;
   }
 
-  return { credits, count, offline, online };
+  return {
+    credits,
+    lockedCredits,
+    electiveCredits,
+    count,
+    lockedCount,
+    electiveCount,
+    offline,
+    online,
+  };
+}
+
+/** Detect the student's primary campus from their locked admin preset courses */
+export function primaryCampusForState(dataset: IndexedDataset, state: UserState): string {
+  const counts = new Map<string, number>();
+  const lockedSet = new Set(state.lockedKeys);
+  for (const r of selectedRows(dataset, state)) {
+    if (!r.campus) continue;
+    const weight = lockedSet.has(r.offerKey) ? 3 : 1;
+    counts.set(r.campus, (counts.get(r.campus) ?? 0) + weight);
+  }
+  let best = '';
+  let max = 0;
+  for (const [campus, count] of counts) {
+    if (count > max) {
+      best = campus;
+      max = count;
+    }
+  }
+  return best;
+}
+
+/** Check whether a candidate's sessions collide with currently selected courses (all weeks overlap) */
+export function findSessionConflicts(
+  selected: readonly IndexedScheduleRow[],
+  candidateSessions: readonly SessionPart[],
+  excludeOfferKey?: string,
+): string[] {
+  const conflicts = new Set<string>();
+
+  for (const s of candidateSessions) {
+    if (!s.weekday || !s.start || !s.end) continue;
+    for (const r of selected) {
+      if (excludeOfferKey && r.offerKey === excludeOfferKey) continue;
+      if (r.weekday !== s.weekday || !r.start || !r.end) continue;
+      const periodOverlap = s.start <= r.end && r.start <= s.end;
+      if (!periodOverlap) continue;
+      const weeksOverlap =
+        !s.weekNumbers.length ||
+        !r.weeks.length ||
+        s.weekNumbers.some((w) => r.weeks.includes(w));
+      if (!weeksOverlap) continue;
+      conflicts.add(r.name);
+    }
+  }
+
+  return [...conflicts];
 }
 
 export function directSelectOffering(
@@ -769,6 +848,7 @@ export function applyLoadClass(
 
   return {
     ...nextBase,
+    lockedKeys: append ? uniq([...state.lockedKeys, ...keys]) : keys,
     selectedKeys: append ? uniq([...keep, ...keys]) : keys,
     pendingKeys: uniq([...(append ? keepPending : []), ...pending]),
     selectedRowIds: state.selectedRowIds.filter((id) => {
@@ -881,6 +961,8 @@ export function applyRemoveKey(
   state: UserState,
   offerKey: string,
 ): UserState {
+  // 行政预选课默认锁定，不可误删
+  if (state.lockedKeys.includes(offerKey)) return state;
   const base = dataset.offerMap.get(offerKey);
   if (!base) {
     return {
@@ -906,7 +988,7 @@ export function applyRemoveSelectedRow(
   rowId: string | number,
 ): UserState {
   const row = dataset.schedule.find((x) => String(x.id) === String(rowId));
-  if (!row) return state;
+  if (!row || state.lockedKeys.includes(row.offerKey)) return state;
   const base = dataset.offerMap.get(row.offerKey);
   const id = courseIdentity(base);
   const removeIds = new Set(teachingClassRows(dataset, state, row).map((x) => String(x.id)));
@@ -929,6 +1011,7 @@ export function applyUndo(state: UserState): UserState {
   return {
     ...prev,
     creditLimit: prev.creditLimit ?? state.creditLimit,
+    lockedKeys: prev.lockedKeys ?? state.lockedKeys,
     history: state.history.slice(0, -1),
   };
 }

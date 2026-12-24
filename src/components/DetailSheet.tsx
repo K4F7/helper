@@ -1,4 +1,5 @@
-import { blockTitle, rowBlock, rowOptionLabel } from '@/domain/classification';
+import { Lock } from 'lucide-react';
+import { blockTitle, examLabel, isOnlineRows, rowBlock, rowOptionLabel } from '@/domain/classification';
 import { formatPeriod, teachingClassKey } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
 import { rowAllowedForActiveClass, teachingClassRows } from '@/domain/selector';
@@ -40,7 +41,9 @@ export function DetailSheet({
     if (!row) return null;
 
     const isSelected = state.selectedKeys.includes(row.offerKey);
+    const isLocked = state.lockedKeys.includes(row.offerKey);
     const opt = rowOptionLabel(row);
+    const exam = examLabel({ exam: row.exam || '', category: row.category, online: isOnlineRows([row]) });
 
     return (
       <Sheet
@@ -52,6 +55,9 @@ export function DetailSheet({
         <dl className="grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 gap-y-2.5 text-xs">
           <dt className="text-muted">教师</dt>
           <dd className="m-0 font-semibold text-ink">{row.teacher || '—'}</dd>
+
+          <dt className="text-muted">考核</dt>
+          <dd className="m-0 font-semibold text-ink">{exam || '未标明'}</dd>
 
           <dt className="text-muted">时间</dt>
           <dd className="tabular-nums m-0 font-semibold text-brand">
@@ -66,7 +72,12 @@ export function DetailSheet({
           <dd className="m-0 text-ink">{blockTitle(rowBlock(row))}</dd>
         </dl>
 
-        {isSelected ? (
+        {isLocked ? (
+          <div className="mt-5 flex items-center gap-1.5 border-t border-line pt-4 text-xs text-muted">
+            <Lock className="h-3.5 w-3.5" />
+            行政预选课（已锁定）
+          </div>
+        ) : isSelected ? (
           <div className="mt-5 border-t border-line pt-4">
             <Button
               variant="danger"
@@ -75,7 +86,7 @@ export function DetailSheet({
                 onClose();
               }}
             >
-              取消选课
+              退选
             </Button>
           </div>
         ) : null}

@@ -77,6 +77,7 @@ export function sessionParts(row: ScheduleRow): SessionPart {
     option: rowOptionLabel(row),
     period: formatPeriod(row),
     weeks: row.weeksRaw ? `${row.weeksRaw}周` : '周次待定',
+    weekNumbers: row.weeks,
     place: [row.campus, row.place || '地点待定'].filter(Boolean).join(' · '),
     campus: row.campus || '',
     weekday: Number(row.weekday) || 0,

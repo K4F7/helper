@@ -1,23 +1,21 @@
 import { useEffect, useState } from 'react';
+import { CourseCatalog, type TimetablePreview } from '@/components/CourseCatalog';
 import { DetailSheet, type DetailDrawerState } from '@/components/DetailSheet';
+import { MiniTimetable } from '@/components/MiniTimetable';
 import { OnboardingFlow } from '@/components/OnboardingFlow';
-import { RiskStrip } from '@/components/RiskStrip';
 import { SetupDialog } from '@/components/SetupDialog';
-import { Sidebar, type TimetablePreview } from '@/components/Sidebar';
-import { TimetableGrid } from '@/components/TimetableGrid';
 import { TopBar } from '@/components/TopBar';
 import { useCourseStore } from '@/store/useCourseStore';
 
 export function App() {
   const store = useCourseStore();
 
-  const [activeBlock, setActiveBlock] = useState('');
-  const [activeBlockQuery, setActiveBlockQuery] = useState('');
+  const [activeTab, setActiveTab] = useState('');
   const [hoveredPreview, setHoveredPreview] = useState<TimetablePreview | null>(null);
   const [drawer, setDrawer] = useState<DetailDrawerState>({ kind: 'closed' });
   const [setupOpen, setSetupOpen] = useState(false);
 
-  // Ctrl/Cmd + Z undo shortcut (silent, no toolbar clutter)
+  // Ctrl/Cmd + Z undo shortcut
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (document.activeElement?.tagName || '').toUpperCase();
@@ -59,56 +57,38 @@ export function App() {
       <TopBar
         dataset={store.dataset}
         state={store.state}
-        filters={store.filters}
-        searchQuery={store.searchQuery}
-        onSearchChange={store.setSearchQuery}
         onOpenSetup={() => {
           store.setImportError(null);
           setSetupOpen(true);
         }}
-        onOpenCourseChoice={(block, query) => {
-          setActiveBlock(block);
-          setActiveBlockQuery(query);
-        }}
         onSetWeek={store.setWeek}
+        onSetCreditLimit={store.setCreditLimit}
       />
 
-      <main className="print-only-full mx-auto grid max-w-[1680px] grid-cols-1 gap-3 px-4 py-3 lg:grid-cols-[330px_minmax(0,1fr)]">
-        <Sidebar
+      <main className="mx-auto grid max-w-[1680px] grid-cols-1 gap-3 px-4 py-3 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <CourseCatalog
           dataset={store.dataset}
           state={store.state}
-          filters={store.filters}
+          activeTab={activeTab}
           searchQuery={store.searchQuery}
-          activeBlock={activeBlock}
-          activeBlockQuery={activeBlockQuery}
-          onSelectBlock={(block, query = '') => {
-            setActiveBlock(block);
-            setActiveBlockQuery(query);
-          }}
-          onSetCreditLimit={store.setCreditLimit}
-          onAddKey={store.addKey}
+          onTabChange={setActiveTab}
+          onSearchChange={store.setSearchQuery}
           onSelectKey={store.selectKey}
+          onAddKey={store.addKey}
           onRemoveKey={store.removeKey}
-          onAddPendingCourse={store.addPendingCourse}
-          onRemovePendingCourse={store.removePendingCourse}
           onAddMooc={store.addMooc}
           onRemoveMooc={store.removeMooc}
           onHoverPreview={setHoveredPreview}
         />
 
-        <section className="flex min-w-0 flex-col gap-2.5 lg:max-h-[calc(100vh-64px)] lg:overflow-y-auto">
-          <RiskStrip dataset={store.dataset} state={store.state} />
-
-          <TimetableGrid
-            dataset={store.dataset}
-            state={store.state}
-            preview={hoveredPreview}
-            onOpenRow={(rowId) => setDrawer({ kind: 'row', rowId })}
-            onSelectPending={store.selectKey}
-            onOpenPendingGroup={(ids) => setDrawer({ kind: 'pending-group', ids })}
-            onHidePendingRow={store.hidePendingRow}
-          />
-        </section>
+        <MiniTimetable
+          dataset={store.dataset}
+          state={store.state}
+          preview={hoveredPreview}
+          onOpenRow={(rowId) => setDrawer({ kind: 'row', rowId })}
+          onRemoveKey={store.removeKey}
+          onRemoveMooc={store.removeMooc}
+        />
       </main>
 
       <DetailSheet

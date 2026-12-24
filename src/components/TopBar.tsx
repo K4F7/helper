@@ -1,107 +1,100 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { blockTitle } from '@/domain/classification';
-import { quickCourseHits } from '@/domain/selector';
-import type { CandidateFilters, IndexedDataset, UserState } from '@/domain/types';
+import { ChevronDown, ChevronLeft, ChevronRight, Lock } from 'lucide-react';
+import { useMemo } from 'react';
+import { fmtCredit } from '@/domain/format';
+import { selectedStats } from '@/domain/selector';
+import type { IndexedDataset, UserState } from '@/domain/types';
 import { Button } from './ui/button';
-import { Input } from './ui/input';
 
 interface TopBarProps {
   dataset: IndexedDataset;
   state: UserState;
-  filters: CandidateFilters;
-  searchQuery: string;
-  onSearchChange: (q: string) => void;
   onOpenSetup: () => void;
-  onOpenCourseChoice: (block: string, query: string) => void;
   onSetWeek: (week: number) => void;
+  onSetCreditLimit: (limit: number) => void;
 }
 
 export function TopBar({
   dataset,
   state,
-  filters,
-  searchQuery,
-  onSearchChange,
   onOpenSetup,
-  onOpenCourseChoice,
   onSetWeek,
+  onSetCreditLimit,
 }: TopBarProps) {
-  const [showSuggest, setShowSuggest] = useState(false);
-  const headerRef = useRef<HTMLElement>(null);
+  const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
+  const limit = state.creditLimit || 30;
+  const overLimit = limit > 0 && stats.credits > limit;
+  const remaining = Math.max(0, limit - stats.credits);
 
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
-        setShowSuggest(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, []);
-
-  const matchedCourses =
-    showSuggest && searchQuery.trim()
-      ? quickCourseHits(dataset, state, searchQuery, filters)
-      : [];
+  const lockedPct = limit > 0 ? Math.min(100, (stats.lockedCredits / limit) * 100) : 0;
+  const electivePct =
+    limit > 0 ? Math.min(100 - lockedPct, (stats.electiveCredits / limit) * 100) : 0;
 
   return (
-    <header
-      ref={headerRef}
-      className="no-print sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-sm"
-    >
-      <div className="mx-auto flex max-w-[1680px] items-center justify-between gap-3 px-4 py-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenSetup}
-            className="inline-flex h-8 max-w-[240px] shrink-0 items-center gap-1.5 rounded-lg border border-line bg-subtle px-2.5 text-xs font-semibold text-ink transition hover:border-brand cursor-pointer"
-          >
-            <span className="truncate">{state.currentClass}</span>
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
-          </button>
+    <header className="no-print sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-sm">
+      <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3 px-4 py-2">
+        {/* Class Switcher */}
+        <button
+          type="button"
+          onClick={onOpenSetup}
+          className="inline-flex h-8 max-w-[240px] shrink-0 items-center gap-1.5 rounded-lg border border-line bg-subtle px-2.5 text-xs font-semibold text-ink transition hover:border-brand cursor-pointer"
+        >
+          <span className="truncate">{state.currentClass}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
+        </button>
 
-          <div className="relative w-full max-w-sm">
-            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
-            <Input
-              value={searchQuery}
-              onFocus={() => setShowSuggest(true)}
-              onChange={(e) => {
-                onSearchChange(e.target.value);
-                setShowSuggest(true);
-              }}
-              placeholder="搜索课程 / 老师"
-              className="pl-8"
-            />
-
-            {showSuggest && searchQuery.trim() ? (
-              <div className="absolute left-0 right-0 top-[36px] z-40 max-h-72 overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-lg">
-                {matchedCourses.length > 0 ? (
-                  matchedCourses.map((c) => (
-                    <button
-                      key={`${c.name}-${c.offerKey}`}
-                      type="button"
-                      onClick={() => {
-                        setShowSuggest(false);
-                        onOpenCourseChoice(c.block, c.name);
-                      }}
-                      className="block w-full rounded-md px-2.5 py-1.5 text-left hover:bg-brand-soft cursor-pointer"
-                    >
-                      <div className="text-xs font-semibold text-ink">
-                        {c.name}{' '}
-                        <span className="font-normal text-muted">· {c.teacher}</span>
-                      </div>
-                      <div className="text-[11px] text-muted">{blockTitle(c.block)}</div>
-                    </button>
-                  ))
-                ) : (
-                  <div className="px-2.5 py-2 text-xs text-muted">无匹配课程</div>
-                )}
-              </div>
-            ) : null}
+        {/* Center: 3-part Semester Credit Budget (Locked Presets + Self-Selected vs Limit) */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-3 text-xs">
+          <div className="tabular-nums flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-muted">
+              <Lock className="h-3 w-3" />
+              预选 <strong className="text-ink">{fmtCredit(stats.lockedCredits)}</strong>
+            </span>
+            <span className="text-line-strong">+</span>
+            <span className="text-muted">
+              自选 <strong className="text-brand">{fmtCredit(stats.electiveCredits)}</strong>
+            </span>
+            <span className="text-line-strong">=</span>
+            <span className={`font-bold ${overLimit ? 'text-danger' : 'text-ink'}`}>
+              {fmtCredit(stats.credits)}
+            </span>
+            <span className="text-muted">/</span>
+            <label className="inline-flex items-center gap-1 text-muted">
+              上限
+              <input
+                type="number"
+                min="1"
+                max="60"
+                step="0.5"
+                value={limit}
+                onChange={(e) => onSetCreditLimit(Number(e.target.value || 0))}
+                className="tabular-nums h-6 w-12 rounded border border-line bg-subtle px-1 text-center text-xs font-bold text-ink outline-none focus:border-brand focus:bg-surface"
+              />
+              分
+            </label>
           </div>
+
+          <div className="hidden h-2 w-36 overflow-hidden rounded-full bg-line sm:flex">
+            <div className="h-full bg-stone-500 transition-all" style={{ width: `${lockedPct}%` }} />
+            <div
+              className={`h-full transition-all ${overLimit ? 'bg-danger' : 'bg-brand'}`}
+              style={{ width: `${electivePct}%` }}
+            />
+          </div>
+
+          <span
+            className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+              overLimit
+                ? 'bg-danger-soft text-danger'
+                : 'bg-brand-soft text-brand'
+            }`}
+          >
+            {overLimit
+              ? `超 ${fmtCredit(stats.credits - limit)} 分（多余不计）`
+              : `还可自选 ${fmtCredit(remaining)} 分`}
+          </span>
         </div>
 
+        {/* Week Stepper */}
         <div className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg border border-line bg-subtle px-1">
           <Button
             size="icon"

@@ -74,7 +74,17 @@ export function useCourseStore() {
     runLoadInitialDataset()
       .then((loaded) => {
         if (!active) return;
-        setDataset(buildIndexedDataset(loaded));
+        const indexed = buildIndexedDataset(loaded);
+        setDataset(indexed);
+        setState((prev) => {
+          if (prev.currentClass && prev.lockedKeys.length === 0 && indexed.schedule.length > 0) {
+            const fixed = keysForClass(indexed, prev.currentClass);
+            if (fixed.length > 0) {
+              return { ...prev, lockedKeys: fixed };
+            }
+          }
+          return prev;
+        });
       })
       .finally(() => {
         if (active) setDatasetLoading(false);
