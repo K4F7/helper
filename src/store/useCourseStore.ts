@@ -15,6 +15,7 @@ import {
   createEmptyDataset,
   keysForClass,
   pruneOrphanBackups,
+  pruneStaleMajorElectiveSelections,
   pushUndo,
   resolveClassInput,
   takeSnapshot,
@@ -30,6 +31,7 @@ import {
 } from '@/services/runtime';
 
 const CAP26_MIGRATED_KEY = `${STORAGE_KEY}:cap26-migrated`;
+const STRICT_CLASS_SCOPE_MIGRATED_KEY = `${STORAGE_KEY}:strict-class-scope-v1`;
 const PRIOR_PROGRESS_KEY = `${STORAGE_KEY}:prior-progress`;
 const MAX_PRIOR_CREDITS = 30;
 
@@ -215,17 +217,44 @@ export function useCourseStore() {
         if (!active) return;
         const indexed = buildIndexedDataset(loaded);
         setDataset(indexed);
-        if (initialLoaded.current?.needsLockedHydration) {
+        const needsLockedHydration = Boolean(initialLoaded.current?.needsLockedHydration);
+        if (needsLockedHydration && initialLoaded.current) {
           initialLoaded.current.needsLockedHydration = false;
+        }
+        let needsStrictScopeMigration = false;
+        try {
+          needsStrictScopeMigration =
+            indexed.schedule.length > 0 && !localStorage.getItem(STRICT_CLASS_SCOPE_MIGRATED_KEY);
+        } catch {
+          needsStrictScopeMigration = false;
+        }
+
+        if (needsLockedHydration || needsStrictScopeMigration) {
           setState((prev) => {
-            if (prev.currentClass && prev.lockedKeys.length === 0 && indexed.schedule.length > 0) {
-              const fixed = keysForClass(indexed, prev.currentClass);
+            let next = prev;
+            if (
+              needsLockedHydration &&
+              next.currentClass &&
+              next.lockedKeys.length === 0 &&
+              indexed.schedule.length > 0
+            ) {
+              const fixed = keysForClass(indexed, next.currentClass);
               if (fixed.length > 0) {
-                return { ...prev, lockedKeys: fixed };
+                next = { ...next, lockedKeys: fixed };
               }
             }
-            return prev;
+            if (needsStrictScopeMigration) {
+              next = pruneStaleMajorElectiveSelections(indexed, next);
+            }
+            return next;
           });
+          if (needsStrictScopeMigration) {
+            try {
+              localStorage.setItem(STRICT_CLASS_SCOPE_MIGRATED_KEY, '1');
+            } catch {
+              // Ignore storage quota errors
+            }
+          }
         }
       })
       .finally(() => {

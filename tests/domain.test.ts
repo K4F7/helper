@@ -20,6 +20,7 @@ import {
   backupPrimaryId,
   buildIndexedDataset,
   createDefaultState,
+  pruneStaleMajorElectiveSelections,
   selectedStats,
 } from '@/domain/selector';
 import type { CourseDataset, ScheduleRow, UserState } from '@/domain/types';
@@ -573,5 +574,72 @@ describe('strict class scope for round1 major electives', () => {
     // External 16* online courses remain open university-wide
     const online = workflowCandidates(dataset, state, 'online', '');
     expect(online.map((c) => c.code)).toContain('1602300101');
+  });
+
+  it('prunes stale non-class major electives from persisted state while keeping valid picks and retakes', () => {
+    const dataset = buildIndexedDataset({
+      blocks: ['学科开放选修课', '必修课'],
+      classes: [
+        { name: '软件工程251', count: 1 },
+        { name: '软件工程257', count: 1 },
+      ],
+      generalCourses: [],
+      schedule: [
+        makeRow({
+          id: 10,
+          offerKey: 'ai-251',
+          code: '1005404612',
+          name: '人工智能导论',
+          teacher: '张迎梅',
+          category: '2024专业教育课/学科开放课/选修课',
+          block: '学科开放选修课',
+          type: 'elective',
+          adminClass: '软件工程251,软件工程2510',
+          classText: '软件工程251,软件工程2510',
+        }),
+        makeRow({
+          id: 11,
+          offerKey: 'ai-257',
+          code: '1005404612',
+          name: '人工智能导论',
+          teacher: '胡蓉',
+          category: '2024专业教育课/学科开放课/选修课',
+          block: '学科开放选修课',
+          type: 'elective',
+          adminClass: '软件工程257',
+          classText: '软件工程257',
+        }),
+        makeRow({
+          id: 12,
+          offerKey: 'calc-retake',
+          code: '1004703434',
+          name: '微积分II',
+          teacher: '李小侠',
+          category: '2026专业核心基础/公共课/公共数学课/必修课',
+          block: '必修课',
+          type: 'major',
+          adminClass: '金融学261',
+          classText: '金融学261',
+        }),
+      ],
+    });
+
+    const staleState: UserState = {
+      ...createDefaultState(),
+      currentClass: '软件工程257',
+      selectedKeys: ['ai-251', 'ai-257', 'calc-retake'],
+      selectedRowIds: ['10', '11', '12'],
+      pendingKeys: ['ai-251'],
+      backups: {
+        'course:ai-251': [{ kind: 'course', key: 'ai-257' }],
+        'course:ai-257': [{ kind: 'course', key: 'ai-251' }],
+      },
+    };
+
+    const cleaned = pruneStaleMajorElectiveSelections(dataset, staleState);
+    expect(cleaned.selectedKeys).toEqual(['ai-257', 'calc-retake']);
+    expect(cleaned.selectedRowIds).toEqual(['11', '12']);
+    expect(cleaned.pendingKeys).toEqual([]);
+    expect(cleaned.backups).toEqual({});
   });
 });

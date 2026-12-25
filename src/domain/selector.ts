@@ -3,6 +3,7 @@ import {
   generalBlock,
   inferRowType,
   isExternalOnlineCode,
+  isMajorElectiveRow,
   isMinorTextRow,
   isOnlineRows,
   isPeRow,
@@ -366,6 +367,70 @@ export function rowsForOfferingScoped(
       (!weekOnly || weekOK(row, state.week)) &&
       rowMatchesActiveScope(row, state, unlockedAdminIds),
   );
+}
+
+/**
+ * 一次性清理旧缓存中误选的非本班专业选修/学科开放教学班：
+ * 仅移除「合班信息不含当前行政班」的 isMajorElectiveRow，保留本班有效课程、行政预选及跨年级重修必修课。
+ */
+export function pruneStaleMajorElectiveSelections(
+  dataset: IndexedDataset,
+  state: UserState,
+): UserState {
+  if (!state.currentClass.trim() || !dataset.schedule.length) return state;
+  const lockedSet = new Set(state.lockedKeys);
+  const unlockedIds = unlockedAdminCourseIds(dataset, state);
+
+  const isStaleMajorElectiveKey = (offerKey: string): boolean => {
+    if (lockedSet.has(offerKey)) return false;
+    const offer = dataset.offerMap.get(offerKey);
+    if (!offer) return false;
+    if (!offer.rows.some(isMajorElectiveRow)) return false;
+    return !offerAllowedForActiveClass(offer, state, EMPTY_FILTERS, unlockedIds);
+  };
+
+  const staleKeys = new Set<string>();
+  for (const k of state.selectedKeys) {
+    if (isStaleMajorElectiveKey(k)) staleKeys.add(k);
+  }
+  for (const k of state.pendingKeys) {
+    if (isStaleMajorElectiveKey(k)) staleKeys.add(k);
+  }
+  for (const list of Object.values(state.backups)) {
+    for (const item of list) {
+      if (item.kind === 'course' && isStaleMajorElectiveKey(item.key)) {
+        staleKeys.add(item.key);
+      }
+    }
+  }
+
+  if (staleKeys.size === 0) return state;
+
+  const rowMap = getRowByIdMap(dataset);
+  const keepRowId = (rowId: string): boolean => {
+    const row = rowMap.get(String(rowId));
+    return !row || !staleKeys.has(row.offerKey);
+  };
+
+  const nextSelectedKeys = state.selectedKeys.filter((k) => !staleKeys.has(k));
+  const nextPendingKeys = state.pendingKeys.filter((k) => !staleKeys.has(k));
+  const nextSelectedRowIds = state.selectedRowIds.filter(keepRowId);
+  const nextHiddenPendingRowIds = state.hiddenPendingRowIds.filter(keepRowId);
+
+  const cleanedBackups: Record<string, BackupTarget[]> = {};
+  for (const [primaryId, list] of Object.entries(state.backups)) {
+    const filtered = list.filter((item) => !(item.kind === 'course' && staleKeys.has(item.key)));
+    if (filtered.length > 0) cleanedBackups[primaryId] = filtered;
+  }
+
+  return {
+    ...state,
+    selectedKeys: nextSelectedKeys,
+    pendingKeys: nextPendingKeys,
+    selectedRowIds: nextSelectedRowIds,
+    hiddenPendingRowIds: nextHiddenPendingRowIds,
+    backups: pruneOrphanBackups(cleanedBackups, nextSelectedKeys, state.selectedMooc),
+  };
 }
 
 export function offerAllowedForActiveClass(
