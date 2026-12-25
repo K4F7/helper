@@ -1,6 +1,6 @@
 import { AlertCircle, AlertTriangle, ChevronLeft, ChevronRight, Plus, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { isMinorTextRow, rowOptionLabel } from '@/domain/classification';
+import { rowOptionLabel } from '@/domain/classification';
 import { DAYS, MAX_BACKUPS_PER_COURSE } from '@/domain/constants';
 import { assignBlockStacks, formatPeriod } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
@@ -70,17 +70,11 @@ export function MiniTimetable({
   );
   const cross = useMemo(() => crossCampusWarnings(allSelectedRows), [allSelectedRows]);
   const hasSat = useMemo(
-    () =>
-      allSelectedRows.some(
-        (r) => !isMinorTextRow(r) && r.weekday === 6 && r.start > 0 && r.end > 0,
-      ),
+    () => allSelectedRows.some((r) => r.weekday === 6 && r.start > 0 && r.end > 0),
     [allSelectedRows],
   );
   const hasSun = useMemo(
-    () =>
-      allSelectedRows.some(
-        (r) => !isMinorTextRow(r) && r.weekday === 7 && r.start > 0 && r.end > 0,
-      ),
+    () => allSelectedRows.some((r) => r.weekday === 7 && r.start > 0 && r.end > 0),
     [allSelectedRows],
   );
   const weekdays = useMemo(() => {
@@ -116,7 +110,7 @@ export function MiniTimetable({
 
   const blocks = useMemo(() => {
     const raw = allSelectedRows.filter(
-      (r) => !isMinorTextRow(r) && weekdays.includes(r.weekday) && r.start > 0 && r.end > 0,
+      (r) => weekdays.includes(r.weekday) && r.start > 0 && r.end > 0,
     );
 
     const byKey = new Map<string, GridScheduleRow & { _inCurrentWeek: boolean }>();
@@ -159,7 +153,7 @@ export function MiniTimetable({
       let collides = false;
       const excluded = preview.excludeOfferKeys ? new Set(preview.excludeOfferKeys) : null;
       for (const r of allSelectedRows) {
-        if (isMinorTextRow(r) || !r.weekday || !r.start || !r.end) continue;
+        if (!r.weekday || !r.start || !r.end) continue;
         if (excluded?.has(r.offerKey)) continue;
         if (
           !preview.strictConflict &&
@@ -684,22 +678,20 @@ export function MiniTimetable({
                             const bOffer =
                               b.kind === 'course' ? dataset.offerMap.get(b.key) : undefined;
                             const bSessions = bOffer
-                              ? bOffer.rows
-                                  .filter((r) => !isMinorTextRow(r))
-                                  .map((r) => ({
-                                    rowId: r.id,
-                                    offerKey: r.offerKey,
-                                    teacher: r.teacher,
-                                    option: rowOptionLabel(r),
-                                    period: formatPeriod(r),
-                                    weeks: r.weeksRaw,
-                                    weekNumbers: r.weeks,
-                                    place: r.place,
-                                    campus: r.campus,
-                                    weekday: r.weekday,
-                                    start: r.start,
-                                    end: r.end,
-                                  }))
+                              ? bOffer.rows.map((r) => ({
+                                  rowId: r.id,
+                                  offerKey: r.offerKey,
+                                  teacher: r.teacher,
+                                  option: rowOptionLabel(r),
+                                  period: formatPeriod(r),
+                                  weeks: r.weeksRaw,
+                                  weekNumbers: r.weeks,
+                                  place: r.place,
+                                  campus: r.campus,
+                                  weekday: r.weekday,
+                                  start: r.start,
+                                  end: r.end,
+                                }))
                               : [];
                             const bConflicts =
                               bOffer && bSessions.length > 0

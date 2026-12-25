@@ -265,6 +265,14 @@ export const TopBar = memo(function TopBar({
                       {SEMESTER_CONFIG.externalOnlineCreditLimit} 分）。
                     </li>
                     <li>
+                      <strong className="text-ink">辅修选课：</strong>
+                      辅修与主修打通，先在教务「培养方案」查清本学期辅修课，将顶栏学分上限调为扩分额度后在「重修
+                      / 跨专业 / 辅修」搜课排表（周末班已标「辅修班」）；正选于
+                      <strong className="text-ink">第一轮</strong>进「
+                      <strong className="text-ink">网上选课 → 选课(按开课计划)</strong>
+                      」，把上方范围下拉框切为<strong className="text-ink">「辅修」</strong>选定。
+                    </li>
+                    <li>
                       <strong className="text-ink">退改选与扩容：</strong>
                       开学初 {SEMESTER_CONFIG.schedule.dropAdd} 退改选；
                       {SEMESTER_CONFIG.schedule.capacityExpansion} 可在「网上选课 →

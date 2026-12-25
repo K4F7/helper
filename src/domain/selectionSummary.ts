@@ -1,3 +1,4 @@
+import { rowOptionLabel } from './classification';
 import { courseIdentity, formatPeriod } from './courseMeta';
 import {
   backupPrimaryId,
@@ -68,7 +69,7 @@ function offeringToEntry(
     code: o.code || '',
     classCode: String(firstRow?.classCode || '').trim(),
     name: o.name,
-    option: String(firstRow?.className || '').trim(),
+    option: firstRow ? rowOptionLabel(firstRow) : '',
     teacher: o.teacher || '—',
     credit: o.credit,
     time: offeringTimeLabel(o),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  retakeCandidates,
   selectedExternalOnlineCredits,
   selectedSchoolMoocCredits,
   workflowCandidates,
@@ -25,6 +26,7 @@ import {
   createDefaultState,
   inferMoocRowCampus,
   pruneStaleMajorElectiveSelections,
+  selectedRows,
   selectedStats,
 } from '@/domain/selector';
 import type { CourseDataset, ScheduleRow, UserState } from '@/domain/types';
@@ -1073,5 +1075,80 @@ describe('262 official course-selection rules alignment', () => {
     expect(afterOnline.selectedKeys).toEqual(['ns-online']);
     const afterOffline = applySelectKey(dataset, afterOnline, 'ns-offline');
     expect(afterOffline.selectedKeys).toEqual(['ns-offline']);
+  });
+
+  it('supports searching, labeling, selecting, and conflict-checking minor classes without leaking into main tabs', () => {
+    const dataset = buildIndexedDataset({
+      blocks: ['必修课', '专业方向选修课'],
+      classes: [{ name: '软件工程253', count: 2 }],
+      generalCourses: [],
+      schedule: [
+        makeRow({
+          id: 1,
+          offerKey: 'fin-minor',
+          code: '1004000774',
+          name: '财务管理',
+          credit: 3,
+          teacher: '吴娜',
+          category: '2024专业教育课/专业必修课/必修课',
+          block: '必修课',
+          type: 'minor',
+          className: '辅修班',
+          adminClass: '软件工程253,法学241',
+          classText: '辅修班 软件工程253,法学241',
+          weekday: 6,
+          start: 2,
+          end: 5,
+          periodRaw: '六[2-5节]',
+          campus: '麦庐校区',
+        }),
+        makeRow({
+          id: 2,
+          offerKey: 'sat-elective',
+          code: '1005405611',
+          name: '学科竞赛指导',
+          credit: 1,
+          teacher: '陈爱国',
+          category: '2024专业教育课/专业方向课/选修课',
+          block: '专业方向选修课',
+          type: 'elective',
+          adminClass: '软件工程253',
+          classText: '软件工程253',
+          weekday: 6,
+          start: 4,
+          end: 5,
+          periodRaw: '六[4-5节]',
+          campus: '麦庐校区',
+        }),
+      ],
+    });
+
+    const state = applyLoadClass(dataset, createDefaultState(), '软件工程253', false);
+    // 常规 Tab（行政预选 / 第一轮 / 第二轮 / 网课）0 辅修泄漏
+    expect(state.lockedKeys).not.toContain('fin-minor');
+    expect(workflowCandidates(dataset, state, 'round1', '').map((c) => c.code)).not.toContain(
+      '1004000774',
+    );
+    expect(workflowCandidates(dataset, state, 'round2', '')).toEqual([]);
+    expect(workflowCandidates(dataset, state, 'online', '')).toEqual([]);
+
+    // 重修 / 跨专业 / 辅修搜索可搜出并标注「辅修班」
+    const hits = retakeCandidates(dataset, state, '财务管理 辅修');
+    expect(hits).toHaveLength(1);
+    expect(hits[0].sessions[0].option).toBe('辅修班');
+
+    // 主动选入后进入课表、累加学分，并与周六同时间课程正确检测冲突
+    const withMinor = applySelectKey(dataset, state, 'fin-minor', 1, true);
+    expect(selectedRows(dataset, withMinor).map((r) => r.offerKey)).toContain('fin-minor');
+    expect(selectedStats(dataset, withMinor).credits).toBe(3);
+    expect(pruneStaleMajorElectiveSelections(dataset, withMinor).selectedKeys).toContain(
+      'fin-minor',
+    );
+
+    const withSatBoth = applySelectKey(dataset, withMinor, 'sat-elective', 2, false);
+    const warns = conflictWarnings(selectedRows(dataset, withSatBoth));
+    expect(warns.length).toBeGreaterThan(0);
+    expect(warns[0]).toContain('财务管理');
+    expect(warns[0]).toContain('学科竞赛指导');
   });
 });

@@ -9,6 +9,7 @@ import {
 import {
   GENERAL_MODULE_OPTIONS,
   isExternalOnlineCode,
+  isMinorTextRow,
   isSchoolMoocCode,
 } from '@/domain/classification';
 import { rowMatchesClassQuery } from '@/domain/classMatch';
@@ -424,6 +425,72 @@ describe.skipIf(!hasRealDataset)('real 262 dataset invariants', () => {
           },
         ]);
         expect(conflicts).toContain('J2EE程序设计');
+      }
+    });
+  });
+
+  describe('6. 辅修选课（常规 Tab 0 泄漏 + 重修/跨专业/辅修可搜可选入表并检测周末冲突）', () => {
+    it('软件工程253 常规 Tab 屏蔽辅修班，主动搜索选入财务管理辅修班后正常入表、计学分与检出周六冲突', () => {
+      const state = stateForClass(dataset, '软件工程253');
+      const baseCredits = selectedStats(dataset, state).credits;
+
+      // 1) 常规 Tab（行政预选 / 培养方案课 / 通识选修课 / 网课）0 辅修班泄漏
+      for (const key of state.lockedKeys) {
+        const offer = dataset.offerMap.get(key);
+        expect(offer?.rows.some((r) => isMinorTextRow(r))).toBe(false);
+      }
+      for (const tab of ['round1', 'round2', 'online'] as const) {
+        const items = workflowCandidates(dataset, state, tab, '');
+        for (const item of items) {
+          for (const s of item.sessions) {
+            const offer = dataset.offerMap.get(s.offerKey);
+            expect(offer?.rows.some((r) => isMinorTextRow(r))).toBe(false);
+          }
+        }
+      }
+
+      // 2) 重修 / 跨专业 / 辅修搜索可命中麦庐校区 [1004000774] 财务管理 吴娜 辅修班
+      const hits = retakeCandidates(dataset, state, '财务管理');
+      const fin = hits.find((c) => c.code === '1004000774');
+      expect(fin).toBeDefined();
+      const minorSession = fin?.sessions.find(
+        (s) => s.campus === '麦庐校区' && s.teacher === '吴娜' && s.option === '辅修班',
+      );
+      expect(minorSession).toBeDefined();
+      expect(minorSession?.weekday).toBe(6);
+
+      // 3) 主动选入后正常入表、计学分、不被 pruneStaleMajorElectiveSelections 误清
+      const minorKey = minorSession?.offerKey ?? '';
+      const withMinor = applySelectKey(dataset, state, minorKey, minorSession?.rowId, true);
+      const pickedRows = selectedRows(dataset, withMinor);
+      const minorPickedRow = pickedRows.find((r) => r.offerKey === minorKey);
+      expect(minorPickedRow).toBeDefined();
+      expect(minorPickedRow?.weekday).toBe(6);
+      expect(selectedStats(dataset, withMinor).credits).toBe(baseCredits + (fin?.credit ?? 0));
+      expect(pruneStaleMajorElectiveSelections(dataset, withMinor).selectedKeys).toContain(
+        minorKey,
+      );
+
+      // 4) 与另一门周六同时段课程碰撞时，conflictWarnings 正常检出冲突
+      const satCollide = dataset.schedule.find(
+        (r) =>
+          r.offerKey !== minorKey &&
+          r.weekday === 6 &&
+          minorPickedRow &&
+          Math.max(r.start, minorPickedRow.start) <= Math.min(r.end, minorPickedRow.end) &&
+          r.weeks.some((w) => minorPickedRow.weeks.includes(w)),
+      );
+      expect(satCollide).toBeDefined();
+      if (satCollide) {
+        const withConflict = applySelectKey(
+          dataset,
+          withMinor,
+          satCollide.offerKey,
+          satCollide.id,
+          true,
+        );
+        const warns = conflictWarnings(selectedRows(dataset, withConflict));
+        expect(warns.some((w) => w.includes('财务管理'))).toBe(true);
       }
     });
   });

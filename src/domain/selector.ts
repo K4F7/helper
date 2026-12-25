@@ -639,7 +639,7 @@ export function resolveClassInput(
 export function selectedOfferings(dataset: IndexedDataset, state: UserState): CourseOffering[] {
   return state.selectedKeys
     .map((key) => dataset.offerMap.get(key))
-    .filter((o): o is CourseOffering => Boolean(o && o.rows.some((r) => !isMinorTextRow(r))));
+    .filter((o): o is CourseOffering => Boolean(o && o.rows.length > 0));
 }
 
 export function selectedRows(dataset: IndexedDataset, state: UserState): IndexedScheduleRow[] {
@@ -661,7 +661,6 @@ export function selectedRows(dataset: IndexedDataset, state: UserState): Indexed
     if (!offer) continue;
     const filterByRowId = offersWithPickedRows.has(offerKey);
     for (const r of offer.rows) {
-      if (isMinorTextRow(r)) continue;
       if (filterByRowId && !rowSet.has(String(r.id))) continue;
       out.push(r);
     }
@@ -812,7 +811,7 @@ export function selectedStats(
       electiveCount += 1;
     }
     const rows = rowsForOfferingScoped(dataset, o, state, EMPTY_FILTERS, false, presetIds);
-    if (isOnlineRows(rows)) online += 1;
+    if (isOnlineRows(rows.length > 0 ? rows : o.rows)) online += 1;
     else offline += 1;
   }
 
@@ -1052,7 +1051,7 @@ export function applySelectKey(
     ? allowCrossScope
       ? (getOffersByCourseIdMap(dataset).get(courseIdentity(picked)) ?? [])
           .flatMap((o) => o.rows)
-          .filter((x) => teachingClassKey(x) === teachingClassKey(picked) && !isMinorTextRow(x))
+          .filter((x) => teachingClassKey(x) === teachingClassKey(picked))
           .sort((a, b) => (a.weekday || 9) - (b.weekday || 9) || (a.start || 99) - (b.start || 99))
       : teachingClassRows(dataset, state, picked)
     : [];

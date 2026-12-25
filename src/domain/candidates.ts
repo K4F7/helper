@@ -145,9 +145,9 @@ function toCandidateItem(
 }
 
 /**
- * 重修选课候选（官方附件1/附件6：可跨年级/专业按课程名或代码搜索全校本学期开课）。
- * - 未输入关键词时：仅返回当前已选的跨年级/重修课程。
- * - 输入关键词后：搜索全校所有开课班级（仅排除辅修文本行）。
+ * 重修 / 跨专业 / 辅修全校搜索（官方附件1/附件6：可按课程名、代码或「辅修」搜索全校本学期开课）。
+ * - 未输入关键词时：仅返回当前已选的跨作用域课程（含重修、跨专业与主动选入的辅修班）。
+ * - 输入关键词后：搜索全校所有开课班级（含周末/晚间辅修班）。
  */
 export function retakeCandidates(
   dataset: IndexedDataset,
@@ -170,7 +170,7 @@ export function retakeCandidates(
   for (const offer of dataset.offerings) {
     if (lockedSet.has(offer.offerKey)) continue;
     const id = courseIdentity(offer);
-    const rows = offer.rows.filter((r) => !isMinorTextRow(r));
+    const rows = offer.rows;
     if (!rows.length) continue;
 
     if (!trimmed) {
@@ -183,7 +183,14 @@ export function retakeCandidates(
           offer.teacher,
           offer.category,
           offer.exam,
-          ...rows.flatMap((r) => [r.classCode || '', r.place, r.unit, r.campus]),
+          ...rows.flatMap((r) => [
+            r.classCode || '',
+            r.className || '',
+            rowOptionLabel(r),
+            r.place,
+            r.unit,
+            r.campus,
+          ]),
         ],
         query,
       )

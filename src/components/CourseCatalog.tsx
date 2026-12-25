@@ -475,7 +475,7 @@ export const CourseCatalog = memo(function CourseCatalog({
     },
     {
       id: 'retake',
-      label: '重修 / 跨专业',
+      label: '重修 / 跨专业 / 辅修',
       meta: tabCounts.retake > 0 ? String(tabCounts.retake) : '',
       infoKey: 'retake',
     },
@@ -726,9 +726,9 @@ export const CourseCatalog = memo(function CourseCatalog({
                     </div>
                   ) : (
                     <div className="space-y-1.5">
-                      <div className="font-semibold text-ink">重修 / 跨专业全校搜索</div>
+                      <div className="font-semibold text-ink">重修 / 跨专业 / 辅修全校搜索</div>
                       <p className="text-[11px] text-muted">
-                        <strong className="text-ink">教务入口：</strong>
+                        <strong className="text-ink">重修 / 外专业：</strong>
                         重修先试「<strong className="text-ink">网上选课 → 重修选课</strong>
                         」；若搜不到，改用「
                         <strong className="text-ink">选课(外年级/专业)</strong>」
@@ -736,9 +736,17 @@ export const CourseCatalog = memo(function CourseCatalog({
                         即可跨年级插班检索。
                       </p>
                       <p className="text-[11px] text-muted">
+                        <strong className="text-ink">辅修选课：</strong>
+                        辅修与主修打通，请先在教务「培养方案」查清本学期应修辅修课（含周末「辅修班」及打通插班主修课），把顶栏学分上限调为系统扩分额度后在此搜课排表；正式选课在
+                        <strong className="text-ink">第一轮</strong>进「
+                        <strong className="text-ink">网上选课 → 选课(按开课计划)</strong>
+                        」，将上方范围下拉框从「主修」切换为
+                        <strong className="text-ink">「辅修」</strong>选定。
+                      </p>
+                      <p className="text-[11px] text-muted">
                         <strong className="text-ink">注意：</strong>
-                        重修与跨专业课均计入 {SEMESTER_CONFIG.defaultCreditLimit}{' '}
-                        学分上限，且严禁跨校区选线下课。
+                        均计入本学期学分上限（常规 {SEMESTER_CONFIG.defaultCreditLimit}{' '}
+                        分，辅修由系统自动扩分），且严禁跨校区选线下课。
                       </p>
                     </div>
                   )}
@@ -1117,7 +1125,7 @@ export const CourseCatalog = memo(function CourseCatalog({
           </>
         ) : activeTab === 'retake' && !searchQuery.trim() ? (
           <div className="py-12 text-center text-xs text-muted">
-            输入课程名或代码搜索全校开课（不限年级/专业）
+            输入课程名、代码或「辅修」搜索全校重修 / 外专业 / 辅修课程
           </div>
         ) : (
           <div className="py-12 text-center text-xs text-muted">本阶段无匹配课程</div>

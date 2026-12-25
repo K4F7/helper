@@ -1,9 +1,4 @@
-import {
-  isExternalOnlineCode,
-  isMinorTextRow,
-  isOnlineRows,
-  isSchoolMoocCode,
-} from './classification';
+import { isExternalOnlineCode, isOnlineRows, isSchoolMoocCode } from './classification';
 import { DAYS } from './constants';
 import { compactPeriods, uniq, uniqNumbers } from './format';
 import type { ScheduleRow } from './types';
@@ -114,7 +109,6 @@ export function currentConflictKeys(rows: readonly ScheduleRow[]): Set<string> {
 export function crossCampusWarnings(rows: readonly ScheduleRow[]): string[] {
   const physical = rows.filter(
     (r) =>
-      !isMinorTextRow(r) &&
       !isSchoolMoocCode(r.code) &&
       !isExternalOnlineCode(r.code) &&
       !isOnlineRows([r]) &&

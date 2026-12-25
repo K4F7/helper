@@ -289,8 +289,12 @@ export function hasTimedRows(rows: readonly ScheduleRow[]): boolean {
 }
 
 export function rowOptionLabel(
-  row: Pick<ScheduleRow, 'category' | 'unit' | 'name' | 'className' | 'classText'>,
+  row: Pick<
+    ScheduleRow,
+    'category' | 'unit' | 'name' | 'className' | 'classText' | 'adminClass' | 'classGroup'
+  >,
 ): string {
+  if (isMinorTextRow(row) || isCrossMajorMinorRequiredRow(row)) return '辅修班';
   if (!isPeRow(row)) return '';
   const className = String(row.className || '').trim();
   if (className && !/辅修/.test(className)) return className;
@@ -303,6 +307,9 @@ export function optionLabel(
   offering: Pick<CourseOffering, 'name'>,
   rows: readonly ScheduleRow[],
 ): string {
+  if (rows.length > 0 && rows.every((r) => isMinorTextRow(r) || isCrossMajorMinorRequiredRow(r))) {
+    return '辅修班';
+  }
   const firstClassName = String(rows[0]?.className || '').trim();
   if (String(offering.name || '').includes('体育')) {
     if (firstClassName) return firstClassName;
