@@ -3,7 +3,6 @@ import {
   generalBlock,
   inferRowType,
   isExternalOnlineCode,
-  isMajorElectiveRow,
   isMinorTextRow,
   isOnlineRows,
   isPeRow,
@@ -20,7 +19,6 @@ import {
   classSearchNorm,
   rowClassBlob,
   rowMatchesClassQuery,
-  rowMatchesGradeMajorQuery,
 } from './classMatch';
 import { DEFAULT_BLOCKS, DEFAULT_CREDIT_LIMIT, MAX_BACKUPS_PER_COURSE } from './constants';
 import { courseIdentity, isAmbiguousSameCourseGroup, teachingClassKey } from './courseMeta';
@@ -332,7 +330,7 @@ export function unlockedAdminCourseIds(dataset: IndexedDataset, state: UserState
   return unlocked;
 }
 
-/** 严格年级与专业隔离规则 */
+/** 严格按行政班隔离：仅展示预排课表「合班信息」明确包含本班的教学班（外校网课 16* 与已解锁的行政预选换班除外） */
 export function rowMatchesActiveScope(
   row: ScheduleRow,
   state: UserState,
@@ -341,9 +339,6 @@ export function rowMatchesActiveScope(
   if (isExternalOnlineCode(row.code)) return true;
   if (unlockedAdminIds && unlockedAdminIds.size > 0 && unlockedAdminIds.has(courseIdentity(row))) {
     return true;
-  }
-  if (isMajorElectiveRow(row)) {
-    return rowMatchesGradeMajorQuery(row, activeMajorQuery(state), activeGradeQuery(state));
   }
   return rowMatchesActiveClass(row, state);
 }
