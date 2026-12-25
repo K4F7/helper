@@ -41,7 +41,6 @@ interface CourseRowProps {
   isDupOnlineName: boolean;
   hideConflicts: boolean;
   hideEarlyEight: boolean;
-  sameCampusOnly: boolean;
   slotFilter: SlotFilter | null;
   remainingCredits: number;
   backupMode: BackupPickingContext | null;
@@ -76,7 +75,6 @@ export function CourseRow({
   isDupOnlineName,
   hideConflicts,
   hideEarlyEight,
-  sameCampusOnly,
   slotFilter,
   remainingCredits,
   backupMode,
@@ -97,7 +95,7 @@ export function CourseRow({
   onSelectAdminPartner,
   onHoverPreview,
 }: CourseRowProps) {
-  const allowCross = allowCrossScope || activeTab === 'retake' || activeTab === 'open';
+  const allowCross = allowCrossScope || activeTab === 'retake';
   const rowIdKey = `${item.kind}-${item.key}`;
   const isDirect = directSelectCandidate(item);
   const exam = examLabel(item);
@@ -124,7 +122,7 @@ export function CourseRow({
     if (isPicked) return true;
     if (hideConflicts && g.conflicts.length > 0) return false;
     if (hideEarlyEight && activeTab !== 'online' && g.isEarlyEight) return false;
-    if (sameCampusOnly && activeTab !== 'online' && g.isCrossCampus) return false;
+    if (activeTab !== 'online' && g.isCrossCampus) return false;
     if (
       slotFilter &&
       activeTab !== 'online' &&
@@ -288,7 +286,14 @@ export function CourseRow({
               撞课
             </span>
           ) : null}
-          {exceedsCap ? <span className="text-[11px] font-medium text-danger">超限</span> : null}
+          {exceedsCap ? (
+            <span
+              title="选修此课将超过本学期可修学分上限"
+              className="whitespace-nowrap text-[11px] font-medium text-danger"
+            >
+              超可修学分上限
+            </span>
+          ) : null}
 
           {isLocked ? (
             <span className={`${ROW_ACTION_BTN} border-line bg-subtle font-medium text-muted`}>
@@ -334,27 +339,45 @@ export function CourseRow({
           ) : (
             <button
               type="button"
+              title={
+                single?.isOverflow
+                  ? '外班班次：第一轮不对本班开放，需第二轮选课有余位时捡漏'
+                  : undefined
+              }
               onClick={() => {
+                const canCross = allowCross || Boolean(single?.isOverflow);
                 if (item.kind === 'general') {
                   if (isGeneralAdded) onRemoveMooc(item.key);
                   else onAddMooc(item.key);
                 } else if (isDirect) {
                   if (isDirectSelected) onRemoveKey(item.key);
-                  else onAddKey(item.key, allowCross);
+                  else onAddKey(item.key, canCross);
                 } else if (single) {
                   if (alreadySelected) onRemoveKey(single.offerKey);
-                  else onSelectKey(single.offerKey, single.sessions[0]?.rowId, allowCross);
+                  else onSelectKey(single.offerKey, single.sessions[0]?.rowId, canCross);
                 }
               }}
               className={`${ROW_ACTION_BTN} cursor-pointer ${
-                alreadySelected
-                  ? 'border-brand bg-brand text-white hover:bg-brand-hover'
-                  : dupEquivalent || hasConflict
-                    ? 'border-danger-border bg-surface text-danger hover:bg-danger-soft'
-                    : 'border-line-strong bg-surface text-ink hover:border-brand hover:text-brand'
+                single?.isOverflow
+                  ? alreadySelected
+                    ? 'border-orange-500 bg-orange-500 text-white hover:bg-orange-600'
+                    : dupEquivalent || hasConflict
+                      ? 'border-danger-border bg-orange-50/60 text-danger hover:bg-danger-soft'
+                      : 'border-orange-400 bg-orange-50 text-orange-800 hover:border-orange-500 hover:bg-orange-100'
+                  : alreadySelected
+                    ? 'border-brand bg-brand text-white hover:bg-brand-hover'
+                    : dupEquivalent || hasConflict
+                      ? 'border-danger-border bg-surface text-danger hover:bg-danger-soft'
+                      : 'border-line-strong bg-surface text-ink hover:border-brand hover:text-brand'
               }`}
             >
-              {alreadySelected ? '已选' : '选课'}
+              {single?.isOverflow
+                ? alreadySelected
+                  ? '已捡漏'
+                  : '捡漏'
+                : alreadySelected
+                  ? '已选'
+                  : '选课'}
             </button>
           )}
         </div>
@@ -442,16 +465,33 @@ export function CourseRow({
               重复课
             </span>
           ) : null}
-          {exceedsCap ? <span className="text-[11px] font-medium text-danger">超限</span> : null}
+          {exceedsCap ? (
+            <span
+              title="选修此课将超过本学期可修学分上限"
+              className="whitespace-nowrap text-[11px] font-medium text-danger"
+            >
+              超可修学分上限
+            </span>
+          ) : null}
           {backedUpGroupCount > 0 ? (
             <span className={`${ROW_ACTION_BTN} gap-1 border-amber-500 bg-amber-500 text-white`}>
               <Check className="h-3 w-3" />
               已备选
             </span>
           ) : pickedGroup ? (
-            <span className={`${ROW_ACTION_BTN} gap-1 border-brand bg-brand text-white`}>
+            <span
+              className={`${ROW_ACTION_BTN} gap-1 ${
+                pickedGroup.isOverflow
+                  ? 'border-orange-500 bg-orange-500 text-white'
+                  : 'border-brand bg-brand text-white'
+              }`}
+            >
               <Check className="h-3 w-3" />
-              已选
+              {pickedGroup.isOverflow ? '已捡漏' : '已选'}
+            </span>
+          ) : visibleGroups.some((g) => g.isOverflow) ? (
+            <span className="rounded bg-orange-50 px-1.5 py-0.5 text-[10px] font-semibold text-orange-700 border border-orange-300/80">
+              含捡漏班
             </span>
           ) : null}
         </div>

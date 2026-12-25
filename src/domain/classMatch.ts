@@ -67,6 +67,18 @@ export function parseClassMeta(text: string): { readonly grade: string; readonly
   };
 }
 
+export function splitClassTokens(text: string | undefined): string[] {
+  const raw = String(text || '').trim();
+  if (!raw) return [];
+  return raw.split(/[,，;；、\s]+/).filter(Boolean);
+}
+
+export function baseMajorName(major: string): string {
+  return String(major || '')
+    .replace(/[（(].*$/, '')
+    .trim();
+}
+
 export function classMajorToken(text: string): string {
   return parseClassMeta(text).major;
 }

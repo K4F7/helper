@@ -1,5 +1,21 @@
+import { baseMajorName, parseClassMeta, splitClassTokens } from './classMatch';
 import { MAJOR_CHOICE_BLOCKS, OPEN_CHOICE_BLOCKS } from './constants';
+import { SEMESTER_CONFIG } from './semesterConfig';
 import type { CandidateItem, CourseOffering, GeneralCourse, ScheduleRow } from './types';
+
+export const FRESHMAN_NATIONAL_SECURITY_CODES: ReadonlySet<string> = new Set([
+  SEMESTER_CONFIG.freshman.nationalSecurityOfflineCode,
+  SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode,
+]);
+export const FRESHMAN_PRESET_PE_CODE = SEMESTER_CONFIG.freshman.presetPeCode;
+
+export function isFreshmanNationalSecurityCode(code: string | undefined): boolean {
+  return FRESHMAN_NATIONAL_SECURITY_CODES.has(String(code || '').trim());
+}
+
+export function isFreshmanPresetPeCode(code: string | undefined): boolean {
+  return String(code || '').trim() === FRESHMAN_PRESET_PE_CODE;
+}
 
 export function isSchoolMoocCode(code: string | undefined): boolean {
   return String(code || '')
@@ -60,6 +76,59 @@ export function isMajorElectiveRow(row: Pick<ScheduleRow, 'category' | 'block'>)
     row.block === '专业方向选修课' ||
     row.block === '学科开放选修课'
   );
+}
+
+export function isPublicForeignLangElectiveRow(
+  row: Pick<ScheduleRow, 'category' | 'block'>,
+): boolean {
+  const cat = String(row.category || '');
+  return (
+    row.block === '公共外语选修课' ||
+    (cat.includes('公共外语') && (cat.includes('选修') || cat.includes('任选')))
+  );
+}
+
+/** 第二轮面向本校区全体开放的线下通识任选课（无培养方案年份前缀的「公共课/任选课」，不含 15/16 网课） */
+export function isOpenGeneralElectiveRow(row: Pick<ScheduleRow, 'code' | 'category'>): boolean {
+  if (isSchoolMoocCode(row.code) || isExternalOnlineCode(row.code)) return false;
+  return String(row.category || '').trim() === '公共课/任选课';
+}
+
+/**
+ * 识别原表中漏填「辅修班」的跨专业辅修必修课（如法学院周末 15~42 个跨专业合班的民法总论/刑法总论/刑事诉讼法）：
+ * 属于专业教育必修课、合班跨 >12 班且涵盖 ≥3 个不同专业、且当前用户主修专业与开课单位不匹配时，视为辅修合班课排除。
+ */
+export function isCrossMajorMinorRequiredRow(
+  row: Pick<ScheduleRow, 'category' | 'adminClass' | 'classText' | 'unit'>,
+  activeMajor?: string,
+): boolean {
+  const cat = String(row.category || '');
+  if (
+    !cat.includes('专业教育课') ||
+    !cat.includes('必修') ||
+    cat.includes('选修') ||
+    cat.includes('任选')
+  ) {
+    return false;
+  }
+  const tokens = splitClassTokens(row.adminClass || row.classText);
+  if (tokens.length <= 12) return false;
+
+  const majors = new Set<string>();
+  for (const tok of tokens) {
+    const base = baseMajorName(parseClassMeta(tok).major);
+    if (base) majors.add(base);
+  }
+  if (majors.size < 3) return false;
+
+  const userMajor = String(activeMajor || '').trim();
+  const unit = String(row.unit || '').trim();
+  if (userMajor && unit) {
+    if (unit.includes('法学院') && userMajor.includes('法学')) return false;
+    const unitStem = unit.replace(/学院$/, '').trim();
+    if (unitStem && userMajor.includes(unitStem)) return false;
+  }
+  return true;
 }
 
 export function isPeRow(row: Pick<ScheduleRow, 'category' | 'unit' | 'name'>): boolean {

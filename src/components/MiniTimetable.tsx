@@ -1,4 +1,4 @@
-import { AlertCircle, AlertTriangle, Plus, Share2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, ChevronLeft, ChevronRight, Plus, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { isMinorTextRow, rowOptionLabel } from '@/domain/classification';
 import { DAYS, MAX_BACKUPS_PER_COURSE } from '@/domain/constants';
@@ -24,6 +24,7 @@ interface MiniTimetableProps {
   preview: TimetablePreview | null;
   slotFilter: SlotFilter | null;
   backupTargetPrimary: string | null;
+  onSetWeek: (week: number) => void;
   onSelectSlotFilter: (slot: SlotFilter | null) => void;
   onOpenRow: (rowId: string | number) => void;
   onRemoveKey: (offerKey: string) => void;
@@ -40,6 +41,7 @@ export function MiniTimetable({
   preview,
   slotFilter,
   backupTargetPrimary,
+  onSetWeek,
   onSelectSlotFilter,
   onOpenRow,
   onRemoveKey,
@@ -255,8 +257,28 @@ export function MiniTimetable({
 
       {/* Compact Mini Timetable (conflict visualizer) */}
       <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-2xs">
-        <div className="flex items-center justify-between border-b border-line bg-subtle/70 px-3 py-1.5 text-[11px]">
-          <span className="tabular-nums font-semibold text-ink">第 {state.week} 周</span>
+        <div className="flex items-center justify-between border-b border-line bg-subtle/70 px-2.5 py-1 text-[11px]">
+          <div className="inline-flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => onSetWeek(state.week - 1)}
+              aria-label="上一周"
+              className="grid h-5 w-5 place-items-center rounded text-muted transition hover:bg-surface hover:text-ink cursor-pointer"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <span className="tabular-nums min-w-[44px] text-center font-semibold text-ink">
+              第 {state.week} 周
+            </span>
+            <button
+              type="button"
+              onClick={() => onSetWeek(state.week + 1)}
+              aria-label="下一周"
+              className="grid h-5 w-5 place-items-center rounded text-muted transition hover:bg-surface hover:text-ink cursor-pointer"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
           <div className="flex items-center gap-2 text-muted">
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-2 rounded-xs bg-stone-400" />
@@ -578,14 +600,28 @@ export function MiniTimetable({
                     <div
                       key={`${item.kind}-${item.key}`}
                       className={`px-3 py-2 text-xs transition ${
-                        isPickingThis ? 'bg-amber-50/75' : ''
+                        isPickingThis
+                          ? 'bg-amber-50/75'
+                          : item.isOverflow
+                            ? 'border-l-2 border-l-orange-400 bg-orange-50/45 pl-2.5'
+                            : ''
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0 space-y-0.5">
-                          <div className="truncate font-semibold text-ink">
-                            {item.name}{' '}
-                            <span className="font-normal text-muted">· {item.teacher}</span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {item.isOverflow ? (
+                              <span
+                                title="外班班次：第一轮不对本班开放，需第二轮有余位时捡漏"
+                                className="inline-flex h-[18px] shrink-0 items-center justify-center rounded border border-orange-300/90 bg-orange-100/90 px-1 text-[10px] font-bold text-orange-800"
+                              >
+                                二轮捡漏
+                              </span>
+                            ) : null}
+                            <div className="truncate font-semibold text-ink">
+                              {item.name}{' '}
+                              <span className="font-normal text-muted">· {item.teacher}</span>
+                            </div>
                           </div>
                           {codeStr ? <CopyCodeChip code={codeStr} /> : null}
                         </div>
@@ -701,6 +737,14 @@ export function MiniTimetable({
                                   <span className="inline-flex h-[16px] shrink-0 items-center justify-center rounded bg-amber-100/90 px-1 text-[10px] font-bold text-amber-800">
                                     备{idx + 1}
                                   </span>
+                                  {b.isOverflow ? (
+                                    <span
+                                      title="外班班次：需第二轮捡漏"
+                                      className="inline-flex h-[16px] shrink-0 items-center justify-center rounded bg-orange-100 px-1 text-[9px] font-bold text-orange-800"
+                                    >
+                                      捡漏
+                                    </span>
+                                  ) : null}
                                   <span
                                     className="truncate text-ink"
                                     title={`${b.name} · ${b.teacher} · ${b.time}`}

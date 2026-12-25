@@ -7,6 +7,7 @@ import {
 import {
   applyRestoreAdminPreset,
   applySelectAdminPartner,
+  applySelectKeyWithPair,
   findMatchingPartnerOffering,
   findPairedAdminCourse,
 } from '@/domain/pairing';
@@ -14,12 +15,15 @@ import { conflictWarnings, crossCampusWarnings, currentConflictKeys } from '@/do
 import { buildSelectionSummary } from '@/domain/selectionSummary';
 import {
   applyAddBackup,
+  applyLoadClass,
   applyRemoveBackup,
   applyRemoveKey,
+  applySelectKey,
   applyUndo,
   backupPrimaryId,
   buildIndexedDataset,
   createDefaultState,
+  inferMoocRowCampus,
   pruneStaleMajorElectiveSelections,
   selectedStats,
 } from '@/domain/selector';
@@ -244,6 +248,92 @@ describe('pairing', () => {
     expect(restored.selectedKeys).not.toContain('prac-2');
     expect(restored.lockedKeys).toContain('prac-1');
     expect(restored.history.length).toBe(2);
+  });
+
+  it('auto-swaps and auto-restores paired practice/theory when swapping an admin preset', () => {
+    const baseState = {
+      ...createDefaultState(),
+      currentClass: '示例251',
+      lockedKeys: ['theory-1', 'prac-1'],
+      selectedKeys: ['theory-1', 'prac-1'],
+    };
+
+    // Swapping theory-1 -> theory-2 automatically swaps prac-1 -> prac-2 in one undo step
+    const swapped = applySelectAdminPartner(dataset, baseState, 'theory-2', 2);
+    expect(swapped.selectedKeys).toContain('theory-2');
+    expect(swapped.selectedKeys).toContain('prac-2');
+    expect(swapped.selectedKeys).not.toContain('theory-1');
+    expect(swapped.selectedKeys).not.toContain('prac-1');
+    expect(swapped.lockedKeys).toEqual([]);
+    expect(swapped.history.length).toBe(1);
+
+    // Single undo reverts both theory and practice together
+    const undone = applyUndo(swapped);
+    expect(undone.selectedKeys).toEqual(['theory-1', 'prac-1']);
+    expect(undone.lockedKeys).toEqual(['theory-1', 'prac-1']);
+
+    // Restoring theory-1 automatically restores and re-locks prac-1
+    const restored = applyRestoreAdminPreset(dataset, swapped, 'theory-1');
+    expect(restored.selectedKeys).toContain('theory-1');
+    expect(restored.selectedKeys).toContain('prac-1');
+    expect(restored.lockedKeys).toContain('theory-1');
+    expect(restored.lockedKeys).toContain('prac-1');
+  });
+
+  it('auto-selects paired practice/theory course when self-picking an elective', () => {
+    const electiveDs = buildIndexedDataset({
+      blocks: ['专业方向选修课'],
+      classes: [{ name: '会计251', count: 2 }],
+      generalCourses: [],
+      schedule: [
+        makeRow({
+          id: 21,
+          offerKey: 'erp-theory',
+          code: 'E101',
+          name: 'ERP-财务管理',
+          teacher: '刘老师',
+          category: '2024专业教育课/专业方向课/选修课',
+          block: '专业方向选修课',
+          type: 'elective',
+          classCode: '001',
+          adminClass: '会计251',
+          classText: '会计251',
+          weekday: 1,
+          start: 1,
+          end: 2,
+        }),
+        makeRow({
+          id: 22,
+          offerKey: 'erp-lab',
+          code: 'E102',
+          name: 'ERP实验',
+          teacher: '刘老师',
+          category: '2024专业教育课/专业方向课/选修课',
+          block: '专业方向选修课',
+          type: 'elective',
+          classCode: '001',
+          adminClass: '会计251',
+          classText: '会计251',
+          weekday: 3,
+          start: 3,
+          end: 4,
+        }),
+      ],
+    });
+
+    const baseState: UserState = {
+      ...createDefaultState(),
+      currentClass: '会计251',
+    };
+
+    const picked = applySelectKeyWithPair(electiveDs, baseState, 'erp-theory', 21, false);
+    expect(picked.selectedKeys).toHaveLength(2);
+    expect(picked.selectedKeys).toContain('erp-theory');
+    expect(picked.selectedKeys).toContain('erp-lab');
+    expect(picked.history.length).toBe(1);
+
+    const undone = applyUndo(picked);
+    expect(undone.selectedKeys).toEqual([]);
   });
 });
 
@@ -641,5 +731,347 @@ describe('strict class scope for round1 major electives', () => {
     expect(cleaned.selectedRowIds).toEqual(['11', '12']);
     expect(cleaned.pendingKeys).toEqual([]);
     expect(cleaned.backups).toEqual({});
+  });
+
+  it('includes same-grade same-major sibling sections tagged isOverflow when 捡漏 mode is enabled', () => {
+    const dataset = buildIndexedDataset({
+      blocks: ['学科开放选修课'],
+      classes: [
+        { name: '软件工程251', count: 1 },
+        { name: '软件工程257', count: 1 },
+        { name: '软件工程241', count: 1 },
+      ],
+      generalCourses: [],
+      schedule: [
+        makeRow({
+          id: 20,
+          offerKey: 'ai-251',
+          code: '1005404612',
+          name: '人工智能导论',
+          teacher: '张迎梅',
+          category: '2024专业教育课/学科开放课/选修课',
+          block: '学科开放选修课',
+          type: 'elective',
+          adminClass: '软件工程251',
+          classText: '软件工程251',
+        }),
+        makeRow({
+          id: 21,
+          offerKey: 'ai-257',
+          code: '1005404612',
+          name: '人工智能导论',
+          teacher: '胡蓉',
+          category: '2024专业教育课/学科开放课/选修课',
+          block: '学科开放选修课',
+          type: 'elective',
+          adminClass: '软件工程257',
+          classText: '软件工程257',
+        }),
+        makeRow({
+          id: 22,
+          offerKey: 'ai-241',
+          code: '1005404612',
+          name: '人工智能导论',
+          teacher: '老年级老师',
+          category: '2024专业教育课/学科开放课/选修课',
+          block: '学科开放选修课',
+          type: 'elective',
+          adminClass: '软件工程241',
+          classText: '软件工程241',
+        }),
+        makeRow({
+          id: 23,
+          offerKey: 'other-major',
+          code: '1004200100',
+          name: '金融市场学',
+          teacher: '金融老师',
+          category: '2024专业教育课/专业方向课/选修课',
+          block: '专业方向选修课',
+          type: 'elective',
+          adminClass: '金融学251',
+          classText: '金融学251',
+        }),
+      ],
+    });
+
+    const state: UserState = {
+      ...createDefaultState(),
+      currentClass: '软件工程257',
+    };
+
+    const withOverflow = workflowCandidates(dataset, state, 'round1', '', undefined, true);
+    expect(withOverflow).toHaveLength(1);
+    const sessions = withOverflow[0].sessions;
+    expect(sessions.map((s) => s.offerKey).sort()).toEqual(['ai-251', 'ai-257']);
+    expect(sessions.find((s) => s.offerKey === 'ai-257')?.isOverflow).toBeFalsy();
+    expect(sessions.find((s) => s.offerKey === 'ai-251')?.isOverflow).toBe(true);
+  });
+});
+
+describe('262 official course-selection rules alignment', () => {
+  it('shows same-campus offline 公共课/任选课 in round2 and matches 15* MOOCs by inferred campus', () => {
+    const dataset = buildIndexedDataset({
+      blocks: ['必修课', '美育选修', '公共任选课'],
+      classes: [
+        { name: '软件工程257', count: 2 },
+        { name: '新闻学251', count: 1 },
+        { name: '经济学251', count: 1 },
+      ],
+      generalCourses: [],
+      schedule: [
+        // Anchor rows to establish class -> campus mapping
+        makeRow({
+          id: 1,
+          offerKey: 'anchor-mailu',
+          code: '1005404152',
+          name: '需求工程',
+          adminClass: '软件工程257',
+          classText: '软件工程257',
+          campus: '麦庐校区',
+        }),
+        makeRow({
+          id: 2,
+          offerKey: 'anchor-law-mailu',
+          code: '1005300001',
+          name: '法学导论',
+          adminClass: '法学251',
+          classText: '法学251',
+          campus: '麦庐校区',
+        }),
+        makeRow({
+          id: 3,
+          offerKey: 'anchor-econ-jiaoqiao',
+          code: '1004100001',
+          name: '微观经济学',
+          adminClass: '经济学251',
+          classText: '经济学251',
+          campus: '蛟桥校区',
+        }),
+        // Offline 公共课/任选课 with placeholder class (麦庐 vs 蛟桥)
+        makeRow({
+          id: 4,
+          offerKey: 'go-mailu',
+          code: '1004900001',
+          name: '围棋艺术',
+          category: '公共课/任选课',
+          block: '美育选修',
+          type: 'elective',
+          adminClass: '新闻学251',
+          classText: '新闻学251',
+          campus: '麦庐校区',
+        }),
+        makeRow({
+          id: 5,
+          offerKey: 'go-jiaoqiao',
+          code: '1004900002',
+          name: '蛟桥围棋',
+          category: '公共课/任选课',
+          block: '美育选修',
+          type: 'elective',
+          adminClass: '经济学251',
+          classText: '经济学251',
+          campus: '蛟桥校区',
+        }),
+        // 15* MOOC with empty campus column, #001=蛟桥 placeholder, #002=麦庐 placeholder
+        makeRow({
+          id: 6,
+          offerKey: 'mooc-001',
+          code: '1504900010',
+          name: '影视鉴赏（MOOC）',
+          category: '公共课/任选课',
+          block: '美育选修',
+          type: 'elective',
+          classCode: '001',
+          adminClass: '经济学233',
+          classText: '经济学233',
+          campus: '',
+          weekday: 0,
+          start: 0,
+          end: 0,
+          periodRaw: '',
+        }),
+        makeRow({
+          id: 7,
+          offerKey: 'mooc-002',
+          code: '1504900010',
+          name: '影视鉴赏（MOOC）',
+          category: '公共课/任选课',
+          block: '美育选修',
+          type: 'elective',
+          classCode: '002',
+          adminClass: '25法学S3班',
+          classText: '25法学S3班',
+          campus: '',
+          weekday: 0,
+          start: 0,
+          end: 0,
+          periodRaw: '',
+        }),
+      ],
+    });
+
+    const state: UserState = {
+      ...createDefaultState(),
+      currentClass: '软件工程257',
+      lockedKeys: ['anchor-mailu'],
+      selectedKeys: ['anchor-mailu'],
+    };
+
+    const round2 = workflowCandidates(dataset, state, 'round2', '');
+    expect(round2.map((c) => c.name)).toEqual(['围棋艺术']);
+
+    expect(inferMoocRowCampus(dataset, dataset.schedule[5])).toBe('蛟桥校区');
+    expect(inferMoocRowCampus(dataset, dataset.schedule[6])).toBe('麦庐校区');
+
+    const online = workflowCandidates(dataset, state, 'online', '');
+    expect(online).toHaveLength(1);
+    expect(online[0].sessions.map((s) => s.offerKey)).toEqual(['mooc-002']);
+
+    // Selecting a campus-inferred 15* MOOC must count as online in selectedStats and survive append load
+    const withMooc = applySelectKey(dataset, state, 'mooc-002');
+    const statsWithMooc = selectedStats(dataset, withMooc);
+    expect(statsWithMooc.online).toBe(1);
+    expect(statsWithMooc.offline).toBe(1);
+
+    const reloaded = applyLoadClass(dataset, withMooc, '软件工程257', true);
+    expect(reloaded.selectedKeys).toContain('mooc-002');
+  });
+
+  it('routes 公共外语选修课 to round1 with exact class match and filters mislabeled cross-major law minors', () => {
+    const manyClasses = [
+      '软件工程257',
+      '经济学251',
+      '财政学251',
+      '金融学251',
+      '会计学251',
+      '税收学251',
+      '国际贸易251',
+      '统计学251',
+      '新闻学251',
+      '社会工作251',
+      '商务英语251',
+      '物联网工程251',
+      '人工智能251',
+    ].join(',');
+
+    const dataset = buildIndexedDataset({
+      blocks: ['公共外语选修课', '必修课'],
+      classes: [{ name: '软件工程257', count: 2 }],
+      generalCourses: [],
+      schedule: [
+        makeRow({
+          id: 1,
+          offerKey: 'cet6-257',
+          code: '1004601702',
+          name: '六级英语专题',
+          category: '2024公共课/公共外语课/选修课',
+          block: '公共外语选修课',
+          type: 'elective',
+          adminClass: '软件工程257,软件工程258',
+          classText: '软件工程257,软件工程258',
+        }),
+        makeRow({
+          id: 2,
+          offerKey: 'cet6-other',
+          code: '1004601702',
+          name: '六级英语专题',
+          category: '2024公共课/公共外语课/选修课',
+          block: '公共外语选修课',
+          type: 'elective',
+          adminClass: '会计学251',
+          classText: '会计学251',
+        }),
+        makeRow({
+          id: 3,
+          offerKey: 'law-minor-unlabeled',
+          code: '1005301123',
+          name: '民法总论',
+          category: '2024专业教育课/专业必修课/必修课',
+          block: '必修课',
+          type: 'major',
+          unit: '法学院',
+          adminClass: manyClasses,
+          classText: manyClasses,
+        }),
+      ],
+    });
+
+    const state: UserState = {
+      ...createDefaultState(),
+      currentClass: '软件工程257',
+    };
+
+    const round1 = workflowCandidates(dataset, state, 'round1', '');
+    expect(round1.map((c) => c.name)).toEqual(['六级英语专题']);
+    expect(round1[0].sessions.map((s) => s.offerKey)).toEqual(['cet6-257']);
+    expect(workflowCandidates(dataset, state, 'round2', '')).toEqual([]);
+  });
+
+  it('merges 26-grade freshman 国安二选一 into round1 as mutually exclusive and hides 体育2', () => {
+    const dataset = buildIndexedDataset({
+      blocks: ['必修课', '体育', '其他课程'],
+      classes: [{ name: '软件工程261', count: 3 }],
+      generalCourses: [],
+      schedule: [
+        makeRow({
+          id: 1,
+          offerKey: 'ns-offline',
+          code: '1006001621',
+          name: '国家安全教育',
+          credit: 1,
+          category: '2026综合素养拓展/公共课/国家安全教育/选修课',
+          block: '其他课程',
+          type: 'elective',
+          adminClass: '软件工程261',
+          classText: '软件工程261',
+          weekday: 2,
+          start: 10,
+          end: 11,
+          periodRaw: '二[10-11节]',
+        }),
+        makeRow({
+          id: 2,
+          offerKey: 'ns-online',
+          code: '1002300011',
+          name: '当代大学生国家安全教育',
+          credit: 1,
+          category: '2026综合素养拓展/公共课/国家安全教育/必修课',
+          block: '必修课',
+          type: 'major',
+          adminClass: '软件工程261',
+          classText: '软件工程261',
+          weekday: 0,
+          start: 0,
+          end: 0,
+          periodRaw: '',
+        }),
+        makeRow({
+          id: 3,
+          offerKey: 'pe2-261',
+          code: '1005000651',
+          name: '体育2',
+          credit: 1,
+          category: '2026综合素养拓展/公共课/体育课/必修课',
+          block: '体育',
+          type: 'pe',
+          adminClass: '软件工程261',
+          classText: '软件工程261',
+        }),
+      ],
+    });
+
+    const state: UserState = {
+      ...createDefaultState(),
+      currentClass: '软件工程261',
+    };
+
+    const round1 = workflowCandidates(dataset, state, 'round1', '');
+    expect(round1.map((c) => c.code).sort()).toEqual(['1002300011', '1006001621']);
+
+    // Selecting offline replaces online (mutually exclusive)
+    const afterOnline = applySelectKey(dataset, state, 'ns-online');
+    expect(afterOnline.selectedKeys).toEqual(['ns-online']);
+    const afterOffline = applySelectKey(dataset, afterOnline, 'ns-offline');
+    expect(afterOffline.selectedKeys).toEqual(['ns-offline']);
   });
 });

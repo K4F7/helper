@@ -211,8 +211,13 @@ function renderShareCanvas(
     for (const item of selfPicked) {
       const cardTotalH = selfCardHeight(item);
       roundRect(ctx, padX, y, width - padX * 2, cardTotalH - 8, 10);
-      ctx.fillStyle = '#f5f4f0';
+      ctx.fillStyle = item.isOverflow ? '#fff7ed' : '#f5f4f0';
       ctx.fill();
+      if (item.isOverflow) {
+        ctx.strokeStyle = '#fdba74';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
 
       const creditLabel = `${fmtCredit(item.credit)} 分`;
       ctx.fillStyle = '#78716c';
@@ -220,11 +225,25 @@ function renderShareCanvas(
       const creditW = ctx.measureText(creditLabel).width;
       ctx.fillText(creditLabel, width - padX - cardPad + 4 - creditW, y + 23);
 
+      let titleX = padX + cardPad - 4;
+      let overflowBadgeW = 0;
+      if (item.isOverflow) {
+        const badgeW = 54;
+        roundRect(ctx, titleX, y + 10, badgeW, 18, 4);
+        ctx.fillStyle = '#ffedd5';
+        ctx.fill();
+        ctx.fillStyle = '#9a3412';
+        ctx.font = `700 10.5px ${fontStack}`;
+        ctx.fillText('二轮捡漏', titleX + 6, y + 23);
+        titleX += badgeW + 8;
+        overflowBadgeW = badgeW + 8;
+      }
+
       const title = item.option ? `${item.name}（${item.option}）` : item.name;
       ctx.fillStyle = '#1c1917';
       ctx.font = `700 14px ${fontStack}`;
-      const maxTitleW = width - padX * 2 - (cardPad - 4) * 2 - creditW - 14;
-      ctx.fillText(truncateText(ctx, title, maxTitleW), padX + cardPad - 4, y + 23);
+      const maxTitleW = width - padX * 2 - (cardPad - 4) * 2 - creditW - 14 - overflowBadgeW;
+      ctx.fillText(truncateText(ctx, title, maxTitleW), titleX, y + 23);
 
       const codeStr = formatCourseCode(item.code, item.classCode);
       let codeW = 0;
@@ -270,7 +289,8 @@ function renderShareCanvas(
             ctx.fillText(bCodeStr, width - padX - cardPad + 4 - bCodeW, by);
           }
 
-          const bTitle = b.option ? `${b.name}（${b.option}）` : b.name;
+          const bTitleBase = b.option ? `${b.name}（${b.option}）` : b.name;
+          const bTitle = b.isOverflow ? `[捡漏] ${bTitleBase}` : bTitleBase;
           const bMeta = [bTitle, b.teacher, b.time].filter(Boolean).join(' · ');
           ctx.fillStyle = '#57534e';
           ctx.font = `500 11.5px ${fontStack}`;

@@ -1,13 +1,20 @@
 import { Check, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { GENERAL_MODULE_OPTIONS } from '@/domain/classification';
-import { EXTERNAL_ONLINE_CREDIT_LIMIT, SCHOOL_MOOC_CREDIT_LIMIT } from '@/domain/constants';
+import {
+  EXTERNAL_ONLINE_CREDIT_LIMIT,
+  SCHOOL_MOOC_CREDIT_LIMIT,
+  SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT,
+} from '@/domain/constants';
 import { fmtCredit } from '@/domain/format';
 import type { PriorProgressPatch } from '@/domain/types';
 
 interface PriorProgressPopoverProps {
   priorExternalOnlineCredits: number;
   priorSchoolMoocCredits: number;
+  currentExternalOnlineCredits?: number;
+  currentSchoolMoocCredits?: number;
+  showOnlineQuotas?: boolean;
   completedModules: readonly string[];
   onChange: (patch: PriorProgressPatch) => void;
 }
@@ -24,6 +31,9 @@ function parsePriorCredits(raw: string): number {
 export function PriorProgressPopover({
   priorExternalOnlineCredits,
   priorSchoolMoocCredits,
+  currentExternalOnlineCredits = 0,
+  currentSchoolMoocCredits = 0,
+  showOnlineQuotas = false,
   completedModules,
   onChange,
 }: PriorProgressPopoverProps) {
@@ -109,6 +119,13 @@ export function PriorProgressPopover({
 
   const hasAny =
     priorExternalOnlineCredits > 0 || priorSchoolMoocCredits > 0 || completedModules.length > 0;
+  const totalExt = priorExternalOnlineCredits + currentExternalOnlineCredits;
+  const totalMooc = priorSchoolMoocCredits + currentSchoolMoocCredits;
+  const quotaExceeded =
+    showOnlineQuotas &&
+    (totalExt > EXTERNAL_ONLINE_CREDIT_LIMIT || totalMooc > SCHOOL_MOOC_CREDIT_LIMIT);
+  const postgradWarn =
+    showOnlineQuotas && !quotaExceeded && totalMooc > SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT;
 
   return (
     <div ref={containerRef} className="relative">
@@ -117,16 +134,27 @@ export function PriorProgressPopover({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        title="填写此前已修的网课学分与已覆盖通识模块（可选）"
+        title={
+          showOnlineQuotas
+            ? `外校网课累计 ${fmtCredit(totalExt)}/${EXTERNAL_ONLINE_CREDIT_LIMIT} 分（附件 3 写明通识认定与加权上限均为 ${EXTERNAL_ONLINE_CREDIT_LIMIT} 分）；校级慕课累计 ${fmtCredit(totalMooc)}/${SCHOOL_MOOC_CREDIT_LIMIT} 分（课程加权限 ${SCHOOL_MOOC_CREDIT_LIMIT} 分、推免限 ${SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT} 分）。点击设置此前已修进度`
+            : '填写此前已修的网课学分与已覆盖通识模块（可选）'
+        }
         className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition cursor-pointer ${
-          open || hasAny
-            ? 'border-brand/60 bg-brand-soft text-brand'
-            : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink'
+          quotaExceeded || postgradWarn
+            ? 'border-warn-border bg-warn-soft text-warn'
+            : open || hasAny
+              ? 'border-brand/60 bg-brand-soft text-brand'
+              : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink'
         }`}
       >
         <SlidersHorizontal className="h-3 w-3" />
         <span>已修</span>
-        {hasAny ? (
+        {showOnlineQuotas ? (
+          <span className="tabular-nums text-[10px] font-semibold">
+            · 外{fmtCredit(totalExt)}/{EXTERNAL_ONLINE_CREDIT_LIMIT} 校{fmtCredit(totalMooc)}/
+            {SCHOOL_MOOC_CREDIT_LIMIT}
+          </span>
+        ) : hasAny ? (
           <span className="tabular-nums text-[10px] font-semibold">
             {completedModules.length > 0 ? `${completedModules.length}模块` : ''}
             {completedModules.length > 0 &&
@@ -149,7 +177,9 @@ export function PriorProgressPopover({
           <div className="space-y-0.5">
             <div className="font-semibold text-ink">此前已修（可选）</div>
             <div className="text-[11px] text-muted">
-              用于累加计算四年网课加权额度与标记已覆盖通识模块
+              累加计算四年网课额度（外校建议 ≤{EXTERNAL_ONLINE_CREDIT_LIMIT} 分；校级课程加权 ≤
+              {SCHOOL_MOOC_CREDIT_LIMIT} 分 / 推免 ≤{SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT}{' '}
+              分）与已修模块
             </div>
           </div>
 

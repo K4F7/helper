@@ -111,7 +111,7 @@ export function ExpandedClassPicker({
   onSelectAdminPartner,
   onHoverPreview,
 }: ExpandedClassPickerProps) {
-  const allowCross = allowCrossScope || activeTab === 'retake' || activeTab === 'open';
+  const allowCross = allowCrossScope || activeTab === 'retake';
   const teacherBuckets = groupOffersByTeacher(visibleGroups, selectedKeySet);
   const distinctOptions = [...new Set(visibleGroups.map((g) => g.option).filter(Boolean))].sort(
     (a, b) => a.localeCompare(b, 'zh-Hans-CN'),
@@ -143,7 +143,7 @@ export function ExpandedClassPicker({
   if (teacherBuckets.length === 0) {
     return (
       <div className="border-t border-line/60 bg-subtle/45 px-4 py-3 text-xs text-muted">
-        当前筛选条件下无可选同类班（可取消勾选“只看无冲突”、“不看早八”或校区限制查看全部）
+        当前筛选条件下无可选同类班（可取消勾选“只看无冲突”或“不看早八”查看全部）
       </div>
     );
   }
@@ -204,6 +204,10 @@ export function ExpandedClassPicker({
             const singleOffer = isSingleOffer ? bucket.offers[0] : null;
             const activeOffer = bucket.pickedOffer ?? singleOffer;
             const isPicked = Boolean(bucket.pickedOffer);
+            const isOverflowBucket = isSingleOffer
+              ? Boolean(singleOffer?.isOverflow)
+              : bucket.allOverflow;
+            const isPickedOverflow = Boolean(bucket.pickedOffer?.isOverflow);
             const isFocused = effectiveTeacherBucket?.bucketKey === bucket.bucketKey;
             const isLocked =
               !swapOnly && Boolean(singleOffer && lockedSet.has(singleOffer.offerKey));
@@ -335,7 +339,7 @@ export function ExpandedClassPicker({
                         onSelectKey(
                           singleOffer.offerKey,
                           singleOffer.sessions[0]?.rowId,
-                          allowCross,
+                          allowCross || Boolean(singleOffer.isOverflow),
                         );
                       }
                     } else {
@@ -349,7 +353,9 @@ export function ExpandedClassPicker({
                     isSingleBackedUp
                       ? 'border-amber-500 bg-amber-500 text-white shadow-2xs'
                       : isPicked
-                        ? 'border-brand bg-brand text-white shadow-2xs'
+                        ? isPickedOverflow
+                          ? 'border-orange-500 bg-orange-500 text-white shadow-2xs'
+                          : 'border-brand bg-brand text-white shadow-2xs'
                         : isDismissed
                           ? 'border-line/70 bg-subtle/40 text-muted hover:border-line-strong'
                           : isFocused
@@ -358,7 +364,9 @@ export function ExpandedClassPicker({
                               ? 'border-amber-300/90 bg-amber-50/45 text-ink hover:border-amber-400'
                               : allConflict
                                 ? 'border-danger-border/80 bg-danger-soft/30 text-ink hover:border-danger hover:bg-danger-soft/55'
-                                : 'border-line bg-surface text-ink hover:border-brand hover:bg-brand-soft/45'
+                                : isOverflowBucket
+                                  ? 'border-orange-300 bg-orange-50/55 text-ink hover:border-orange-500 hover:bg-orange-50'
+                                  : 'border-line bg-surface text-ink hover:border-brand hover:bg-brand-soft/45'
                   }`}
                 >
                   <div
@@ -378,7 +386,20 @@ export function ExpandedClassPicker({
                         </span>
                       </div>
                     ) : (
-                      <span className="truncate font-bold leading-tight">{bucket.teacher}</span>
+                      <div className="flex min-w-0 items-center gap-1">
+                        <span className="truncate font-bold leading-tight">{bucket.teacher}</span>
+                        {isOverflowBucket ? (
+                          <span
+                            className={`shrink-0 rounded px-1 py-px text-[9px] font-semibold ${
+                              isPicked || isSingleBackedUp
+                                ? 'bg-white/20 text-white'
+                                : 'bg-orange-100 text-orange-700'
+                            }`}
+                          >
+                            捡漏
+                          </span>
+                        ) : null}
+                      </div>
                     )}
                     {isSingleBackedUp ? (
                       <span className="shrink-0 text-[10px] font-bold">备选</span>
@@ -626,7 +647,11 @@ export function ExpandedClassPicker({
                               onRemoveKey(g.offerKey);
                             } else {
                               cardMarks.clearDismissCard(offerCardKey);
-                              onSelectKey(g.offerKey, g.sessions[0]?.rowId, allowCross);
+                              onSelectKey(
+                                g.offerKey,
+                                g.sessions[0]?.rowId,
+                                allowCross || Boolean(g.isOverflow),
+                              );
                             }
                           }}
                           className={`flex h-full w-full flex-col justify-between gap-0.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors duration-75 ${
@@ -635,14 +660,18 @@ export function ExpandedClassPicker({
                             isOfferBackedUp
                               ? 'border-amber-500 bg-amber-500 text-white'
                               : isPicked
-                                ? 'border-brand bg-brand text-white'
+                                ? g.isOverflow
+                                  ? 'border-orange-500 bg-orange-500 text-white'
+                                  : 'border-brand bg-brand text-white'
                                 : isDismissed
                                   ? 'border-line/70 bg-subtle/40 text-muted hover:border-line-strong'
                                   : isStarred
                                     ? 'border-amber-300/90 bg-amber-50/45 text-ink hover:border-amber-400'
                                     : hasConflict
                                       ? 'border-danger-border bg-danger-soft/35 text-ink hover:border-danger'
-                                      : 'border-line bg-subtle/50 text-ink hover:border-brand hover:bg-brand-soft/45'
+                                      : g.isOverflow
+                                        ? 'border-orange-300 bg-orange-50/55 text-ink hover:border-orange-500 hover:bg-orange-50'
+                                        : 'border-line bg-subtle/50 text-ink hover:border-brand hover:bg-brand-soft/45'
                           }`}
                         >
                           <div
@@ -650,17 +679,32 @@ export function ExpandedClassPicker({
                               !isPicked && !backupMode ? 'pr-9' : ''
                             }`}
                           >
-                            <span
-                              className={`tabular-nums truncate font-semibold ${
-                                isOfferBackedUp || isPicked
-                                  ? 'text-white'
-                                  : isDismissed
-                                    ? 'text-muted'
-                                    : 'text-brand'
-                              }`}
-                            >
-                              {compactPeriodText(g.sessions)}
-                            </span>
+                            <div className="flex min-w-0 items-center gap-1">
+                              <span
+                                className={`tabular-nums truncate font-semibold ${
+                                  isOfferBackedUp || isPicked
+                                    ? 'text-white'
+                                    : isDismissed
+                                      ? 'text-muted'
+                                      : g.isOverflow
+                                        ? 'text-orange-700'
+                                        : 'text-brand'
+                                }`}
+                              >
+                                {compactPeriodText(g.sessions)}
+                              </span>
+                              {g.isOverflow ? (
+                                <span
+                                  className={`shrink-0 rounded px-1 py-px text-[9px] font-semibold ${
+                                    isPicked || isOfferBackedUp
+                                      ? 'bg-white/20 text-white'
+                                      : 'bg-orange-100 text-orange-700'
+                                  }`}
+                                >
+                                  捡漏
+                                </span>
+                              ) : null}
+                            </div>
                             {isOfferBackedUp ? (
                               <span className="shrink-0 text-[10px] font-bold">备选</span>
                             ) : isPicked ? (

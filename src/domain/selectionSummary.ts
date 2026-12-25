@@ -1,5 +1,12 @@
 import { courseIdentity, formatPeriod } from './courseMeta';
-import { backupPrimaryId, keysForClass, selectedGeneral, selectedOfferings } from './selector';
+import {
+  backupPrimaryId,
+  keysForClass,
+  rowMatchesMajorOverflow,
+  selectedGeneral,
+  selectedOfferings,
+  unlockedAdminCourseIds,
+} from './selector';
 import type {
   BackupTarget,
   CourseOffering,
@@ -19,6 +26,7 @@ export interface SelectionEntry {
   readonly credit: number;
   readonly time: string;
   readonly place: string;
+  readonly isOverflow?: boolean;
 }
 
 export interface SelfPickedEntry extends SelectionEntry {
@@ -44,8 +52,16 @@ function offeringPlaceLabel(offer: CourseOffering): string {
   return [...new Set(offer.rows.map((r) => r.place).filter(Boolean))].join('、');
 }
 
-function offeringToEntry(o: CourseOffering): SelectionEntry {
+function offeringToEntry(
+  dataset: IndexedDataset,
+  o: CourseOffering,
+  state?: UserState,
+  unlockedIds?: ReadonlySet<string>,
+): SelectionEntry {
   const firstRow = o.rows[0];
+  const isOverflow = state
+    ? o.rows.some((r) => rowMatchesMajorOverflow(dataset, r, state, unlockedIds))
+    : false;
   return {
     kind: 'course',
     key: o.offerKey,
@@ -57,6 +73,7 @@ function offeringToEntry(o: CourseOffering): SelectionEntry {
     credit: o.credit,
     time: offeringTimeLabel(o),
     place: offeringPlaceLabel(o),
+    ...(isOverflow ? { isOverflow: true } : {}),
   };
 }
 
@@ -79,6 +96,8 @@ function resolveBackups(
   dataset: IndexedDataset,
   generalByGid: ReadonlyMap<string, GeneralCourse>,
   targets: readonly BackupTarget[] | undefined,
+  state: UserState,
+  unlockedIds: ReadonlySet<string>,
 ): SelectionEntry[] {
   if (!targets?.length) return [];
   const out: SelectionEntry[] = [];
@@ -90,7 +109,7 @@ function resolveBackups(
       const offer = dataset.offerMap.get(t.key);
       if (!offer) continue;
       seen.add(id);
-      out.push(offeringToEntry(offer));
+      out.push(offeringToEntry(dataset, offer, state, unlockedIds));
     } else {
       const g = generalByGid.get(t.key);
       if (!g) continue;
@@ -111,6 +130,7 @@ export function buildSelectionSummary(
   selfPickedCredits: number;
 } {
   const lockedSet = new Set(state.lockedKeys);
+  const unlockedIds = unlockedAdminCourseIds(dataset, state);
   const presetKeys = keysForClass(dataset, state.currentClass);
   const presetKeySet = new Set(presetKeys);
   const presetById = new Map<string, CourseOffering>();
@@ -140,7 +160,7 @@ export function buildSelectionSummary(
     if (seen.has(id)) continue;
     seen.add(id);
 
-    const base = offeringToEntry(o);
+    const base = offeringToEntry(dataset, o, state, unlockedIds);
 
     const presetOffer = presetById.get(id);
     if (presetOffer) {
@@ -164,7 +184,13 @@ export function buildSelectionSummary(
       selfPicked.push({
         ...base,
         primaryId,
-        backups: resolveBackups(dataset, generalByGid, state.backups[primaryId]),
+        backups: resolveBackups(
+          dataset,
+          generalByGid,
+          state.backups[primaryId],
+          state,
+          unlockedIds,
+        ),
       });
     }
   }
@@ -177,13 +203,13 @@ export function buildSelectionSummary(
     selfPicked.push({
       ...generalToEntry(g),
       primaryId,
-      backups: resolveBackups(dataset, generalByGid, state.backups[primaryId]),
+      backups: resolveBackups(dataset, generalByGid, state.backups[primaryId], state, unlockedIds),
     });
   }
 
   for (const [id, presetOffer] of presetById) {
     if (seen.has(id)) continue;
-    droppedAdmin.push(offeringToEntry(presetOffer));
+    droppedAdmin.push(offeringToEntry(dataset, presetOffer));
   }
 
   const selfPickedCredits = selfPicked.reduce((sum, item) => sum + (Number(item.credit) || 0), 0);

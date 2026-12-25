@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_CREDIT_LIMIT, MAX_BACKUPS_PER_COURSE, STORAGE_KEY } from '@/domain/constants';
-import { applyRestoreAdminPreset, applySelectAdminPartner } from '@/domain/pairing';
+import {
+  applyAddKeyWithPair,
+  applyRestoreAdminPreset,
+  applySelectAdminPartner,
+  applySelectKeyWithPair,
+} from '@/domain/pairing';
 import {
   applyAddBackup,
-  applyAddKey,
   applyLoadClass,
   applyRemoveBackup,
   applyRemoveKey,
   applyRemoveSelectedRow,
-  applySelectKey,
   applyUndo,
   buildIndexedDataset,
   createDefaultState,
@@ -355,13 +358,13 @@ export function useCourseStore() {
 
   const selectKey = useCallback(
     (offerKey: string, rowId?: string | number, allowCrossScope = false) =>
-      setState((prev) => applySelectKey(dataset, prev, offerKey, rowId, allowCrossScope)),
+      setState((prev) => applySelectKeyWithPair(dataset, prev, offerKey, rowId, allowCrossScope)),
     [dataset],
   );
 
   const addKey = useCallback(
     (offerKey: string, allowCrossScope = false) =>
-      setState((prev) => applyAddKey(dataset, prev, offerKey, allowCrossScope)),
+      setState((prev) => applyAddKeyWithPair(dataset, prev, offerKey, allowCrossScope)),
     [dataset],
   );
 

@@ -1,25 +1,16 @@
-import {
-  Bug,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ExternalLink,
-  Info,
-  Mail,
-} from 'lucide-react';
+import { Bug, ChevronDown, ExternalLink, Info, Mail } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { parseClassMeta } from '@/domain/classMatch';
 import { DEFAULT_CREDIT_LIMIT } from '@/domain/constants';
 import { fmtCredit } from '@/domain/format';
 import { selectedStats } from '@/domain/selector';
+import { SEMESTER_CONFIG } from '@/domain/semesterConfig';
 import type { IndexedDataset, UserState } from '@/domain/types';
-import { Button } from './ui/button';
 
 interface TopBarProps {
   dataset: IndexedDataset;
   state: UserState;
   onOpenSetup: () => void;
-  onSetWeek: (week: number) => void;
   onSetCreditLimit: (limit: number) => void;
 }
 
@@ -27,7 +18,6 @@ export const TopBar = memo(function TopBar({
   dataset,
   state,
   onOpenSetup,
-  onSetWeek,
   onSetCreditLimit,
 }: TopBarProps) {
   const [showRules, setShowRules] = useState(false);
@@ -196,39 +186,101 @@ export const TopBar = memo(function TopBar({
             </button>
 
             {showRules ? (
-              <div className="absolute right-0 top-9 z-50 max-h-[70vh] w-80 space-y-2 overflow-y-auto rounded-xl border border-line bg-surface p-3.5 text-xs shadow-xl">
-                <div className="font-semibold text-ink">选课规则与表内说明</div>
-                <ul className="m-0 list-disc space-y-1.5 pl-4 text-[11px] leading-relaxed text-muted">
+              <div className="absolute right-0 top-9 z-50 max-h-[75vh] w-96 max-w-[calc(100vw-24px)] space-y-2.5 overflow-y-auto rounded-xl border border-line bg-surface p-3.5 text-xs shadow-xl">
+                <div className="font-semibold text-ink">
+                  {SEMESTER_CONFIG.term} 选课三步走与核心红线
+                </div>
+                <ol className="m-0 list-decimal space-y-1.5 pl-4 text-[11px] leading-relaxed text-muted">
                   <li>
-                    <strong className="text-ink">学分上限：</strong>
-                    262 选课通知规定普通本科生统一为 26
-                    学分（含预选必修、重修与补修）；辅修/转专业/大四等系统会自动扩学分，可直接修改上方数字。
+                    <strong className="text-ink">选前必做：</strong>
+                    先在教务系统完成<strong className="text-ink">评教</strong>
+                    并缴清学费（未评教无选课权限）；选课入口{' '}
+                    <span className="font-mono text-ink">{SEMESTER_CONFIG.portalUrl}</span>，用{' '}
+                    <strong className="text-ink">10 位一卡通号</strong>
+                    登录（选课期间勿改密码，系统有缓存）。
                   </li>
                   <li>
-                    <strong className="text-ink">行政预选：</strong>
-                    教务预置必修课已作为基底，可在「行政预选」中换班（支持配套课程同班联动）。
+                    <strong className="text-ink">
+                      在本工具排好无冲突课表（总分 ≤ {SEMESTER_CONFIG.defaultCreditLimit} 分）：
+                    </strong>
+                    先核对「行政预选」（教务预置必修一般不动；换班需在系统先退原班再抢新班，有掉课风险）→
+                    去「培养方案课」（第一轮）选 <strong className="text-ink">1 门体育</strong> +
+                    本班开放的
+                    <strong className="text-ink">专业选修 / 学科开放 / 公共外语选修</strong>
+                    （有重修先预留学分）→ 用余分去「通识选修课 /
+                    网课」（第二轮）补齐四大通识模块（历史政治、哲学语言、科学技术、美育，一般各 2
+                    分）。
                   </li>
                   <li>
-                    <strong className="text-ink">跨校区：</strong>
-                    选课指南规定不允许跨校区选课。
+                    <strong className="text-ink">
+                      {SEMESTER_CONFIG.schedule.selectionDate} 按校区时间去教务系统提交：
+                    </strong>
+                    <div className="mt-1 space-y-1">
+                      <div>
+                        <strong className="text-ink">第一轮</strong>（蛟桥{' '}
+                        {SEMESTER_CONFIG.schedule.round1.jiaoqiao} ｜ 麦庐/枫林{' '}
+                        {SEMESTER_CONFIG.schedule.round1.mailuFenglin}）：进 「
+                        <strong className="text-ink">网上选课 → 选课(按开课计划)</strong>
+                        」，清单自动列出课程，点「选课 → 选择标记 → 提交」。
+                      </div>
+                      <div>
+                        <strong className="text-ink">第二轮</strong>（蛟桥{' '}
+                        {SEMESTER_CONFIG.schedule.round2.jiaoqiao} ｜ 麦庐/枫林{' '}
+                        {SEMESTER_CONFIG.schedule.round2.mailuFenglin}）：进 「
+                        <strong className="text-ink">网上选课 → 选课(外年级/专业)</strong>
+                        」，复制右侧清单的
+                        <strong className="text-ink">课程代码或课程名</strong>检索（
+                        <strong className="text-danger">切勿选年级/专业下拉框，否则搜不到</strong>
+                        ），核对班号点「选择」（无退课池，余位实时释放）。
+                      </div>
+                    </div>
                   </li>
-                  <li>
-                    <strong className="text-ink">重修选课：</strong>
-                    可跨年级搜索本学期全校开课（如插班大一），学分计入 26
-                    分上限；正选走「重修选课」或「外年级/专业」通道（仅输课程名/代码）。
-                  </li>
-                  <li>
-                    <strong className="text-ink">外校网课（16开头）与校级慕课（15开头）：</strong>
-                    毕业学分均不设上限（多修都计入通识毕业学分）；限制的是计入加权成绩的权重上限——外校网课（尔雅/智慧树）四年最高按
-                    2 学分计入课程与推免加权；校级慕课 2026 新规改为四年最高按 5 学分计入课程加权、3
-                    学分计入推免加权。两者均无补考且挂科计记录（3
-                    学分及以上校级慕课常需线下期末考）。
-                  </li>
-                  <li>
-                    <strong className="text-ink">26 级大一《国家安全教育》二选一：</strong>
-                    线下课（1006001621）与线上课（1002300011）互斥，仅在 12/30 12:30–14:00 选其一。
-                  </li>
-                </ul>
+                </ol>
+
+                <div className="border-t border-line/70 pt-2">
+                  <div className="mb-1 text-[11px] font-semibold text-ink">核心红线与补救</div>
+                  <ul className="m-0 list-disc space-y-1.5 pl-4 text-[11px] leading-relaxed text-muted">
+                    <li>
+                      <strong className="text-ink">
+                        {SEMESTER_CONFIG.defaultCreditLimit} 学分上限：
+                      </strong>
+                      含预选、选修与重修（辅修 / 转专业 / 上学期挂科 ≥5 分 /
+                      大四系统自动扩分）；严禁跨校区选线下课；严禁重复选附件 5
+                      对应慕课（工具已标「重复课」）。
+                    </li>
+                    <li>
+                      <strong className="text-ink">网课双平台必做（15 / 16 开头）：</strong>
+                      均须先在<strong className="text-ink">第二轮</strong>教务系统选上。开学后：
+                      <strong className="text-ink">15 校级慕课</strong>
+                      去「中国大学MOOC」认证进慕课堂（勿用 163 邮箱；≥
+                      {SEMESTER_CONFIG.schoolMoocOfflineExamCredit} 分常有线下期末考；四年最高{' '}
+                      {SEMESTER_CONFIG.schoolMoocCreditLimit} 分计课程加权、
+                      {SEMESTER_CONFIG.schoolMoocPostgradCreditLimit} 分计推免加权）；
+                      <strong className="text-ink">16 外校网课</strong>用{' '}
+                      <strong className="text-ink">10 位一卡通号</strong>（非 7
+                      位学号）绑学习通/知到，在 {SEMESTER_CONFIG.schedule.externalOnlineStudy}{' '}
+                      学习、{SEMESTER_CONFIG.schedule.externalOnlineExam} 线上考试，否则记 0
+                      分且无补考（附件 3 写明通识认定与加权上限均为{' '}
+                      {SEMESTER_CONFIG.externalOnlineCreditLimit} 学分，稳妥起见四年累计建议不超{' '}
+                      {SEMESTER_CONFIG.externalOnlineCreditLimit} 分）。
+                    </li>
+                    <li>
+                      <strong className="text-ink">退改选与扩容：</strong>
+                      开学初 {SEMESTER_CONFIG.schedule.dropAdd} 退改选；
+                      {SEMESTER_CONFIG.schedule.capacityExpansion} 可在「网上选课 →
+                      申请扩容」对未满上限、无冲突的本校区课程申请扩容。
+                    </li>
+                    <li>
+                      <strong className="text-ink">
+                        {SEMESTER_CONFIG.freshman.grade} 级大一：
+                      </strong>
+                      不参加 {SEMESTER_CONFIG.schedule.selectionDate} 正选，仅在{' '}
+                      {SEMESTER_CONFIG.schedule.freshman} 登录系统完成《国家安全教育》线下（
+                      {SEMESTER_CONFIG.freshman.nationalSecurityOfflineCode}）/ 线上（
+                      {SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode}）二选一。
+                    </li>
+                  </ul>
+                </div>
               </div>
             ) : null}
           </div>
@@ -283,31 +335,6 @@ export const TopBar = memo(function TopBar({
                 </div>
               </div>
             ) : null}
-          </div>
-
-          {/* Week Stepper */}
-          <div className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg border border-line bg-subtle px-1">
-            <Button
-              size="icon"
-              variant="ghost"
-              onClick={() => onSetWeek(state.week - 1)}
-              aria-label="上一周"
-              className="h-6 w-6"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </Button>
-            <span className="tabular-nums min-w-[44px] text-center text-xs font-semibold text-ink">
-              第 {state.week} 周
-            </span>
-            <Button
-              size="icon"
-              variant="ghost"
-              onClick={() => onSetWeek(state.week + 1)}
-              aria-label="下一周"
-              className="h-6 w-6"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </Button>
           </div>
         </div>
       </div>

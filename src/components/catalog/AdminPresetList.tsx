@@ -27,7 +27,6 @@ interface AdminPresetListProps {
   selectedKeySet: ReadonlySet<string>;
   hideConflicts: boolean;
   hideEarlyEight: boolean;
-  sameCampusOnly: boolean;
   expandedKey: string | null;
   focusedTeacherKey: string | null;
   sportFilter: string;
@@ -54,7 +53,6 @@ export function AdminPresetList({
   selectedKeySet,
   hideConflicts,
   hideEarlyEight,
-  sameCampusOnly,
   expandedKey,
   focusedTeacherKey,
   sportFilter,
@@ -168,7 +166,7 @@ export function AdminPresetList({
             return false;
           }
           if (hideEarlyEight && g.isEarlyEight) return false;
-          if (sameCampusOnly && g.isCrossCampus) return false;
+          if (g.isCrossCampus) return false;
           return true;
         });
         const canSwap = siblingGroups.length > 1;

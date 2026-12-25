@@ -31,6 +31,7 @@ export interface GroupedOfferRow {
   readonly conflicts: string[];
   readonly isCrossCampus: boolean;
   readonly isEarlyEight: boolean;
+  readonly isOverflow: boolean;
   readonly partnerConflicts?: string[];
   readonly partnerLabel?: string;
   readonly partnerTime?: string;
@@ -43,6 +44,7 @@ interface TeacherBucket {
   readonly offers: GroupedOfferRow[];
   readonly freeCount: number;
   readonly pickedOffer: GroupedOfferRow | null;
+  readonly allOverflow: boolean;
 }
 
 export interface SlotFilter {
@@ -51,7 +53,7 @@ export interface SlotFilter {
   readonly end: number; // 0 = any period
 }
 
-export type CreditFilter = 'all' | 'fit' | 'le1' | '1.5' | '2' | 'ge3';
+export type CreditFilter = 'all' | 'fit' | 'le1' | '2' | 'ge3';
 export type ExamFilter = 'all' | '考查' | '考试';
 
 export function sessionMatchesSlot(session: SessionPart, slot: SlotFilter | null): boolean {
@@ -74,8 +76,6 @@ export function creditMatchesFilter(
       return credit <= remainingCredits + 1e-6;
     case 'le1':
       return credit <= 1 + 1e-6;
-    case '1.5':
-      return Math.abs(credit - 1.5) < 1e-6;
     case '2':
       return Math.abs(credit - 2) < 1e-6;
     case 'ge3':
@@ -131,24 +131,27 @@ export function groupByOffer(
     }
   }
 
-  return [...map.values()].map((g) => ({
-    ...g,
-    conflicts: findSessionConflicts(
-      pickedRows,
-      g.sessions,
-      strictConflict
-        ? undefined
-        : {
-            offerKey: g.offerKey,
-            code: item.code,
-            name: item.name,
-            block: item.block,
-            lockedKeys: lockedSet,
-          },
-    ),
-    isCrossCampus: Boolean(mainCampus && g.campus && g.campus !== mainCampus),
-    isEarlyEight: g.sessions.some((s) => s.weekday > 0 && s.start === 1),
-  }));
+  return [...map.values()]
+    .map((g) => ({
+      ...g,
+      conflicts: findSessionConflicts(
+        pickedRows,
+        g.sessions,
+        strictConflict
+          ? undefined
+          : {
+              offerKey: g.offerKey,
+              code: item.code,
+              name: item.name,
+              block: item.block,
+              lockedKeys: lockedSet,
+            },
+      ),
+      isCrossCampus: Boolean(mainCampus && g.campus && g.campus !== mainCampus),
+      isEarlyEight: g.sessions.some((s) => s.weekday > 0 && s.start === 1),
+      isOverflow: g.sessions.some((s) => Boolean(s.isOverflow)),
+    }))
+    .sort((a, b) => Number(a.isOverflow) - Number(b.isOverflow));
 }
 
 export function compactPeriodText(sessions: readonly SessionPart[]): string {
@@ -178,6 +181,8 @@ export function groupOffersByTeacher(
   return [...map.entries()]
     .map(([bucketKey, b]) => {
       const sortedOffers = [...b.offers].sort((a, c) => {
+        const ov = Number(a.isOverflow) - Number(c.isOverflow);
+        if (ov !== 0) return ov;
         const as = a.sessions[0];
         const cs = c.sessions[0];
         return (as?.weekday || 9) - (cs?.weekday || 9) || (as?.start || 99) - (cs?.start || 99);
@@ -186,6 +191,7 @@ export function groupOffersByTeacher(
       const freeCount = sortedOffers.filter(
         (o) => o.conflicts.length === 0 && !o.partnerConflicts?.length,
       ).length;
+      const allOverflow = sortedOffers.length > 0 && sortedOffers.every((o) => o.isOverflow);
       return {
         bucketKey,
         teacher: b.teacher,
@@ -193,10 +199,12 @@ export function groupOffersByTeacher(
         offers: sortedOffers,
         freeCount,
         pickedOffer,
+        allOverflow,
       };
     })
     .sort(
       (a, b) =>
+        Number(a.allOverflow) - Number(b.allOverflow) ||
         String(a.option || '').localeCompare(String(b.option || ''), 'zh-Hans-CN') ||
         a.teacher.localeCompare(b.teacher, 'zh-Hans-CN'),
     );

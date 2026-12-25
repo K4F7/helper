@@ -150,7 +150,6 @@ export function App() {
         dataset={store.dataset}
         state={store.state}
         onOpenSetup={handleOpenSetup}
-        onSetWeek={store.setWeek}
         onSetCreditLimit={store.setCreditLimit}
       />
 
@@ -185,6 +184,7 @@ export function App() {
           preview={hoveredPreview}
           slotFilter={effectiveSlotFilter}
           backupTargetPrimary={activeBackupPrimary}
+          onSetWeek={store.setWeek}
           onSelectSlotFilter={handleSelectSlotFilter}
           onOpenRow={(rowId) => setDrawer({ kind: 'row', rowId })}
           onRemoveKey={store.removeKey}
