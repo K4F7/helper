@@ -10,8 +10,10 @@ import {
 } from '@/domain/classification';
 import { SCHOOL_MOOC_OFFLINE_EXAM_CREDIT } from '@/domain/constants';
 import { fmtCredit } from '@/domain/format';
+import { backupPrimaryId } from '@/domain/selector';
 import type { CandidateItem, IndexedScheduleRow } from '@/domain/types';
 import {
+  type BackupPickingContext,
   compactPeriodText,
   groupByOffer,
   groupOffersByTeacher,
@@ -42,6 +44,7 @@ interface CourseRowProps {
   sameCampusOnly: boolean;
   slotFilter: SlotFilter | null;
   remainingCredits: number;
+  backupMode: BackupPickingContext | null;
   isExpanded: boolean;
   focusedTeacherKey: string | null;
   sportFilter: string;
@@ -76,6 +79,7 @@ export function CourseRow({
   sameCampusOnly,
   slotFilter,
   remainingCredits,
+  backupMode,
   isExpanded,
   focusedTeacherKey,
   sportFilter,
@@ -114,7 +118,7 @@ export function CourseRow({
     </span>
   ) : null;
 
-  const allGroups = groupByOffer(item, [...pickedRows], mainCampus, lockedSet);
+  const allGroups = groupByOffer(item, [...pickedRows], mainCampus, lockedSet, Boolean(backupMode));
   const visibleGroups = allGroups.filter((g) => {
     const isPicked = selectedKeySet.has(g.offerKey);
     if (isPicked) return true;
@@ -160,6 +164,14 @@ export function CourseRow({
       ? [...new Set(single.sessions.map((s) => s.place).filter(Boolean))].join('；')
       : '';
 
+    const singleTarget =
+      item.kind === 'general'
+        ? { kind: 'general' as const, key: item.key }
+        : { kind: 'course' as const, key: single?.offerKey ?? item.key };
+    const singleTargetId = backupPrimaryId(singleTarget.kind, singleTarget.key);
+    const isBackupPrimarySelf = Boolean(backupMode && singleTargetId === backupMode.primaryId);
+    const isBackedUp = Boolean(backupMode && backupMode.existingBackupKeys.has(singleTargetId));
+
     return (
       // biome-ignore lint/a11y/noStaticElementInteractions: hover preview only; selection uses buttons inside
       <div
@@ -173,16 +185,22 @@ export function CourseRow({
               name: single.option ? `${item.name} · ${single.option}` : item.name,
               teacher: single.teacher,
               sessions: single.sessions,
+              excludeOfferKeys: backupMode?.primaryOfferKey
+                ? [backupMode.primaryOfferKey]
+                : undefined,
+              strictConflict: Boolean(backupMode),
             });
           }
         }}
         onMouseLeave={() => onHoverPreview(null)}
         className={`grid min-h-[48px] ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-xs transition ${
-          alreadySelected
-            ? 'bg-brand-soft/45'
-            : dupEquivalent || hasConflict
-              ? 'bg-danger-soft/15 hover:bg-danger-soft/25'
-              : 'hover:bg-subtle/60'
+          isBackedUp
+            ? 'bg-amber-50/75'
+            : alreadySelected
+              ? 'bg-brand-soft/45'
+              : dupEquivalent || hasConflict
+                ? 'bg-danger-soft/15 hover:bg-danger-soft/25'
+                : 'hover:bg-subtle/60'
         }`}
       >
         <div className="flex min-w-0 items-center gap-1.5">
@@ -276,6 +294,43 @@ export function CourseRow({
             <span className={`${ROW_ACTION_BTN} border-line bg-subtle font-medium text-muted`}>
               已预选
             </span>
+          ) : backupMode ? (
+            isBackupPrimarySelf ? (
+              <span
+                className={`${ROW_ACTION_BTN} border-brand-border bg-brand-soft font-medium text-brand`}
+              >
+                当前主选
+              </span>
+            ) : alreadySelected ? (
+              <span
+                title="已在当前主课表中"
+                className={`${ROW_ACTION_BTN} border-line bg-subtle font-medium text-muted`}
+              >
+                已选
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={!isBackedUp && (backupMode.isFull || hasConflict)}
+                title={
+                  !isBackedUp && hasConflict
+                    ? `与课表内其他主选课冲突：${single?.conflicts.join('、')}`
+                    : !isBackedUp && backupMode.isFull
+                      ? '每门课最多设 3 个备选'
+                      : undefined
+                }
+                onClick={() => backupMode.onToggleBackup(singleTarget)}
+                className={`${ROW_ACTION_BTN} ${
+                  !isBackedUp && (backupMode.isFull || hasConflict)
+                    ? 'cursor-not-allowed border-line bg-subtle text-muted/60'
+                    : isBackedUp
+                      ? 'cursor-pointer border-amber-500 bg-amber-500 text-white hover:bg-amber-600'
+                      : 'cursor-pointer border-amber-400/80 bg-surface text-amber-800 hover:border-amber-500 hover:bg-amber-50'
+                }`}
+              >
+                {isBackedUp ? '已备选' : '设备选'}
+              </button>
+            )
           ) : (
             <button
               type="button"
@@ -310,6 +365,11 @@ export function CourseRow({
   const teacherBuckets = groupOffersByTeacher(visibleGroups, selectedKeySet);
   const freeCount = visibleGroups.filter((g) => g.conflicts.length === 0).length;
   const sharedTime = sharedTimeLabelOf(visibleGroups);
+  const backedUpGroupCount = backupMode
+    ? visibleGroups.filter((g) =>
+        backupMode.existingBackupKeys.has(backupPrimaryId('course', g.offerKey)),
+      ).length
+    : 0;
 
   return (
     <div className={alreadySelected ? 'bg-brand-soft/35' : ''}>
@@ -383,7 +443,12 @@ export function CourseRow({
             </span>
           ) : null}
           {exceedsCap ? <span className="text-[11px] font-medium text-danger">超限</span> : null}
-          {pickedGroup ? (
+          {backedUpGroupCount > 0 ? (
+            <span className={`${ROW_ACTION_BTN} gap-1 border-amber-500 bg-amber-500 text-white`}>
+              <Check className="h-3 w-3" />
+              已备选
+            </span>
+          ) : pickedGroup ? (
             <span className={`${ROW_ACTION_BTN} gap-1 border-brand bg-brand text-white`}>
               <Check className="h-3 w-3" />
               已选
@@ -400,6 +465,8 @@ export function CourseRow({
           selectedKeySet={selectedKeySet}
           lockedSet={lockedSet}
           allowCrossScope={allowCross}
+          excludeOfferKeys={backupMode?.primaryOfferKey ? [backupMode.primaryOfferKey] : undefined}
+          backupMode={backupMode}
           focusedTeacherKey={focusedTeacherKey}
           sportFilter={sportFilter}
           teacherDayFilter={teacherDayFilter}

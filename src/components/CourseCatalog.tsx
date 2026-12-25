@@ -21,24 +21,28 @@ import {
   DEFAULT_CREDIT_LIMIT,
   EQUIVALENT_COURSE_PAIRS,
   EXTERNAL_ONLINE_CREDIT_LIMIT,
+  MAX_BACKUPS_PER_COURSE,
   SCHOOL_MOOC_CREDIT_LIMIT,
   SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT,
 } from '@/domain/constants';
 import { courseIdentity } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
 import {
+  backupPrimaryId,
   EMPTY_FILTERS,
   keysForClass,
+  parseBackupPrimaryId,
   primaryCampusForState,
   selectedOfferings,
   selectedRows,
   selectedStats,
 } from '@/domain/selector';
-import type { IndexedDataset, PriorProgressPatch, UserState } from '@/domain/types';
+import type { BackupTarget, IndexedDataset, PriorProgressPatch, UserState } from '@/domain/types';
 import { AdminPresetList } from './catalog/AdminPresetList';
 import { CompactSelect } from './catalog/CompactSelect';
 import { CourseRow } from './catalog/CourseRow';
 import {
+  type BackupPickingContext,
   type CreditFilter,
   creditMatchesFilter,
   type ExamFilter,
@@ -59,6 +63,7 @@ interface CourseCatalogProps {
   activeTab: WorkflowTab;
   searchQuery: string;
   slotFilter: SlotFilter | null;
+  backupTargetPrimary: string | null;
   onTabChange: (tab: WorkflowTab) => void;
   onSearchChange: (q: string) => void;
   onSlotFilterChange: (slot: SlotFilter | null) => void;
@@ -68,6 +73,9 @@ interface CourseCatalogProps {
   onRemoveKey: (offerKey: string) => void;
   onAddMooc: (gid: string) => void;
   onRemoveMooc: (gid: string) => void;
+  onAddBackup: (primaryId: string, target: BackupTarget) => void;
+  onRemoveBackup: (primaryId: string, target: BackupTarget) => void;
+  onCancelPickBackup: () => void;
   onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   onRestoreAdminPreset: (presetOfferKey: string) => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
@@ -79,6 +87,7 @@ export const CourseCatalog = memo(function CourseCatalog({
   activeTab,
   searchQuery,
   slotFilter,
+  backupTargetPrimary,
   onTabChange,
   onSearchChange,
   onSlotFilterChange,
@@ -88,6 +97,9 @@ export const CourseCatalog = memo(function CourseCatalog({
   onRemoveKey,
   onAddMooc,
   onRemoveMooc,
+  onAddBackup,
+  onRemoveBackup,
+  onCancelPickBackup,
   onSelectAdminPartner,
   onRestoreAdminPreset,
   onHoverPreview,
@@ -178,6 +190,70 @@ export const CourseCatalog = memo(function CourseCatalog({
     [dataset, state.lockedKeys, state.selectedKeys, state.selectedRowIds],
   );
   const remainingCredits = Math.max(0, (state.creditLimit || DEFAULT_CREDIT_LIMIT) - stats.credits);
+
+  const backupContext = useMemo<{
+    ctx: BackupPickingContext;
+    count: number;
+    primarySlot: SlotFilter | null;
+  } | null>(() => {
+    if (!backupTargetPrimary) return null;
+    const parsed = parseBackupPrimaryId(backupTargetPrimary);
+    if (!parsed) return null;
+    const offer = parsed.kind === 'course' ? dataset.offerMap.get(parsed.key) : undefined;
+    const general =
+      parsed.kind === 'general' ? dataset.general.find((g) => g.gid === parsed.key) : undefined;
+    if (!offer && !general) return null;
+
+    const existingList = state.backups[backupTargetPrimary] ?? [];
+    const existingBackupKeys = new Set(existingList.map((b) => backupPrimaryId(b.kind, b.key)));
+    const firstTimedRow = offer?.rows.find((r) => r.weekday > 0 && r.start > 0 && r.end > 0);
+    const primarySlot: SlotFilter | null = firstTimedRow
+      ? { weekday: firstTimedRow.weekday, start: firstTimedRow.start, end: firstTimedRow.end }
+      : null;
+
+    const ctx: BackupPickingContext = {
+      primaryId: backupTargetPrimary,
+      primaryOfferKey: offer ? offer.offerKey : null,
+      primaryName: offer ? offer.name : (general?.name ?? ''),
+      primaryCredit: offer ? offer.credit : (general?.credit ?? 0),
+      existingBackupKeys,
+      isFull: existingList.length >= MAX_BACKUPS_PER_COURSE,
+      onToggleBackup: (target) => {
+        const targetId = backupPrimaryId(target.kind, target.key);
+        if (existingBackupKeys.has(targetId)) {
+          onRemoveBackup(backupTargetPrimary, target);
+        } else {
+          onAddBackup(backupTargetPrimary, target);
+        }
+      },
+    };
+    return { ctx, count: existingList.length, primarySlot };
+  }, [backupTargetPrimary, dataset, onAddBackup, onRemoveBackup, state.backups]);
+
+  const effectivePickedRows = useMemo(() => {
+    const excludeKey = backupContext?.ctx.primaryOfferKey;
+    if (!excludeKey) return pickedRows;
+    return pickedRows.filter((r) => r.offerKey !== excludeKey);
+  }, [backupContext?.ctx.primaryOfferKey, pickedRows]);
+
+  const effectiveRemainingCredits = backupContext
+    ? Math.max(
+        0,
+        (state.creditLimit || DEFAULT_CREDIT_LIMIT) -
+          (stats.credits - backupContext.ctx.primaryCredit),
+      )
+    : remainingCredits;
+
+  useEffect(() => {
+    if (!backupTargetPrimary) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"]')) {
+        onCancelPickBackup();
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [backupTargetPrimary, onCancelPickBackup]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const extOnlineCredits = useMemo(
     () => selectedExternalOnlineCredits(dataset, state),
@@ -302,7 +378,7 @@ export const CourseCatalog = memo(function CourseCatalog({
     }
     if (creditFilter !== 'all') {
       list = list.filter((item) =>
-        creditMatchesFilter(item.credit, creditFilter, remainingCredits),
+        creditMatchesFilter(item.credit, creditFilter, effectiveRemainingCredits),
       );
     }
     if (effectiveExamFilter !== 'all') {
@@ -315,8 +391,8 @@ export const CourseCatalog = memo(function CourseCatalog({
     creditFilter,
     effectiveExamFilter,
     effectiveModuleFilter,
+    effectiveRemainingCredits,
     rawTabCandidates,
-    remainingCredits,
   ]);
 
   const dupOnlineNames = useMemo(() => {
@@ -359,7 +435,7 @@ export const CourseCatalog = memo(function CourseCatalog({
         item={item}
         activeTab={activeTab}
         allowCrossScope={allowCrossScope}
-        pickedRows={pickedRows}
+        pickedRows={effectivePickedRows}
         mainCampus={mainCampus}
         lockedSet={lockedSet}
         selectedKeySet={selectedKeySet}
@@ -370,7 +446,8 @@ export const CourseCatalog = memo(function CourseCatalog({
         hideEarlyEight={hideEarlyEight}
         sameCampusOnly={sameCampusOnly}
         slotFilter={activeSlotFilter}
-        remainingCredits={remainingCredits}
+        remainingCredits={effectiveRemainingCredits}
+        backupMode={backupContext?.ctx ?? null}
         isExpanded={expandedKey === `${item.kind}-${item.key}`}
         focusedTeacherKey={focusedTeacherKey}
         sportFilter={sportFilter}
@@ -469,6 +546,56 @@ export const CourseCatalog = memo(function CourseCatalog({
           );
         })}
       </div>
+
+      {/* Backup Picking Mode Banner */}
+      {backupContext ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300/80 bg-amber-50/85 px-4 py-2 text-xs text-amber-900">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-bold text-amber-800">
+              备选模式
+            </span>
+            <span>
+              正在为 <strong>《{backupContext.ctx.primaryName}》</strong> 挑选备选（
+              <span className="tabular-nums font-semibold">
+                {backupContext.count}/{MAX_BACKUPS_PER_COURSE}
+              </span>
+              ）
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {backupContext.primarySlot && activeTab !== 'online' && activeTab !== 'locked' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const p = backupContext.primarySlot;
+                  if (!p) return;
+                  const isSame =
+                    slotFilter !== null &&
+                    slotFilter.weekday === p.weekday &&
+                    slotFilter.start === p.start &&
+                    slotFilter.end === p.end;
+                  onSlotFilterChange(isSame ? null : p);
+                }}
+                className="h-6 rounded-md border border-amber-400/80 bg-white px-2 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-100/60 cursor-pointer"
+              >
+                {slotFilter !== null &&
+                slotFilter.weekday === backupContext.primarySlot.weekday &&
+                slotFilter.start === backupContext.primarySlot.start &&
+                slotFilter.end === backupContext.primarySlot.end
+                  ? '取消同时段筛选'
+                  : '只看同时段'}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={onCancelPickBackup}
+              className="h-6 rounded-md bg-amber-600 px-2.5 text-[11px] font-semibold text-white transition hover:bg-amber-700 cursor-pointer"
+            >
+              完成
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {/* Filter Toolbar */}
       {activeTab === 'locked' ? (
@@ -593,8 +720,8 @@ export const CourseCatalog = memo(function CourseCatalog({
                 { value: 'all', label: '全部学分', displayLabel: '学分' },
                 {
                   value: 'fit',
-                  label: `≤ 余分 (${fmtCredit(remainingCredits)}分)`,
-                  displayLabel: `≤${fmtCredit(remainingCredits)}分`,
+                  label: `≤ 余分 (${fmtCredit(effectiveRemainingCredits)}分)`,
+                  displayLabel: `≤${fmtCredit(effectiveRemainingCredits)}分`,
                 },
                 { value: 'le1', label: '≤ 1 分', displayLabel: '≤1分' },
                 { value: '1.5', label: '1.5 分', displayLabel: '1.5分' },

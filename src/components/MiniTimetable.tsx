@@ -1,13 +1,19 @@
-import { AlertCircle, AlertTriangle, Share2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Plus, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { isMinorTextRow, rowOptionLabel } from '@/domain/classification';
-import { DAYS } from '@/domain/constants';
+import { DAYS, MAX_BACKUPS_PER_COURSE } from '@/domain/constants';
 import { assignBlockStacks, formatPeriod } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
 import { conflictWarnings, crossCampusWarnings, currentConflictKeys } from '@/domain/risks';
 import { buildSelectionSummary, formatCourseCode } from '@/domain/selectionSummary';
-import { isSameExclusiveCourse, selectedRows, selectedStats, weekOK } from '@/domain/selector';
-import type { GridScheduleRow, IndexedDataset, UserState } from '@/domain/types';
+import {
+  findSessionConflicts,
+  isSameExclusiveCourse,
+  selectedRows,
+  selectedStats,
+  weekOK,
+} from '@/domain/selector';
+import type { BackupTarget, GridScheduleRow, IndexedDataset, UserState } from '@/domain/types';
 import { CopyCodeChip } from './CopyCodeChip';
 import type { SlotFilter, TimetablePreview } from './catalog/catalogHelpers';
 import { ShareDialog } from './ShareDialog';
@@ -17,11 +23,15 @@ interface MiniTimetableProps {
   state: UserState;
   preview: TimetablePreview | null;
   slotFilter: SlotFilter | null;
+  backupTargetPrimary: string | null;
   onSelectSlotFilter: (slot: SlotFilter | null) => void;
   onOpenRow: (rowId: string | number) => void;
   onRemoveKey: (offerKey: string) => void;
   onRemoveMooc: (gid: string) => void;
+  onRemoveBackup: (primaryId: string, target: BackupTarget) => void;
+  onTogglePickBackup: (primaryId: string) => void;
   onRestoreAdminPreset: (presetOfferKey: string) => void;
+  onHoverPreview: (preview: TimetablePreview | null) => void;
 }
 
 export function MiniTimetable({
@@ -29,11 +39,15 @@ export function MiniTimetable({
   state,
   preview,
   slotFilter,
+  backupTargetPrimary,
   onSelectSlotFilter,
   onOpenRow,
   onRemoveKey,
   onRemoveMooc,
+  onRemoveBackup,
+  onTogglePickBackup,
   onRestoreAdminPreset,
+  onHoverPreview,
 }: MiniTimetableProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const lockedSet = useMemo(() => new Set(state.lockedKeys), [state.lockedKeys]);
@@ -145,7 +159,13 @@ export function MiniTimetable({
       for (const r of allSelectedRows) {
         if (isMinorTextRow(r) || !r.weekday || !r.start || !r.end) continue;
         if (excluded?.has(r.offerKey)) continue;
-        if (!lockedSet.has(r.offerKey) && isSameExclusiveCourse(r, previewTarget)) continue;
+        if (
+          !preview.strictConflict &&
+          !lockedSet.has(r.offerKey) &&
+          isSameExclusiveCourse(r, previewTarget)
+        ) {
+          continue;
+        }
         if (r.weekday !== s.weekday) continue;
         if (Math.max(s.start, r.start) > Math.min(s.end, r.end)) continue;
         const weeksOverlap =
@@ -179,6 +199,7 @@ export function MiniTimetable({
     () => buildSelectionSummary(dataset, state),
     [
       dataset,
+      state.backups,
       state.currentClass,
       state.lockedKeys,
       state.selectedKeys,
@@ -551,34 +572,170 @@ export function MiniTimetable({
               <div className="divide-y divide-line/45">
                 {selfPicked.map((item) => {
                   const codeStr = formatCourseCode(item.code, item.classCode);
+                  const isPickingThis = backupTargetPrimary === item.primaryId;
+                  const backupCount = item.backups.length;
                   return (
                     <div
                       key={`${item.kind}-${item.key}`}
-                      className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                      className={`px-3 py-2 text-xs transition ${
+                        isPickingThis ? 'bg-amber-50/75' : ''
+                      }`}
                     >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="truncate font-semibold text-ink">
-                          {item.name}{' '}
-                          <span className="font-normal text-muted">· {item.teacher}</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="truncate font-semibold text-ink">
+                            {item.name}{' '}
+                            <span className="font-normal text-muted">· {item.teacher}</span>
+                          </div>
+                          {codeStr ? <CopyCodeChip code={codeStr} /> : null}
                         </div>
-                        {codeStr ? <CopyCodeChip code={codeStr} /> : null}
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onTogglePickBackup(item.primaryId)}
+                            title={
+                              isPickingThis
+                                ? '结束挑选备选'
+                                : backupCount > 0
+                                  ? `管理备选（${backupCount}/${MAX_BACKUPS_PER_COURSE}）`
+                                  : `为《${item.name}》添加备选（最多 ${MAX_BACKUPS_PER_COURSE} 个）`
+                            }
+                            className={`inline-flex h-5 items-center gap-0.5 rounded px-1.5 text-[10px] font-semibold transition cursor-pointer ${
+                              isPickingThis
+                                ? 'bg-amber-600 text-white'
+                                : backupCount > 0
+                                  ? 'border border-amber-300/90 bg-amber-50 text-amber-800 hover:bg-amber-100/70'
+                                  : 'border border-line bg-surface text-muted hover:border-amber-400 hover:text-amber-800'
+                            }`}
+                          >
+                            {isPickingThis ? (
+                              '挑选中'
+                            ) : (
+                              <>
+                                <Plus className="h-2.5 w-2.5" />
+                                <span>
+                                  备选
+                                  {backupCount > 0
+                                    ? ` ${backupCount}/${MAX_BACKUPS_PER_COURSE}`
+                                    : ''}
+                                </span>
+                              </>
+                            )}
+                          </button>
+                          <span className="tabular-nums text-[11px] text-muted">
+                            {fmtCredit(item.credit)}分
+                          </span>
+                          <button
+                            type="button"
+                            title={`退选 ${item.name}`}
+                            aria-label={`退选 ${item.name}`}
+                            onClick={() =>
+                              item.kind === 'general'
+                                ? onRemoveMooc(item.key)
+                                : onRemoveKey(item.key)
+                            }
+                            className="text-muted hover:text-danger cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span className="tabular-nums text-[11px] text-muted">
-                          {fmtCredit(item.credit)}分
-                        </span>
-                        <button
-                          type="button"
-                          title={`退选 ${item.name}`}
-                          aria-label={`退选 ${item.name}`}
-                          onClick={() =>
-                            item.kind === 'general' ? onRemoveMooc(item.key) : onRemoveKey(item.key)
-                          }
-                          className="text-muted hover:text-danger cursor-pointer"
-                        >
-                          ×
-                        </button>
-                      </div>
+
+                      {item.backups.length > 0 ? (
+                        <div className="mt-1.5 space-y-1 border-l-2 border-amber-300/80 pl-2">
+                          {item.backups.map((b, idx) => {
+                            const bCodeStr = formatCourseCode(b.code, b.classCode);
+                            const bOffer =
+                              b.kind === 'course' ? dataset.offerMap.get(b.key) : undefined;
+                            const bSessions = bOffer
+                              ? bOffer.rows
+                                  .filter((r) => !isMinorTextRow(r))
+                                  .map((r) => ({
+                                    rowId: r.id,
+                                    offerKey: r.offerKey,
+                                    teacher: r.teacher,
+                                    option: rowOptionLabel(r),
+                                    period: formatPeriod(r),
+                                    weeks: r.weeksRaw,
+                                    weekNumbers: r.weeks,
+                                    place: r.place,
+                                    campus: r.campus,
+                                    weekday: r.weekday,
+                                    start: r.start,
+                                    end: r.end,
+                                  }))
+                              : [];
+                            const bConflicts =
+                              bOffer && bSessions.length > 0
+                                ? findSessionConflicts(
+                                    item.kind === 'course'
+                                      ? allSelectedRows.filter((r) => r.offerKey !== item.key)
+                                      : allSelectedRows,
+                                    bSessions,
+                                  )
+                                : [];
+
+                            return (
+                              // biome-ignore lint/a11y/noStaticElementInteractions: hover preview only
+                              <div
+                                key={`${b.kind}-${b.key}`}
+                                onMouseEnter={() => {
+                                  if (bOffer && bSessions.some((s) => s.weekday > 0)) {
+                                    onHoverPreview({
+                                      code: bOffer.code,
+                                      courseName: bOffer.name,
+                                      block: bOffer.block,
+                                      name: b.option ? `${b.name} · ${b.option}` : b.name,
+                                      teacher: b.teacher,
+                                      sessions: bSessions,
+                                      excludeOfferKeys:
+                                        item.kind === 'course' ? [item.key] : undefined,
+                                      strictConflict: true,
+                                    });
+                                  }
+                                }}
+                                onMouseLeave={() => onHoverPreview(null)}
+                                className="flex items-center justify-between gap-1.5 text-[11px] leading-snug"
+                              >
+                                <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                                  <span className="inline-flex h-[16px] shrink-0 items-center justify-center rounded bg-amber-100/90 px-1 text-[10px] font-bold text-amber-800">
+                                    备{idx + 1}
+                                  </span>
+                                  <span
+                                    className="truncate text-ink"
+                                    title={`${b.name} · ${b.teacher} · ${b.time}`}
+                                  >
+                                    {b.name}
+                                    <span className="text-muted"> · {b.teacher}</span>
+                                  </span>
+                                  {bConflicts.length > 0 ? (
+                                    <span
+                                      title={`与其他已选课冲突：${bConflicts.join('、')}`}
+                                      className="shrink-0 text-[10px] font-semibold text-danger"
+                                    >
+                                      撞课
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  {bCodeStr ? <CopyCodeChip code={bCodeStr} /> : null}
+                                  <button
+                                    type="button"
+                                    title={`移除备选 ${b.name}`}
+                                    aria-label={`移除备选 ${b.name}`}
+                                    onClick={() =>
+                                      onRemoveBackup(item.primaryId, { kind: b.kind, key: b.key })
+                                    }
+                                    className="text-muted hover:text-danger cursor-pointer"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : null}
                     </div>
                   );
                 })}

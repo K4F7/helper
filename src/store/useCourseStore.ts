@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DEFAULT_CREDIT_LIMIT, STORAGE_KEY } from '@/domain/constants';
+import { DEFAULT_CREDIT_LIMIT, MAX_BACKUPS_PER_COURSE, STORAGE_KEY } from '@/domain/constants';
 import { applyRestoreAdminPreset, applySelectAdminPartner } from '@/domain/pairing';
 import {
+  applyAddBackup,
   applyAddKey,
   applyLoadClass,
+  applyRemoveBackup,
   applyRemoveKey,
   applyRemoveSelectedRow,
   applySelectKey,
@@ -12,11 +14,12 @@ import {
   createDefaultState,
   createEmptyDataset,
   keysForClass,
+  pruneOrphanBackups,
   pushUndo,
   resolveClassInput,
   takeSnapshot,
 } from '@/domain/selector';
-import type { IndexedDataset, PriorProgressPatch, UserState } from '@/domain/types';
+import type { BackupTarget, IndexedDataset, PriorProgressPatch, UserState } from '@/domain/types';
 import { exportDatasetToJsonFile } from '@/services/excelParser';
 import {
   REMOTE_DATASET_URL,
@@ -97,6 +100,32 @@ function loadPersistedUserState(): { state: UserState; needsLockedHydration: boo
     const parsed = JSON.parse(raw) as Partial<UserState>;
     const strArr = (v: unknown): string[] =>
       Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    const parseBackups = (v: unknown): Record<string, BackupTarget[]> => {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+      const out: Record<string, BackupTarget[]> = {};
+      for (const [k, rawList] of Object.entries(v as Record<string, unknown>)) {
+        if (!Array.isArray(rawList)) continue;
+        const items: BackupTarget[] = [];
+        for (const entry of rawList) {
+          if (
+            entry &&
+            typeof entry === 'object' &&
+            ((entry as { kind?: unknown }).kind === 'course' ||
+              (entry as { kind?: unknown }).kind === 'general') &&
+            typeof (entry as { key?: unknown }).key === 'string' &&
+            (entry as { key: string }).key.trim()
+          ) {
+            items.push({
+              kind: (entry as { kind: 'course' | 'general' }).kind,
+              key: (entry as { key: string }).key,
+            });
+            if (items.length >= MAX_BACKUPS_PER_COURSE) break;
+          }
+        }
+        if (items.length > 0) out[k] = items;
+      }
+      return out;
+    };
     const safeWeek =
       typeof parsed.week === 'number' && Number.isFinite(parsed.week)
         ? Math.max(1, Math.min(20, Math.round(parsed.week)))
@@ -130,6 +159,11 @@ function loadPersistedUserState(): { state: UserState; needsLockedHydration: boo
         hiddenPendingRowIds: strArr(parsed.hiddenPendingRowIds),
         pendingKeys: strArr(parsed.pendingKeys),
         selectedMooc: strArr(parsed.selectedMooc),
+        backups: pruneOrphanBackups(
+          parseBackups(parsed.backups),
+          strArr(parsed.selectedKeys),
+          strArr(parsed.selectedMooc),
+        ),
         ...prior,
         history: [],
       },
@@ -336,11 +370,23 @@ export function useCourseStore() {
   }, []);
 
   const removeMooc = useCallback((gid: string) => {
-    setState((prev) => ({
-      ...prev,
-      history: pushUndo(prev),
-      selectedMooc: prev.selectedMooc.filter((x) => x !== gid),
-    }));
+    setState((prev) => {
+      const nextMooc = prev.selectedMooc.filter((x) => x !== gid);
+      return {
+        ...prev,
+        history: pushUndo(prev),
+        selectedMooc: nextMooc,
+        backups: pruneOrphanBackups(prev.backups, prev.selectedKeys, nextMooc),
+      };
+    });
+  }, []);
+
+  const addBackup = useCallback((primaryId: string, target: BackupTarget) => {
+    setState((prev) => applyAddBackup(prev, primaryId, target));
+  }, []);
+
+  const removeBackup = useCallback((primaryId: string, target: BackupTarget) => {
+    setState((prev) => applyRemoveBackup(prev, primaryId, target));
   }, []);
 
   const undo = useCallback(() => {
@@ -373,6 +419,8 @@ export function useCourseStore() {
     removeSelectedRow,
     addMooc,
     removeMooc,
+    addBackup,
+    removeBackup,
     undo,
   };
 }

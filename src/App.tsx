@@ -8,6 +8,7 @@ import { OnboardingFlow } from '@/components/OnboardingFlow';
 import { SetupDialog } from '@/components/SetupDialog';
 import { TopBar } from '@/components/TopBar';
 import type { WorkflowTab } from '@/domain/candidates';
+import { backupPrimaryId, parseBackupPrimaryId } from '@/domain/selector';
 import { useCourseStore } from '@/store/useCourseStore';
 
 export function App() {
@@ -16,9 +17,43 @@ export function App() {
   const [activeTab, setActiveTab] = useState<WorkflowTab>('round1');
   const [slotFilter, setSlotFilter] = useState<SlotFilter | null>(null);
   const [hoveredPreview, setHoveredPreview] = useState<TimetablePreview | null>(null);
+  const [backupTargetPrimary, setBackupTargetPrimary] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<DetailDrawerState>({ kind: 'closed' });
   const [setupOpen, setSetupOpen] = useState(false);
   const [bypassMobileNotice, setBypassMobileNotice] = useState(false);
+
+  const activeBackupPrimary = (() => {
+    if (!backupTargetPrimary) return null;
+    const valid =
+      store.state.selectedKeys.some((k) => backupPrimaryId('course', k) === backupTargetPrimary) ||
+      store.state.selectedMooc.some((g) => backupPrimaryId('general', g) === backupTargetPrimary);
+    return valid ? backupTargetPrimary : null;
+  })();
+
+  useEffect(() => {
+    if (backupTargetPrimary && !activeBackupPrimary) {
+      setBackupTargetPrimary(null);
+    }
+  }, [activeBackupPrimary, backupTargetPrimary]);
+
+  const handleTogglePickBackup = useCallback(
+    (primaryId: string) => {
+      const next = activeBackupPrimary === primaryId ? null : primaryId;
+      setBackupTargetPrimary(next);
+      if (next) {
+        const parsed = parseBackupPrimaryId(next);
+        setActiveTab((tab) => {
+          if (tab !== 'locked') return tab;
+          return parsed?.kind === 'general' ? 'online' : 'round2';
+        });
+      }
+    },
+    [activeBackupPrimary],
+  );
+
+  const handleCancelPickBackup = useCallback(() => {
+    setBackupTargetPrimary(null);
+  }, []);
   const handleOpenSetup = useCallback(() => {
     store.setImportError(null);
     setSetupOpen(true);
@@ -126,6 +161,7 @@ export function App() {
           activeTab={activeTab}
           searchQuery={store.searchQuery}
           slotFilter={slotFilter}
+          backupTargetPrimary={activeBackupPrimary}
           onTabChange={setActiveTab}
           onSearchChange={store.setSearchQuery}
           onSlotFilterChange={setSlotFilter}
@@ -135,6 +171,9 @@ export function App() {
           onRemoveKey={store.removeKey}
           onAddMooc={store.addMooc}
           onRemoveMooc={store.removeMooc}
+          onAddBackup={store.addBackup}
+          onRemoveBackup={store.removeBackup}
+          onCancelPickBackup={handleCancelPickBackup}
           onSelectAdminPartner={store.selectAdminPartner}
           onRestoreAdminPreset={store.restoreAdminPreset}
           onHoverPreview={setHoveredPreview}
@@ -145,11 +184,15 @@ export function App() {
           state={store.state}
           preview={hoveredPreview}
           slotFilter={effectiveSlotFilter}
+          backupTargetPrimary={activeBackupPrimary}
           onSelectSlotFilter={handleSelectSlotFilter}
           onOpenRow={(rowId) => setDrawer({ kind: 'row', rowId })}
           onRemoveKey={store.removeKey}
           onRemoveMooc={store.removeMooc}
+          onRemoveBackup={store.removeBackup}
+          onTogglePickBackup={handleTogglePickBackup}
           onRestoreAdminPreset={store.restoreAdminPreset}
+          onHoverPreview={setHoveredPreview}
         />
       </main>
 

@@ -2,6 +2,8 @@ export const STORAGE_KEY = 'course-helper-v4';
 
 export const DEFAULT_CREDIT_LIMIT = 26;
 
+export const MAX_BACKUPS_PER_COURSE = 3;
+
 export const EXTERNAL_ONLINE_CREDIT_LIMIT = 2;
 
 export const SCHOOL_MOOC_CREDIT_LIMIT = 5;

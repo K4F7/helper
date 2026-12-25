@@ -1,8 +1,10 @@
 import { Check, ChevronDown, RotateCcw, Star, X } from 'lucide-react';
 import type { WorkflowTab } from '@/domain/candidates';
 import { courseIdentity } from '@/domain/courseMeta';
+import { backupPrimaryId } from '@/domain/selector';
 import type { CandidateItem } from '@/domain/types';
 import {
+  type BackupPickingContext,
   compactPeriodText,
   type GroupedOfferRow,
   groupOffersByTeacher,
@@ -73,6 +75,7 @@ interface ExpandedClassPickerProps {
   swapOnly?: boolean;
   allowCrossScope?: boolean;
   excludeOfferKeys?: readonly string[];
+  backupMode?: BackupPickingContext | null;
   focusedTeacherKey: string | null;
   sportFilter: string;
   teacherDayFilter: number;
@@ -95,6 +98,7 @@ export function ExpandedClassPicker({
   swapOnly = false,
   allowCrossScope = false,
   excludeOfferKeys,
+  backupMode = null,
   focusedTeacherKey,
   sportFilter,
   teacherDayFilter,
@@ -203,11 +207,35 @@ export function ExpandedClassPicker({
             const isFocused = effectiveTeacherBucket?.bucketKey === bucket.bucketKey;
             const isLocked =
               !swapOnly && Boolean(singleOffer && lockedSet.has(singleOffer.offerKey));
+            const singleBackupId = singleOffer
+              ? backupPrimaryId('course', singleOffer.offerKey)
+              : '';
+            const isPrimarySelf = Boolean(
+              backupMode && singleOffer && singleBackupId === backupMode.primaryId,
+            );
+            const isSingleBackedUp = Boolean(
+              backupMode && singleOffer && backupMode.existingBackupKeys.has(singleBackupId),
+            );
+            const isBackupFullBlocked = Boolean(
+              backupMode && singleOffer && !isSingleBackedUp && !isPrimarySelf && backupMode.isFull,
+            );
             const allConflict = !isPicked && bucket.freeCount === 0;
+            const isSingleBackupConflictBlocked = Boolean(
+              backupMode && singleOffer && !isSingleBackedUp && !isPrimarySelf && allConflict,
+            );
+            const isSingleBackupAlreadyPicked = Boolean(
+              backupMode && singleOffer && isPicked && !isPrimarySelf,
+            );
+            const isSingleBackupDisabled =
+              isLocked ||
+              isPrimarySelf ||
+              isSingleBackupAlreadyPicked ||
+              isBackupFullBlocked ||
+              isSingleBackupConflictBlocked;
             const cardKey = `${itemId}|${bucket.bucketKey}`;
             const isDismissed = !isPicked && !isLocked && cardMarks.dismissedCards.has(cardKey);
             const isStarred = !isPicked && !isLocked && cardMarks.starredCards.has(cardKey);
-            const showCardActions = !isPicked && !isLocked;
+            const showCardActions = !isPicked && !isLocked && !backupMode;
 
             const dayLabels = ['', '一', '二', '三', '四', '五', '六', '日'];
             const bucketDays = [
@@ -259,8 +287,18 @@ export function ExpandedClassPicker({
               >
                 <button
                   type="button"
-                  disabled={isLocked}
-                  title={tooltipText || undefined}
+                  disabled={isSingleBackupDisabled}
+                  title={
+                    isSingleBackupConflictBlocked
+                      ? `与课表内其他主选课冲突：${singleOffer?.conflicts.join('、')}`
+                      : isSingleBackupAlreadyPicked
+                        ? '已在当前主课表中'
+                        : isBackupFullBlocked
+                          ? '每门课最多设 3 个备选'
+                          : isPrimarySelf
+                            ? '当前主选教学班'
+                            : tooltipText || undefined
+                  }
                   onMouseEnter={() => {
                     const previewSessions = bucket.offers.flatMap((o) => o.sessions);
                     if (previewSessions.some((s) => s.weekday > 0)) {
@@ -272,14 +310,17 @@ export function ExpandedClassPicker({
                         teacher: bucket.teacher,
                         sessions: previewSessions,
                         excludeOfferKeys,
+                        strictConflict: Boolean(backupMode),
                       });
                     }
                   }}
                   onMouseLeave={() => onHoverPreview(null)}
                   onClick={() => {
-                    if (isLocked) return;
+                    if (isSingleBackupDisabled) return;
                     if (isSingleOffer && singleOffer) {
-                      if (swapOnly) {
+                      if (backupMode) {
+                        backupMode.onToggleBackup({ kind: 'course', key: singleOffer.offerKey });
+                      } else if (swapOnly) {
                         if (!isPicked) {
                           cardMarks.clearDismissCard(cardKey);
                           onSelectAdminPartner(
@@ -303,19 +344,21 @@ export function ExpandedClassPicker({
                     }
                   }}
                   className={`flex h-full w-full flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors duration-75 ${
-                    isLocked ? 'cursor-default opacity-70' : 'cursor-pointer'
+                    isSingleBackupDisabled ? 'cursor-default opacity-70' : 'cursor-pointer'
                   } ${
-                    isPicked
-                      ? 'border-brand bg-brand text-white shadow-2xs'
-                      : isDismissed
-                        ? 'border-line/70 bg-subtle/40 text-muted hover:border-line-strong'
-                        : isFocused
-                          ? 'border-brand bg-brand-soft/80 text-ink ring-1 ring-brand'
-                          : isStarred
-                            ? 'border-amber-300/90 bg-amber-50/45 text-ink hover:border-amber-400'
-                            : allConflict
-                              ? 'border-danger-border/80 bg-danger-soft/30 text-ink hover:border-danger hover:bg-danger-soft/55'
-                              : 'border-line bg-surface text-ink hover:border-brand hover:bg-brand-soft/45'
+                    isSingleBackedUp
+                      ? 'border-amber-500 bg-amber-500 text-white shadow-2xs'
+                      : isPicked
+                        ? 'border-brand bg-brand text-white shadow-2xs'
+                        : isDismissed
+                          ? 'border-line/70 bg-subtle/40 text-muted hover:border-line-strong'
+                          : isFocused
+                            ? 'border-brand bg-brand-soft/80 text-ink ring-1 ring-brand'
+                            : isStarred
+                              ? 'border-amber-300/90 bg-amber-50/45 text-ink hover:border-amber-400'
+                              : allConflict
+                                ? 'border-danger-border/80 bg-danger-soft/30 text-ink hover:border-danger hover:bg-danger-soft/55'
+                                : 'border-line bg-surface text-ink hover:border-brand hover:bg-brand-soft/45'
                   }`}
                 >
                   <div
@@ -337,7 +380,9 @@ export function ExpandedClassPicker({
                     ) : (
                       <span className="truncate font-bold leading-tight">{bucket.teacher}</span>
                     )}
-                    {isPicked ? (
+                    {isSingleBackedUp ? (
+                      <span className="shrink-0 text-[10px] font-bold">备选</span>
+                    ) : isPicked ? (
                       <Check className="h-3.5 w-3.5 shrink-0" />
                     ) : !isSingleOffer ? (
                       <ChevronDown
@@ -369,7 +414,7 @@ export function ExpandedClassPicker({
 
                   <div
                     className={`tabular-nums flex items-center justify-between gap-1.5 text-[11px] leading-tight ${
-                      isPicked
+                      isSingleBackedUp || isPicked
                         ? 'text-white/95'
                         : isDismissed
                           ? 'text-muted'
@@ -384,7 +429,7 @@ export function ExpandedClassPicker({
                     {placeText ? (
                       <span
                         className={`truncate text-right text-[10px] font-normal ${
-                          isPicked ? 'text-white/75' : 'text-muted'
+                          isSingleBackedUp || isPicked ? 'text-white/75' : 'text-muted'
                         }`}
                       >
                         {placeText}
@@ -510,6 +555,27 @@ export function ExpandedClassPicker({
                     const offerCardKey = `${itemId}|offer|${g.offerKey}`;
                     const isDismissed = !isPicked && cardMarks.dismissedCards.has(offerCardKey);
                     const isStarred = !isPicked && cardMarks.starredCards.has(offerCardKey);
+                    const offerBackupId = backupPrimaryId('course', g.offerKey);
+                    const isOfferPrimarySelf = Boolean(
+                      backupMode && offerBackupId === backupMode.primaryId,
+                    );
+                    const isOfferBackedUp = Boolean(
+                      backupMode && backupMode.existingBackupKeys.has(offerBackupId),
+                    );
+                    const isOfferFullBlocked = Boolean(
+                      backupMode && !isOfferBackedUp && !isOfferPrimarySelf && backupMode.isFull,
+                    );
+                    const isOfferConflictBlocked = Boolean(
+                      backupMode && !isOfferBackedUp && !isOfferPrimarySelf && hasConflict,
+                    );
+                    const isOfferAlreadyPicked = Boolean(
+                      backupMode && isPicked && !isOfferPrimarySelf,
+                    );
+                    const isOfferDisabled =
+                      isOfferPrimarySelf ||
+                      isOfferAlreadyPicked ||
+                      isOfferFullBlocked ||
+                      isOfferConflictBlocked;
 
                     return (
                       <div
@@ -520,7 +586,18 @@ export function ExpandedClassPicker({
                       >
                         <button
                           type="button"
-                          title={fullPlace || undefined}
+                          disabled={isOfferDisabled}
+                          title={
+                            isOfferConflictBlocked
+                              ? `与课表内其他主选课冲突：${g.conflicts.join('、')}`
+                              : isOfferAlreadyPicked
+                                ? '已在当前主课表中'
+                                : isOfferFullBlocked
+                                  ? '每门课最多设 3 个备选'
+                                  : isOfferPrimarySelf
+                                    ? '当前主选教学班'
+                                    : fullPlace || undefined
+                          }
                           onMouseEnter={() => {
                             if (g.sessions.some((s) => s.weekday > 0)) {
                               onHoverPreview({
@@ -531,12 +608,16 @@ export function ExpandedClassPicker({
                                 teacher: g.teacher,
                                 sessions: g.sessions,
                                 excludeOfferKeys,
+                                strictConflict: Boolean(backupMode),
                               });
                             }
                           }}
                           onMouseLeave={() => onHoverPreview(null)}
                           onClick={() => {
-                            if (swapOnly) {
+                            if (isOfferDisabled) return;
+                            if (backupMode) {
+                              backupMode.onToggleBackup({ kind: 'course', key: g.offerKey });
+                            } else if (swapOnly) {
                               if (!isPicked) {
                                 cardMarks.clearDismissCard(offerCardKey);
                                 onSelectAdminPartner(g.offerKey, g.sessions[0]?.rowId);
@@ -548,31 +629,41 @@ export function ExpandedClassPicker({
                               onSelectKey(g.offerKey, g.sessions[0]?.rowId, allowCross);
                             }
                           }}
-                          className={`flex h-full w-full flex-col justify-between gap-0.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors duration-75 cursor-pointer ${
-                            isPicked
-                              ? 'border-brand bg-brand text-white'
-                              : isDismissed
-                                ? 'border-line/70 bg-subtle/40 text-muted hover:border-line-strong'
-                                : isStarred
-                                  ? 'border-amber-300/90 bg-amber-50/45 text-ink hover:border-amber-400'
-                                  : hasConflict
-                                    ? 'border-danger-border bg-danger-soft/35 text-ink hover:border-danger'
-                                    : 'border-line bg-subtle/50 text-ink hover:border-brand hover:bg-brand-soft/45'
+                          className={`flex h-full w-full flex-col justify-between gap-0.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors duration-75 ${
+                            isOfferDisabled ? 'cursor-default opacity-70' : 'cursor-pointer'
+                          } ${
+                            isOfferBackedUp
+                              ? 'border-amber-500 bg-amber-500 text-white'
+                              : isPicked
+                                ? 'border-brand bg-brand text-white'
+                                : isDismissed
+                                  ? 'border-line/70 bg-subtle/40 text-muted hover:border-line-strong'
+                                  : isStarred
+                                    ? 'border-amber-300/90 bg-amber-50/45 text-ink hover:border-amber-400'
+                                    : hasConflict
+                                      ? 'border-danger-border bg-danger-soft/35 text-ink hover:border-danger'
+                                      : 'border-line bg-subtle/50 text-ink hover:border-brand hover:bg-brand-soft/45'
                           }`}
                         >
                           <div
                             className={`flex items-center justify-between gap-1 ${
-                              !isPicked ? 'pr-9' : ''
+                              !isPicked && !backupMode ? 'pr-9' : ''
                             }`}
                           >
                             <span
                               className={`tabular-nums truncate font-semibold ${
-                                isPicked ? 'text-white' : isDismissed ? 'text-muted' : 'text-brand'
+                                isOfferBackedUp || isPicked
+                                  ? 'text-white'
+                                  : isDismissed
+                                    ? 'text-muted'
+                                    : 'text-brand'
                               }`}
                             >
                               {compactPeriodText(g.sessions)}
                             </span>
-                            {isPicked ? (
+                            {isOfferBackedUp ? (
+                              <span className="shrink-0 text-[10px] font-bold">备选</span>
+                            ) : isPicked ? (
                               <Check className="h-3.5 w-3.5 shrink-0" />
                             ) : hasConflict ? (
                               <span
@@ -591,14 +682,14 @@ export function ExpandedClassPicker({
                           </div>
                           <div
                             className={`truncate text-[10px] ${
-                              isPicked ? 'text-white/85' : 'text-muted'
+                              isOfferBackedUp || isPicked ? 'text-white/85' : 'text-muted'
                             }`}
                           >
                             {placeShort || g.campus || '—'}
                           </div>
                         </button>
 
-                        {!isPicked ? (
+                        {!isPicked && !backupMode ? (
                           <CardActionButtons
                             isStarred={isStarred}
                             isDismissed={isDismissed}

@@ -93,6 +93,11 @@ export interface PriorProgressPatch {
   readonly completedModules?: readonly string[];
 }
 
+export interface BackupTarget {
+  readonly kind: 'course' | 'general';
+  readonly key: string;
+}
+
 export interface UserStateSnapshot {
   readonly week: number;
   readonly creditLimit?: number;
@@ -104,13 +109,16 @@ export interface UserStateSnapshot {
   readonly hiddenPendingRowIds: readonly string[];
   readonly pendingKeys: readonly string[];
   readonly selectedMooc: readonly string[];
+  readonly backups?: Readonly<Record<string, readonly BackupTarget[]>>;
   readonly done: readonly DoneCourse[];
   readonly req: Readonly<Record<string, number>>;
 }
 
-export interface UserState extends Omit<UserStateSnapshot, 'creditLimit' | 'lockedKeys'> {
+export interface UserState
+  extends Omit<UserStateSnapshot, 'creditLimit' | 'lockedKeys' | 'backups'> {
   readonly creditLimit: number;
   readonly lockedKeys: readonly string[];
+  readonly backups: Readonly<Record<string, readonly BackupTarget[]>>;
   readonly priorExternalOnlineCredits: number;
   readonly priorSchoolMoocCredits: number;
   readonly completedModules: readonly string[];

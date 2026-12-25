@@ -22,10 +22,11 @@ import {
   rowMatchesClassQuery,
   rowMatchesGradeMajorQuery,
 } from './classMatch';
-import { DEFAULT_BLOCKS, DEFAULT_CREDIT_LIMIT } from './constants';
+import { DEFAULT_BLOCKS, DEFAULT_CREDIT_LIMIT, MAX_BACKUPS_PER_COURSE } from './constants';
 import { courseIdentity, isAmbiguousSameCourseGroup, teachingClassKey } from './courseMeta';
 import { norm, uniq } from './format';
 import type {
+  BackupTarget,
   CandidateFilters,
   ClassEntry,
   CourseDataset,
@@ -68,6 +69,7 @@ export function createDefaultState(): UserState {
     hiddenPendingRowIds: [],
     pendingKeys: [],
     selectedMooc: [],
+    backups: {},
     done: [],
     req: {},
     priorExternalOnlineCredits: 0,
@@ -75,6 +77,51 @@ export function createDefaultState(): UserState {
     completedModules: [],
     history: [],
   };
+}
+
+export function backupPrimaryId(kind: 'course' | 'general', key: string): string {
+  return `${kind}:${key}`;
+}
+
+export function parseBackupPrimaryId(primaryId: string): BackupTarget | null {
+  if (primaryId.startsWith('course:')) {
+    const key = primaryId.slice('course:'.length);
+    return key ? { kind: 'course', key } : null;
+  }
+  if (primaryId.startsWith('general:')) {
+    const key = primaryId.slice('general:'.length);
+    return key ? { kind: 'general', key } : null;
+  }
+  return null;
+}
+
+function cloneBackups(
+  backups: Readonly<Record<string, readonly BackupTarget[]>>,
+): Record<string, BackupTarget[]> {
+  const out: Record<string, BackupTarget[]> = {};
+  for (const [k, list] of Object.entries(backups)) {
+    if (list.length > 0) {
+      out[k] = list.map((item) => ({ kind: item.kind, key: item.key }));
+    }
+  }
+  return out;
+}
+
+export function pruneOrphanBackups(
+  backups: Readonly<Record<string, readonly BackupTarget[]>>,
+  selectedKeys: readonly string[],
+  selectedMooc: readonly string[],
+): Record<string, BackupTarget[]> {
+  const validPrimaries = new Set<string>([
+    ...selectedKeys.map((k) => backupPrimaryId('course', k)),
+    ...selectedMooc.map((g) => backupPrimaryId('general', g)),
+  ]);
+  const out: Record<string, BackupTarget[]> = {};
+  for (const [primaryId, list] of Object.entries(backups)) {
+    if (!validPrimaries.has(primaryId) || list.length === 0) continue;
+    out[primaryId] = list.map((item) => ({ kind: item.kind, key: item.key }));
+  }
+  return out;
 }
 
 export function takeSnapshot(state: UserState): UserStateSnapshot {
@@ -89,6 +136,7 @@ export function takeSnapshot(state: UserState): UserStateSnapshot {
     hiddenPendingRowIds: [...state.hiddenPendingRowIds],
     pendingKeys: [...state.pendingKeys],
     selectedMooc: [...state.selectedMooc],
+    backups: cloneBackups(state.backups),
     done: state.done.map((d) => ({ ...d })),
     req: { ...state.req },
   };
@@ -735,10 +783,12 @@ export function applyLoadClass(
     ? uniq([...state.lockedKeys.filter((k) => keepSet.has(k)), ...keys])
     : keys;
 
+  const nextSelectedKeys = append ? uniq([...keep, ...keys]) : keys;
+
   return {
     ...nextBase,
     lockedKeys: nextLocked,
-    selectedKeys: append ? uniq([...keep, ...keys]) : keys,
+    selectedKeys: nextSelectedKeys,
     pendingKeys: uniq([...(append ? keepPending : []), ...pending]),
     selectedRowIds: append
       ? state.selectedRowIds.filter((id) => {
@@ -747,6 +797,7 @@ export function applyLoadClass(
         })
       : [],
     hiddenPendingRowIds: append ? state.hiddenPendingRowIds : [],
+    backups: append ? pruneOrphanBackups(state.backups, nextSelectedKeys, state.selectedMooc) : {},
   };
 }
 
@@ -778,13 +829,15 @@ export function applySelectKey(
   const rowIds = picked ? groupRows.map((x) => String(x.id)) : [];
   const keys = picked ? uniq(groupRows.map((x) => x.offerKey)) : [offerKey];
 
+  const nextSelectedKeys = uniq([
+    ...dropExclusiveFrom(dataset, state.selectedKeys, base, state.lockedKeys),
+    ...keys,
+  ]);
+
   return {
     ...state,
     history: pushUndo(state),
-    selectedKeys: uniq([
-      ...dropExclusiveFrom(dataset, state.selectedKeys, base, state.lockedKeys),
-      ...keys,
-    ]),
+    selectedKeys: nextSelectedKeys,
     selectedRowIds: uniq([
       ...dropRowIdsForExclusive(dataset, state.selectedRowIds, base, state.lockedKeys),
       ...rowIds,
@@ -796,6 +849,7 @@ export function applySelectKey(
       state.lockedKeys,
     ),
     pendingKeys: dropExclusiveFrom(dataset, state.pendingKeys, base, state.lockedKeys),
+    backups: pruneOrphanBackups(state.backups, nextSelectedKeys, state.selectedMooc),
   };
 }
 
@@ -811,13 +865,14 @@ export function applyAddKey(
   if (!allowCrossScope && !offerAllowedForActiveClass(next, state, EMPTY_FILTERS, unlockedIds)) {
     return state;
   }
+  const nextSelectedKeys = uniq([
+    ...dropExclusiveFrom(dataset, state.selectedKeys, next, state.lockedKeys),
+    offerKey,
+  ]);
   return {
     ...state,
     history: pushUndo(state),
-    selectedKeys: uniq([
-      ...dropExclusiveFrom(dataset, state.selectedKeys, next, state.lockedKeys),
-      offerKey,
-    ]),
+    selectedKeys: nextSelectedKeys,
     pendingKeys: dropExclusiveFrom(dataset, state.pendingKeys, next, state.lockedKeys),
     selectedRowIds: dropRowIdsForExclusive(dataset, state.selectedRowIds, next, state.lockedKeys),
     hiddenPendingRowIds: dropRowIdsForExclusive(
@@ -826,6 +881,7 @@ export function applyAddKey(
       next,
       state.lockedKeys,
     ),
+    backups: pruneOrphanBackups(state.backups, nextSelectedKeys, state.selectedMooc),
   };
 }
 
@@ -837,20 +893,24 @@ export function applyRemoveKey(
   if (state.lockedKeys.includes(offerKey)) return state;
   const base = dataset.offerMap.get(offerKey);
   if (!base) {
+    const nextSelectedKeys = state.selectedKeys.filter((x) => x !== offerKey);
     return {
       ...state,
       history: pushUndo(state),
-      selectedKeys: state.selectedKeys.filter((x) => x !== offerKey),
+      selectedKeys: nextSelectedKeys,
+      backups: pruneOrphanBackups(state.backups, nextSelectedKeys, state.selectedMooc),
     };
   }
   const id = courseIdentity(base);
+  const nextSelectedKeys = dropCourseFrom(dataset, state.selectedKeys, id);
   return {
     ...state,
     history: pushUndo(state),
-    selectedKeys: dropCourseFrom(dataset, state.selectedKeys, id),
+    selectedKeys: nextSelectedKeys,
     selectedRowIds: dropRowIdsForCourse(dataset, state.selectedRowIds, id),
     pendingKeys: dropCourseFrom(dataset, state.pendingKeys, id),
     hiddenPendingRowIds: dropRowIdsForCourse(dataset, state.hiddenPendingRowIds, id),
+    backups: pruneOrphanBackups(state.backups, nextSelectedKeys, state.selectedMooc),
   };
 }
 
@@ -874,18 +934,60 @@ export function applyRemoveSelectedRow(
     (x) => courseIdentity(dataset.offerMap.get(x.offerKey)) === id,
   );
   const rest = current.filter((x) => !removeIds.has(String(x.id)));
+  const nextSelectedKeys = uniq([
+    ...dropCourseFrom(dataset, state.selectedKeys, id),
+    ...rest.map((x) => x.offerKey),
+  ]);
 
   return {
     ...state,
     history: pushUndo(state),
-    selectedKeys: uniq([
-      ...dropCourseFrom(dataset, state.selectedKeys, id),
-      ...rest.map((x) => x.offerKey),
-    ]),
+    selectedKeys: nextSelectedKeys,
     selectedRowIds: uniq([
       ...dropRowIdsForCourse(dataset, state.selectedRowIds, id),
       ...rest.map((x) => String(x.id)),
     ]),
+    backups: pruneOrphanBackups(state.backups, nextSelectedKeys, state.selectedMooc),
+  };
+}
+
+export function applyAddBackup(
+  state: UserState,
+  primaryId: string,
+  target: BackupTarget,
+): UserState {
+  if (backupPrimaryId(target.kind, target.key) === primaryId) return state;
+  const existing = state.backups[primaryId] ?? [];
+  if (existing.length >= MAX_BACKUPS_PER_COURSE) return state;
+  if (existing.some((b) => b.kind === target.kind && b.key === target.key)) return state;
+  const nextBackups = cloneBackups(state.backups);
+  nextBackups[primaryId] = [...existing, { kind: target.kind, key: target.key }];
+  return {
+    ...state,
+    history: pushUndo(state),
+    backups: nextBackups,
+  };
+}
+
+export function applyRemoveBackup(
+  state: UserState,
+  primaryId: string,
+  target: BackupTarget,
+): UserState {
+  const existing = state.backups[primaryId];
+  if (!existing?.length) return state;
+  const filtered = existing.filter((b) => !(b.kind === target.kind && b.key === target.key));
+  if (filtered.length === existing.length) return state;
+  const nextBackups = cloneBackups(state.backups);
+  if (filtered.length > 0) {
+    nextBackups[primaryId] = filtered;
+  } else {
+    delete nextBackups[primaryId];
+  }
+  return {
+    ...state,
+    history: pushUndo(state),
+    backups: nextBackups,
   };
 }
 
@@ -896,6 +998,7 @@ export function applyUndo(state: UserState): UserState {
     ...prev,
     creditLimit: prev.creditLimit ?? state.creditLimit,
     lockedKeys: prev.lockedKeys ?? state.lockedKeys,
+    backups: prev.backups ? cloneBackups(prev.backups) : {},
     priorExternalOnlineCredits: state.priorExternalOnlineCredits,
     priorSchoolMoocCredits: state.priorSchoolMoocCredits,
     completedModules: state.completedModules,

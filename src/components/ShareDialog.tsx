@@ -4,7 +4,7 @@ import { fmtCredit } from '@/domain/format';
 import {
   buildSelectionSummary,
   formatCourseCode,
-  type SelectionEntry,
+  type SelfPickedEntry,
   type SwappedAdminEntry,
 } from '@/domain/selectionSummary';
 import { selectedStats } from '@/domain/selector';
@@ -55,7 +55,7 @@ function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
 function renderShareCanvas(
   state: UserState,
   stats: ReturnType<typeof selectedStats>,
-  selfPicked: readonly SelectionEntry[],
+  selfPicked: readonly SelfPickedEntry[],
   swappedAdmin: readonly SwappedAdminEntry[],
 ): HTMLCanvasElement | null {
   const scale = 2;
@@ -63,15 +63,22 @@ function renderShareCanvas(
   const padX = 28;
   const cardPad = 18;
   const itemHeight = 68;
+  const backupRowH = 24;
+  const backupExtraPad = 10;
   const swapItemHeight = 90;
   const sectionHeaderH = 30;
   const footerH = 36;
   const headerH = 82;
 
+  const selfCardHeight = (item: SelfPickedEntry): number =>
+    itemHeight + (item.backups.length > 0 ? backupExtraPad + item.backups.length * backupRowH : 0);
+
   const swapSectionH =
     swappedAdmin.length > 0 ? sectionHeaderH + swappedAdmin.length * swapItemHeight + 14 : 0;
   const selfSectionH =
-    selfPicked.length > 0 ? sectionHeaderH + selfPicked.length * itemHeight + 14 : 0;
+    selfPicked.length > 0
+      ? sectionHeaderH + selfPicked.reduce((sum, item) => sum + selfCardHeight(item), 0) + 14
+      : 0;
   const height = Math.max(220, headerH + swapSectionH + selfSectionH + footerH + 24);
 
   const canvas = document.createElement('canvas');
@@ -202,7 +209,8 @@ function renderShareCanvas(
     y += sectionHeaderH;
 
     for (const item of selfPicked) {
-      roundRect(ctx, padX, y, width - padX * 2, itemHeight - 8, 10);
+      const cardTotalH = selfCardHeight(item);
+      roundRect(ctx, padX, y, width - padX * 2, cardTotalH - 8, 10);
       ctx.fillStyle = '#f5f4f0';
       ctx.fill();
 
@@ -233,7 +241,46 @@ function renderShareCanvas(
       const maxMetaW = width - padX * 2 - (cardPad - 4) * 2 - (codeW > 0 ? codeW + 14 : 0);
       ctx.fillText(truncateText(ctx, meta, maxMetaW), padX + cardPad - 4, y + 44);
 
-      y += itemHeight;
+      if (item.backups.length > 0) {
+        ctx.strokeStyle = '#e7e5e4';
+        ctx.beginPath();
+        ctx.moveTo(padX + cardPad - 4, y + 56);
+        ctx.lineTo(width - padX - cardPad + 4, y + 56);
+        ctx.stroke();
+
+        for (let i = 0; i < item.backups.length; i++) {
+          const b = item.backups[i];
+          const by = y + 75 + i * backupRowH;
+
+          // Backup index badge
+          const badgeText = `备${i + 1}`;
+          roundRect(ctx, padX + cardPad - 4, by - 12, 26, 16, 4);
+          ctx.fillStyle = '#fef3c7';
+          ctx.fill();
+          ctx.fillStyle = '#b45309';
+          ctx.font = `700 10.5px ${fontStack}`;
+          ctx.fillText(badgeText, padX + cardPad + 1, by - 1);
+
+          const bCodeStr = formatCourseCode(b.code, b.classCode);
+          let bCodeW = 0;
+          if (bCodeStr) {
+            ctx.fillStyle = '#2563eb';
+            ctx.font = `600 12px ${monoStack}`;
+            bCodeW = ctx.measureText(bCodeStr).width;
+            ctx.fillText(bCodeStr, width - padX - cardPad + 4 - bCodeW, by);
+          }
+
+          const bTitle = b.option ? `${b.name}（${b.option}）` : b.name;
+          const bMeta = [bTitle, b.teacher, b.time].filter(Boolean).join(' · ');
+          ctx.fillStyle = '#57534e';
+          ctx.font = `500 11.5px ${fontStack}`;
+          const maxBackupW =
+            width - padX * 2 - (cardPad - 4) * 2 - 34 - (bCodeW > 0 ? bCodeW + 14 : 0);
+          ctx.fillText(truncateText(ctx, bMeta, maxBackupW), padX + cardPad + 28, by);
+        }
+      }
+
+      y += cardTotalH;
     }
 
     y += 10;

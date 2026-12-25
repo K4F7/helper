@@ -1,5 +1,15 @@
 import { findSessionConflicts, type selectedRows } from '@/domain/selector';
-import type { CandidateItem, SessionPart } from '@/domain/types';
+import type { BackupTarget, CandidateItem, SessionPart } from '@/domain/types';
+
+export interface BackupPickingContext {
+  readonly primaryId: string;
+  readonly primaryOfferKey: string | null;
+  readonly primaryName: string;
+  readonly primaryCredit: number;
+  readonly existingBackupKeys: ReadonlySet<string>;
+  readonly isFull: boolean;
+  readonly onToggleBackup: (target: BackupTarget) => void;
+}
 
 export interface TimetablePreview {
   readonly code: string;
@@ -9,6 +19,7 @@ export interface TimetablePreview {
   readonly teacher: string;
   readonly sessions: readonly SessionPart[];
   readonly excludeOfferKeys?: readonly string[];
+  readonly strictConflict?: boolean;
 }
 
 export interface GroupedOfferRow {
@@ -98,6 +109,7 @@ export function groupByOffer(
   pickedRows: ReturnType<typeof selectedRows>,
   mainCampus: string,
   lockedSet: ReadonlySet<string>,
+  strictConflict = false,
 ): GroupedOfferRow[] {
   const map = new Map<
     string,
@@ -121,13 +133,19 @@ export function groupByOffer(
 
   return [...map.values()].map((g) => ({
     ...g,
-    conflicts: findSessionConflicts(pickedRows, g.sessions, {
-      offerKey: g.offerKey,
-      code: item.code,
-      name: item.name,
-      block: item.block,
-      lockedKeys: lockedSet,
-    }),
+    conflicts: findSessionConflicts(
+      pickedRows,
+      g.sessions,
+      strictConflict
+        ? undefined
+        : {
+            offerKey: g.offerKey,
+            code: item.code,
+            name: item.name,
+            block: item.block,
+            lockedKeys: lockedSet,
+          },
+    ),
     isCrossCampus: Boolean(mainCampus && g.campus && g.campus !== mainCampus),
     isEarlyEight: g.sessions.some((s) => s.weekday > 0 && s.start === 1),
   }));

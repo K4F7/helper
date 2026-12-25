@@ -9,12 +9,16 @@ import {
 import { conflictWarnings, crossCampusWarnings, currentConflictKeys } from '@/domain/risks';
 import { buildSelectionSummary } from '@/domain/selectionSummary';
 import {
+  applyAddBackup,
+  applyRemoveBackup,
+  applyRemoveKey,
   applyUndo,
+  backupPrimaryId,
   buildIndexedDataset,
   createDefaultState,
   selectedStats,
 } from '@/domain/selector';
-import type { CourseDataset, ScheduleRow } from '@/domain/types';
+import type { CourseDataset, ScheduleRow, UserState } from '@/domain/types';
 
 function makeRow(
   overrides: Partial<ScheduleRow> & { id: number | string; offerKey: string },
@@ -382,5 +386,109 @@ describe('selectedStats', () => {
     expect(summary.droppedAdmin.map((x) => x.name)).toEqual(['必修课B']);
     expect(summary.swappedAdmin).toEqual([]);
     expect(summary.selfPicked).toEqual([]);
+  });
+
+  it('supports adding up to 3 backups per self-picked course, removing, undoing, and pruning on drop', () => {
+    const dataset = buildIndexedDataset({
+      blocks: ['公共任选课'],
+      classes: [{ name: '示例251', count: 1 }],
+      generalCourses: [
+        {
+          gid: 'g-bak',
+          block: '公共任选课',
+          code: '1500000001',
+          name: '备选网课',
+          owner: '本校',
+          credit: 2,
+          online: true,
+          forGrade24: true,
+          searchText: '备选网课',
+        },
+      ],
+      schedule: [
+        makeRow({
+          id: 1,
+          offerKey: 'self-main',
+          code: 'E1',
+          name: '主选公选',
+          category: '公共任选课',
+          block: '公共任选课',
+          type: 'open',
+          adminClass: '',
+          classText: '',
+        }),
+        makeRow({
+          id: 2,
+          offerKey: 'bak-1',
+          code: 'E2',
+          name: '备选一',
+          category: '公共任选课',
+          block: '公共任选课',
+          type: 'open',
+          adminClass: '',
+          classText: '',
+        }),
+        makeRow({
+          id: 3,
+          offerKey: 'bak-2',
+          code: 'E3',
+          name: '备选二',
+          category: '公共任选课',
+          block: '公共任选课',
+          type: 'open',
+          adminClass: '',
+          classText: '',
+        }),
+        makeRow({
+          id: 4,
+          offerKey: 'bak-4',
+          code: 'E4',
+          name: '备选四',
+          category: '公共任选课',
+          block: '公共任选课',
+          type: 'open',
+          adminClass: '',
+          classText: '',
+        }),
+      ],
+    });
+
+    const primaryId = backupPrimaryId('course', 'self-main');
+    let state: UserState = {
+      ...createDefaultState(),
+      currentClass: '示例251',
+      selectedKeys: ['self-main'],
+    };
+
+    // Self-backup ignored
+    state = applyAddBackup(state, primaryId, { kind: 'course', key: 'self-main' });
+    expect(state.backups[primaryId]).toBeUndefined();
+
+    // Add 3 backups (course + general)
+    state = applyAddBackup(state, primaryId, { kind: 'course', key: 'bak-1' });
+    state = applyAddBackup(state, primaryId, { kind: 'course', key: 'bak-1' }); // duplicate ignored
+    state = applyAddBackup(state, primaryId, { kind: 'course', key: 'bak-2' });
+    state = applyAddBackup(state, primaryId, { kind: 'general', key: 'g-bak' });
+    // 4th backup capped at 3
+    state = applyAddBackup(state, primaryId, { kind: 'course', key: 'bak-4' });
+    expect(state.backups[primaryId]).toHaveLength(3);
+
+    const summary = buildSelectionSummary(dataset, state);
+    expect(summary.selfPicked).toHaveLength(1);
+    expect(summary.selfPicked[0].backups.map((b) => b.name)).toEqual([
+      '备选一',
+      '备选二',
+      '备选网课',
+    ]);
+
+    // Remove one backup and undo
+    const afterRemove = applyRemoveBackup(state, primaryId, { kind: 'course', key: 'bak-2' });
+    expect(afterRemove.backups[primaryId]).toHaveLength(2);
+    const afterUndo = applyUndo(afterRemove);
+    expect(afterUndo.backups[primaryId]).toHaveLength(3);
+
+    // Dropping primary prunes its backups
+    const afterDrop = applyRemoveKey(dataset, state, 'self-main');
+    expect(afterDrop.backups[primaryId]).toBeUndefined();
   });
 });
