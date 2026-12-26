@@ -1,5 +1,10 @@
 import { baseMajorName, parseClassMeta, splitClassTokens } from './classMatch';
-import { EQUIVALENT_COURSE_PAIRS, MAJOR_CHOICE_BLOCKS, OPEN_CHOICE_BLOCKS } from './constants';
+import {
+  EQUIVALENT_COURSE_PAIRS,
+  FIXED_ELECTIVE_MODULE_TARGET_CREDIT,
+  MAJOR_CHOICE_BLOCKS,
+  OPEN_CHOICE_BLOCKS,
+} from './constants';
 import { SEMESTER_CONFIG } from './semesterConfig';
 import type { CandidateItem, CourseOffering, GeneralCourse, ScheduleRow } from './types';
 
@@ -62,14 +67,26 @@ export interface ElectiveDimensionOption {
   readonly block: string;
   readonly short: string;
   readonly group: 'major' | 'general';
+  readonly fixedTarget?: number;
 }
 
-/** 7 个培养方案选修凑分维度（3 项专业/外语选修 + 4 项通识选修模块） */
+/** 7 个培养方案选修凑分维度（3 项专业/外语选修 + 4 项通识选修模块；其中公共外语与通识四模块固定各 2 分） */
 export const ELECTIVE_DIMENSION_OPTIONS: ReadonlyArray<ElectiveDimensionOption> = [
   { block: '专业方向选修课', short: '专业选修', group: 'major' },
   { block: '学科开放选修课', short: '学科开放', group: 'major' },
-  { block: '公共外语选修课', short: '公共外语', group: 'major' },
-  ...GENERAL_MODULE_OPTIONS.map((item): ElectiveDimensionOption => ({ ...item, group: 'general' })),
+  {
+    block: '公共外语选修课',
+    short: '公共外语',
+    group: 'major',
+    fixedTarget: FIXED_ELECTIVE_MODULE_TARGET_CREDIT,
+  },
+  ...GENERAL_MODULE_OPTIONS.map(
+    (item): ElectiveDimensionOption => ({
+      ...item,
+      group: 'general',
+      fixedTarget: FIXED_ELECTIVE_MODULE_TARGET_CREDIT,
+    }),
+  ),
 ];
 
 /** 第一轮「培养方案课」顶部维度筛选胶囊（仅渲染本班实际有课的项） */
@@ -253,6 +270,12 @@ export function isRequiredCourse(row: Pick<ScheduleRow, 'category'>): boolean {
   return cat.includes('必修') && !cat.includes('选修') && !cat.includes('任选');
 }
 
+export function stripCourseTagFlags(text: string | undefined): string {
+  return String(text || '')
+    .replace(/(?:辅修|主干|思政)\+/g, '')
+    .trim();
+}
+
 export function isMinorTextRow(
   row: Partial<
     Pick<
@@ -267,17 +290,19 @@ export function isMinorTextRow(
     >
   >,
 ): boolean {
-  const text = [
-    row.category,
-    row.className,
-    row.classGroup,
-    row.mainClass,
-    row.groupName,
-    row.adminClass,
-    row.classText,
-  ]
-    .map((x) => String(x || ''))
-    .join(' ');
+  const text = stripCourseTagFlags(
+    [
+      row.category,
+      row.className,
+      row.classGroup,
+      row.mainClass,
+      row.groupName,
+      row.adminClass,
+      row.classText,
+    ]
+      .map((x) => String(x || ''))
+      .join(' '),
+  );
   return /辅修/.test(text);
 }
 
@@ -330,6 +355,20 @@ export function hasTimedRows(rows: readonly ScheduleRow[]): boolean {
   return rows.some((r) => Number(r.weekday) > 0 && Number(r.start) > 0 && Number(r.end) > 0);
 }
 
+/** 判断排课行是否具有真实线下物理校区出席（排除网课、线上国安及无时间无教室的实践/指导占位行） */
+export function isPhysicalCampusRow(r: ScheduleRow): boolean {
+  if (!r.campus?.trim()) return false;
+  if (
+    isSchoolMoocCode(r.code) ||
+    isExternalOnlineCode(r.code) ||
+    String(r.code || '').trim() === SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode ||
+    isOnlineRows([r])
+  ) {
+    return false;
+  }
+  return (r.weekday >= 1 && r.weekday <= 7 && r.start > 0 && r.end > 0) || Boolean(r.place?.trim());
+}
+
 /** 判断排课行是否属于辅修班（显式标注「辅修」或漏标的大合班跨专业辅修必修课） */
 export function isMinorCourseRow(
   row: Pick<
@@ -380,9 +419,9 @@ export function rowOptionLabel(
 ): string {
   if (isMinorCourseRow(row)) return '辅修班';
   if (!isPeRow(row)) return '';
-  const className = String(row.className || '').trim();
+  const className = stripCourseTagFlags(row.className);
   if (className && !/辅修/.test(className)) return className;
-  const text = String(row.classText || '').trim();
+  const text = stripCourseTagFlags(row.classText);
   const match = text.match(/^([^\s,，;；]+)/);
   return match ? match[1] : '';
 }
@@ -394,10 +433,10 @@ export function optionLabel(
   if (rows.length > 0 && rows.every((r) => isMinorCourseRow(r))) {
     return '辅修班';
   }
-  const firstClassName = String(rows[0]?.className || '').trim();
+  const firstClassName = stripCourseTagFlags(rows[0]?.className);
   if (String(offering.name || '').includes('体育')) {
     if (firstClassName) return firstClassName;
-    const text = String(rows[0]?.classText || '').trim();
+    const text = stripCourseTagFlags(rows[0]?.classText);
     const match = text.match(/^([^\s,，;；]+)/);
     return match ? match[1] : '体育项目';
   }

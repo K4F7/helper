@@ -126,11 +126,8 @@ export interface CreditDimensionRow {
   readonly block: string;
   readonly short: string;
   readonly group: 'major' | 'general';
-  readonly prior: number;
   readonly current: number;
-  readonly total: number;
   readonly required: number | null;
-  readonly remaining: number;
   readonly satisfied: boolean;
 }
 
@@ -198,24 +195,17 @@ export function computeCreditDimensionLedger(
 
   let electiveCurrentTotal = 0;
   const rows: CreditDimensionRow[] = ELECTIVE_DIMENSION_OPTIONS.map((opt) => {
-    const prior = Math.max(0, Number(state.priorDimensionCredits[opt.block]) || 0);
     const current = currentByBlock.get(opt.block) || 0;
     electiveCurrentTotal += current;
-    const total = prior + current;
-    const rawReq = Number(state.targetDimensionCredits[opt.block]);
-    const required = Number.isFinite(rawReq) && rawReq > 0 ? rawReq : null;
-    const remaining = required !== null ? Math.max(0, required - total) : 0;
-    const manualDone = opt.group === 'general' && state.completedModules.includes(opt.block);
-    const satisfied = manualDone || (required !== null && total + 1e-6 >= required);
+    const required = opt.fixedTarget ?? null;
+    const manualDone = required !== null && state.completedModules.includes(opt.block);
+    const satisfied = manualDone || (required !== null && current + 1e-6 >= required);
     return {
       block: opt.block,
       short: opt.short,
       group: opt.group,
-      prior,
       current,
-      total,
       required,
-      remaining,
       satisfied,
     };
   });

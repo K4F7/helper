@@ -1,7 +1,13 @@
-import { inferRowType, normalizeBlocks, rowBlock } from '@/domain/classification';
+import {
+  inferRowType,
+  isExternalOnlineCode,
+  normalizeBlocks,
+  rowBlock,
+} from '@/domain/classification';
 import { collectPhantomClassMap } from '@/domain/classMatch';
 import { DEFAULT_BLOCKS } from '@/domain/constants';
 import { norm } from '@/domain/format';
+import { SEMESTER_CONFIG } from '@/domain/semesterConfig';
 import {
   type ClassEntry,
   type CourseDataset,
@@ -51,6 +57,17 @@ type HeaderField = keyof typeof HEADER_ALIASES;
 
 function cellStr(value: unknown): string {
   return String(value ?? '').trim();
+}
+
+function normalizeCampus(raw: string, code: string): string {
+  const trimmedCode = code.trim();
+  if (
+    isExternalOnlineCode(trimmedCode) ||
+    trimmedCode === SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode
+  ) {
+    return '';
+  }
+  return raw.trim().replace(/(蛟桥|麦庐|枫林)园校区$/, '$1校区');
 }
 
 function parseCourseCell(rawCourse: string, explicitCode: string): { code: string; name: string } {
@@ -334,7 +351,7 @@ export function parseWorkbookToDataset(
     const teacher = get(rawRow, 'teacher');
     const otherTeachers = get(rawRow, 'otherTeachers');
     const adminClass = get(rawRow, 'adminClass');
-    const campus = get(rawRow, 'campus');
+    const campus = normalizeCampus(get(rawRow, 'campus'), code);
     const rawBlock = get(rawRow, 'block');
     const classText = [className, adminClass].filter(Boolean).join(' ');
 
@@ -358,6 +375,7 @@ export function parseWorkbookToDataset(
 
     for (const session of fallbackSessions) {
       const baseRow = {
+        code,
         category,
         block: rawBlock,
         name,

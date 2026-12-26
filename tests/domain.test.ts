@@ -5,6 +5,7 @@ import {
   selectedSchoolMoocCredits,
   workflowCandidates,
 } from '@/domain/candidates';
+import { isMinorTextRow, rowOptionLabel } from '@/domain/classification';
 import { assignBlockStacks } from '@/domain/courseMeta';
 import { computeCreditDimensionLedger } from '@/domain/creditDimensions';
 import {
@@ -33,7 +34,10 @@ import {
   inferMoocRowCampus,
   isFreshmanRegularUndergradClass,
   isYukeClass,
+  primaryCampusForState,
   pruneStaleMajorElectiveSelections,
+  reconcileStateForDataset,
+  resolveClassInput,
   selectedRows,
   selectedStats,
 } from '@/domain/selector';
@@ -1816,22 +1820,27 @@ describe('262 official course-selection rules alignment', () => {
     state = {
       ...state,
       selectedMooc: ['g-art', 'g-open'],
-      priorDimensionCredits: { 专业方向选修课: 4 },
-      targetDimensionCredits: { 专业方向选修课: 10, 美育选修: 2 },
+      completedModules: ['公共外语选修课'],
     };
 
     const ledger = computeCreditDimensionLedger(dataset, state);
     const byBlock = new Map(ledger.rows.map((r) => [r.block, r]));
 
-    // 专业方向选修课: major-lim(2) + macro-242 via own-class priority(3) + industry-241(1) = 6; prior 4 => total 10 / 10 satisfied!
+    // 专业方向选修课: major-lim(2) + macro-242 via own-class priority(3) + industry-241(1) = 6 (no fixed target)
     expect(byBlock.get('专业方向选修课')?.current).toBe(6);
-    expect(byBlock.get('专业方向选修课')?.total).toBe(10);
-    expect(byBlock.get('专业方向选修课')?.satisfied).toBe(true);
+    expect(byBlock.get('专业方向选修课')?.required).toBeNull();
     // 学科开放选修课: 0 (macro-242 attributed to own-class 专业方向选修课, fin-cross isolated)
     expect(byBlock.get('学科开放选修课')?.current).toBe(0);
-    // 美育选修: g-art(2) => 2 / 2 satisfied
+    // 公共外语选修课: fixed target 2, manually marked in completedModules => satisfied
+    expect(byBlock.get('公共外语选修课')?.required).toBe(2);
+    expect(byBlock.get('公共外语选修课')?.satisfied).toBe(true);
+    // 美育选修: g-art(2) => auto-satisfied against fixed target 2
     expect(byBlock.get('美育选修')?.current).toBe(2);
+    expect(byBlock.get('美育选修')?.required).toBe(2);
     expect(byBlock.get('美育选修')?.satisfied).toBe(true);
+    // 历史政治: fixed target 2, current 0 and not marked => not satisfied
+    expect(byBlock.get('历史、政治与社会选修')?.required).toBe(2);
+    expect(byBlock.get('历史、政治与社会选修')?.satisfied).toBe(false);
 
     // Non-elective reconciliation buckets
     expect(ledger.requiredAndPeCredits).toBe(4); // req-preset(3) + guoan-mis(1)
@@ -1876,5 +1885,376 @@ describe('262 official course-selection rules alignment', () => {
     expect(shouldRefreshRemoteDataset(localExcel, remoteFresh)).toBe(false);
     expect(shouldRefreshRemoteDataset(localJson, remoteFresh)).toBe(false);
     expect(shouldRefreshRemoteDataset(localEmpty, remoteFresh)).toBe(false);
+  });
+
+  it('ignores v4 辅修+/主干+/思政+ metadata tags in minor detection while preserving genuine 辅修班', () => {
+    expect(
+      isMinorTextRow({
+        category: '2024专业教育课/学科基础课/必修课',
+        className: '辅修+主干+',
+        adminClass: '财务管理251',
+        classText: '辅修+主干+ 财务管理251',
+      }),
+    ).toBe(false);
+    expect(
+      isMinorTextRow({
+        category: '2024专业教育课/学科开放课/选修课',
+        className: '辅修+',
+        adminClass: '会计学(智能会计)251',
+        classText: '辅修+ 会计学(智能会计)251',
+      }),
+    ).toBe(false);
+    expect(
+      isMinorTextRow({
+        category: '2024专业教育课/专业必修课/必修课',
+        className: '主干+辅修班',
+        adminClass: '法学(纪检监察)241',
+        classText: '主干+辅修班 法学(纪检监察)241',
+      }),
+    ).toBe(true);
+    expect(
+      rowOptionLabel({
+        category: '2024公共课/体育/必修课',
+        unit: '体育学院',
+        name: '体育管理学',
+        className: '主干+体育管理学',
+        adminClass: '社会体育指导与管理251',
+        classText: '主干+体育管理学 社会体育指导与管理251',
+        classGroup: '',
+      }),
+    ).toBe('体育管理学');
+    expect(
+      rowOptionLabel({
+        category: '2024公共课/体育/必修课',
+        unit: '体育学院',
+        name: '体育管理学',
+        className: '主干+',
+        adminClass: '社会体育指导与管理251',
+        classText: '主干+ 社会体育指导与管理251',
+        classGroup: '',
+      }),
+    ).toBe('社会体育指导与管理251');
+  });
+
+  it('prevents untimed roomless or online courses from triggering cross-campus warnings or hijacking primary campus', () => {
+    const dataset = buildIndexedDataset({
+      blocks: ['必修课', '公共任选课'],
+      classes: [
+        { name: '汉语国际教育(中)241', count: 2 },
+        { name: '日语(商务方向)231', count: 1 },
+      ],
+      generalCourses: [],
+      schedule: [
+        makeRow({
+          id: 1,
+          offerKey: '1004907772|001|王老师',
+          code: '1004907772',
+          name: '商务汉语',
+          category: '2024专业教育课/专业必修课/必修课',
+          adminClass: '汉语国际教育(中)241',
+          classText: '汉语国际教育(中)241',
+          campus: '麦庐校区',
+          place: '麦一教1307(24)',
+          weekday: 4,
+          start: 6,
+          end: 7,
+        }),
+        // Untimed roomless 就业指导 with department-default 蛟桥校区
+        makeRow({
+          id: 2,
+          offerKey: '1012200010|106|李老师',
+          code: '1012200010',
+          name: '就业指导',
+          category: '2024实践教育课/就业指导/必修课',
+          adminClass: '汉语国际教育(中)241',
+          classText: '汉语国际教育(中)241',
+          campus: '蛟桥校区',
+          place: '',
+          weekday: 0,
+          start: 0,
+          end: 0,
+          periodRaw: '',
+        }),
+        // Mailu 23-grade elective so 日语(商务方向)231 infers 麦庐校区 with 0 locked presets
+        makeRow({
+          id: 3,
+          offerKey: '1004609999|001|山本',
+          code: '1004609999',
+          name: '商务日语阅读',
+          category: '2024专业教育课/专业方向课/选修课',
+          block: '专业方向选修课',
+          adminClass: '日语(商务方向)231',
+          classText: '日语(商务方向)231',
+          campus: '麦庐校区',
+          place: '麦外语楼201',
+          weekday: 2,
+          start: 3,
+          end: 4,
+        }),
+        // 16* external online course carrying placeholder 蛟桥校区
+        makeRow({
+          id: 4,
+          offerKey: '1602300101|001|尔雅',
+          code: '1602300101',
+          name: '《时间简史》导读(尔雅网络课程)',
+          category: '公共课/任选课',
+          block: '历史、政治与社会选修',
+          adminClass: '经济学(拔尖基地班)231',
+          classText: '经济学(拔尖基地班)231',
+          campus: '蛟桥校区',
+          place: '',
+          weekday: 0,
+          start: 0,
+          end: 0,
+          periodRaw: '',
+        }),
+      ],
+    });
+
+    const hanyu = applyLoadClass(dataset, createDefaultState(), '汉语国际教育(中)241', false);
+    expect(crossCampusWarnings(selectedRows(dataset, hanyu))).toEqual([]);
+    expect(primaryCampusForState(dataset, hanyu)).toBe('麦庐校区');
+
+    let jp = applyLoadClass(dataset, createDefaultState(), '日语(商务方向)231', false);
+    expect(jp.lockedKeys).toEqual([]);
+    expect(primaryCampusForState(dataset, jp)).toBe('麦庐校区');
+    jp = applySelectKey(dataset, jp, '1602300101|001|尔雅', 4, false);
+    expect(primaryCampusForState(dataset, jp)).toBe('麦庐校区');
+    // Even picking an untimed roomless course with a different campus must not hijack 麦庐校区
+    jp = applySelectKey(dataset, jp, '1012200010|106|李老师', 2, true);
+    expect(primaryCampusForState(dataset, jp)).toBe('麦庐校区');
+  });
+
+  it('reconciles persisted user state across v4 teacher changes, shifted row IDs, pre-filtered phantom classes, and disambiguated presets', () => {
+    const prevDataset = buildIndexedDataset({
+      blocks: ['必修课', '专业方向选修课', '公共任选课'],
+      classes: [{ name: '国际经济发展合作261', count: 3 }],
+      generalCourses: [],
+      schedule: [
+        // Ambiguous 微积分II in v3 (both 001 and 037 listed 国际经济发展合作261)
+        makeRow({
+          id: 1,
+          offerKey: '1004703434|001|王数学',
+          code: '1004703434',
+          name: '微积分II',
+          credit: 4,
+          classCode: '001',
+          adminClass: '国际经济发展合作261',
+          classText: '国际经济发展合作261',
+          weekday: 1,
+          start: 1,
+          end: 2,
+          campus: '麦庐校区',
+        }),
+        makeRow({
+          id: 2,
+          offerKey: '1004703434|001|王数学',
+          code: '1004703434',
+          name: '微积分II',
+          credit: 4,
+          classCode: '001',
+          adminClass: '国际经济发展合作261',
+          classText: '国际经济发展合作261',
+          weekday: 4,
+          start: 3,
+          end: 4,
+          campus: '麦庐校区',
+        }),
+        makeRow({
+          id: 3,
+          offerKey: '1004703434|037|李数学',
+          code: '1004703434',
+          name: '微积分II',
+          credit: 4,
+          classCode: '037',
+          adminClass: '国际经济发展合作261,电子商务261',
+          classText: '国际经济发展合作261,电子商务261',
+          weekday: 2,
+          start: 1,
+          end: 2,
+          campus: '麦庐校区',
+        }),
+        // Teacher-changed elective & backup
+        makeRow({
+          id: 4,
+          offerKey: '1005406883|001|曹重华',
+          code: '1005406883',
+          name: 'AGI全栈开发',
+          credit: 3,
+          category: '2024专业教育课/专业方向课/选修课',
+          block: '专业方向选修课',
+          classCode: '001',
+          adminClass: '国际经济发展合作261',
+          classText: '国际经济发展合作261',
+          weekday: 3,
+          start: 6,
+          end: 8,
+          campus: '麦庐校区',
+        }),
+        makeRow({
+          id: 5,
+          offerKey: '1012100692|001|徐爱华',
+          code: '1012100692',
+          name: '红色财经概论',
+          credit: 2,
+          category: '公共课/任选课',
+          block: '公共任选课',
+          classCode: '001',
+          adminClass: '国际经济发展合作261',
+          classText: '国际经济发展合作261',
+          weekday: 5,
+          start: 1,
+          end: 2,
+          campus: '麦庐校区',
+        }),
+      ],
+    });
+
+    // Next dataset (v4):
+    // - Inserts a brand-new row at id=1, shifting all subsequent row IDs by +1!
+    // - Removes 国际经济发展合作261 from 微积分II|037 (disambiguating 001 as auto-locked preset)
+    // - Changes teachers on 1005406883|001 (曹重华 -> 曹雷) and 1012100692|001 (徐爱华 -> 李德满)
+    // - Pre-filters 网络空间安全231-1 out of raw.classes
+    const nextDataset = buildIndexedDataset({
+      blocks: ['必修课', '专业方向选修课', '公共任选课'],
+      classes: [
+        { name: '国际经济发展合作261', count: 3 },
+        { name: '网络空间安全231', count: 1 },
+      ],
+      generalCourses: [],
+      schedule: [
+        makeRow({
+          id: 1,
+          offerKey: '1009999999|001|新老师',
+          code: '1009999999',
+          name: '新增插队课',
+          classCode: '001',
+          adminClass: '网络空间安全231',
+          classText: '网络空间安全231',
+          campus: '麦庐校区',
+        }),
+        makeRow({
+          id: 2,
+          offerKey: '1004703434|001|王数学',
+          code: '1004703434',
+          name: '微积分II',
+          credit: 4,
+          classCode: '001',
+          adminClass: '国际经济发展合作261',
+          classText: '国际经济发展合作261',
+          weekday: 1,
+          start: 1,
+          end: 2,
+          campus: '麦庐校区',
+        }),
+        makeRow({
+          id: 3,
+          offerKey: '1004703434|001|王数学',
+          code: '1004703434',
+          name: '微积分II',
+          credit: 4,
+          classCode: '001',
+          adminClass: '国际经济发展合作261',
+          classText: '国际经济发展合作261',
+          weekday: 4,
+          start: 3,
+          end: 4,
+          campus: '麦庐校区',
+        }),
+        makeRow({
+          id: 4,
+          offerKey: '1004703434|037|李数学',
+          code: '1004703434',
+          name: '微积分II',
+          credit: 4,
+          classCode: '037',
+          adminClass: '电子商务261',
+          classText: '电子商务261',
+          weekday: 2,
+          start: 1,
+          end: 2,
+          campus: '麦庐校区',
+        }),
+        makeRow({
+          id: 5,
+          offerKey: '1005406883|001|曹雷',
+          code: '1005406883',
+          name: 'AGI全栈开发',
+          credit: 3,
+          category: '2024专业教育课/专业方向课/选修课',
+          block: '专业方向选修课',
+          classCode: '001',
+          adminClass: '国际经济发展合作261',
+          classText: '国际经济发展合作261',
+          weekday: 3,
+          start: 6,
+          end: 8,
+          campus: '麦庐校区',
+        }),
+        makeRow({
+          id: 6,
+          offerKey: '1012100692|001|李德满',
+          code: '1012100692',
+          name: '红色财经概论',
+          credit: 2,
+          category: '公共课/任选课',
+          block: '公共任选课',
+          classCode: '001',
+          adminClass: '国际经济发展合作261,网络空间安全231-1',
+          classText: '国际经济发展合作261,网络空间安全231-1',
+          weekday: 5,
+          start: 10,
+          end: 11,
+          campus: '麦庐校区',
+        }),
+      ],
+    });
+
+    // Phantom -1 resolution works even when pre-filtered out of raw.classes
+    expect(resolveClassInput(nextDataset, '网络空间安全231-1').resolved).toBe('网络空间安全231');
+
+    let userState = applyLoadClass(prevDataset, createDefaultState(), '国际经济发展合作261', false);
+    // User had picked 037 (now removed from their class) and AGI全栈开发 (rowId=4 in prev, which is 037 in next!)
+    userState = applySelectKey(prevDataset, userState, '1004703434|037|李数学', 3, false);
+    userState = applySelectKey(prevDataset, userState, '1005406883|001|曹重华', 4, false);
+    userState = applyAddBackup(userState, backupPrimaryId('course', '1005406883|001|曹重华'), {
+      kind: 'course',
+      key: '1012100692|001|徐爱华',
+    });
+
+    // 1) Hot-refresh with prevDataset
+    const hotReconciled = reconcileStateForDataset(nextDataset, userState, prevDataset);
+    expect(hotReconciled.lockedKeys).toContain('1004703434|001|王数学');
+    expect(hotReconciled.selectedKeys).toContain('1004703434|001|王数学');
+    expect(hotReconciled.selectedKeys).not.toContain('1004703434|037|李数学');
+    expect(hotReconciled.selectedKeys).toContain('1005406883|001|曹雷');
+    expect(hotReconciled.selectedRowIds).toContain('5');
+    expect(hotReconciled.backups[backupPrimaryId('course', '1005406883|001|曹雷')]).toEqual([
+      { kind: 'course', key: '1012100692|001|李德满' },
+    ]);
+    // Both sessions of 微积分II-001 (id 2 & 3) + AGI全栈开发 (id 5) render intact
+    expect(selectedRows(nextDataset, hotReconciled).map((r) => r.id)).toEqual([2, 3, 5]);
+
+    // 2) Cold-boot without prevDataset where stale rowId "2" would otherwise hide session id=3 of 微积分II-001,
+    //    AND stale out-of-scope 037 / pendingKeys disambiguates to locked 001!
+    const coldCorruptedState: UserState = {
+      ...createDefaultState(),
+      currentClass: '国际经济发展合作261',
+      lockedKeys: [],
+      selectedKeys: ['1004703434|037|李数学', '1005406883|001|曹重华'],
+      pendingKeys: ['1004703434|001|王数学', '1004703434|037|李数学'],
+      selectedRowIds: ['2'], // Stale shifted ID landing on only 1 of 2 rows of 微积分II-001!
+      backups: {
+        'course:1005406883|001|曹重华': [{ kind: 'course', key: '1012100692|001|徐爱华' }],
+      },
+    };
+    const coldReconciled = reconcileStateForDataset(nextDataset, coldCorruptedState);
+    expect(coldReconciled.lockedKeys).toEqual(['1004703434|001|王数学']);
+    expect(coldReconciled.pendingKeys).toEqual([]);
+    expect(coldReconciled.selectedKeys).toEqual(['1004703434|001|王数学', '1005406883|001|曹雷']);
+    expect(selectedRows(nextDataset, coldReconciled).map((r) => r.id)).toEqual([2, 3, 5]);
+    expect(coldReconciled.backups['course:1005406883|001|曹雷']).toEqual([
+      { kind: 'course', key: '1012100692|001|李德满' },
+    ]);
   });
 });

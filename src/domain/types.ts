@@ -91,8 +91,6 @@ export interface PriorProgressPatch {
   readonly priorExternalOnlineCredits?: number;
   readonly priorSchoolMoocCredits?: number;
   readonly completedModules?: readonly string[];
-  readonly priorDimensionCredits?: Readonly<Record<string, number>>;
-  readonly targetDimensionCredits?: Readonly<Record<string, number>>;
 }
 
 export interface BackupTarget {
@@ -124,8 +122,6 @@ export interface UserState
   readonly priorExternalOnlineCredits: number;
   readonly priorSchoolMoocCredits: number;
   readonly completedModules: readonly string[];
-  readonly priorDimensionCredits: Readonly<Record<string, number>>;
-  readonly targetDimensionCredits: Readonly<Record<string, number>>;
   readonly history: readonly UserStateSnapshot[];
 }
 

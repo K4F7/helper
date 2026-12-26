@@ -710,13 +710,14 @@ export function MiniTimetable({
                   const isPickingThis = backupTargetPrimary === item.primaryId;
                   const backupCount = item.backups.length;
                   const roundBadge = roundBadgeMeta(item);
+                  const isRound2Card = Boolean(item.isOverflow || item.roundTag === '二轮');
                   return (
                     <div
                       key={`${item.kind}-${item.key}`}
                       className={`px-3 py-2 text-xs transition ${
                         isPickingThis
                           ? 'bg-amber-50/75'
-                          : item.isOverflow
+                          : isRound2Card
                             ? 'border-l-2 border-l-orange-400 bg-orange-50/45 pl-2.5'
                             : ''
                       }`}

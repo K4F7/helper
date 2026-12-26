@@ -80,7 +80,7 @@ describe.skipIf(!hasRealDataset)('7-cohort blind Excel audit ground-truth regres
         generalCourses: [],
       });
 
-  it('1. 会计学251（蛟桥）：7门预选(10.25分)、税法(005/006)进第一轮待选不自动锁死、34/246/26+135精确匹配，回放19.75分0冲突且税法标「一轮」', () => {
+  it('1. 会计学251（蛟桥）：7门预选(10.25分)、税法(005/006)进第一轮待选不自动锁死、34/248/26+135精确匹配，回放19.75分0冲突且税法标「一轮」', () => {
     const state = stateForClass(dataset, '会计学251');
     expect(primaryCampusForState(dataset, state)).toBe('蛟桥校区');
 
@@ -113,12 +113,12 @@ describe.skipIf(!hasRealDataset)('7-cohort blind Excel audit ground-truth regres
     expect(r1Pairs).toContain('1004002922-005');
     expect(r1Pairs).toContain('1004002922-006');
 
-    expect(uniqueSectionPairs(dataset, r2)).toHaveLength(246);
+    expect(uniqueSectionPairs(dataset, r2)).toHaveLength(248);
     expect(online.filter((c) => isSchoolMoocCode(c.code))).toHaveLength(26);
     expect(online.filter((c) => isExternalOnlineCode(c.code))).toHaveLength(135);
 
     const finalState = replayPicks(dataset, state, [
-      '1004002922-005', // 税法 2分 (一[6-7])
+      '1004002922-005', // 税法 2分 (v4 调至二[3-4])
       '1005000671-031', // 体育 1分 (四[6-7])
       '1204001102-002', // 专业方向选修 2分 (一[3-4])
       '1004601702-007', // 公共外语选修 2分 (五[1-2])
@@ -135,7 +135,7 @@ describe.skipIf(!hasRealDataset)('7-cohort blind Excel audit ground-truth regres
     expect(taxLawEntry?.roundTag).toBe('一轮');
   }, 15_000);
 
-  it('2. 法学241（麦庐）：6门预选(8.5分)、13个一轮教学班、208个二轮教学班、26门15*+135门16*，回放16.0分0冲突', () => {
+  it('2. 法学241（麦庐）：6门预选(8.5分)、13个一轮教学班、210个二轮教学班、26门15*+135门16*，回放16.0分0冲突', () => {
     const state = stateForClass(dataset, '法学241');
     expect(primaryCampusForState(dataset, state)).toBe('麦庐校区');
 
@@ -155,7 +155,7 @@ describe.skipIf(!hasRealDataset)('7-cohort blind Excel audit ground-truth regres
     const online = workflowCandidates(dataset, state, 'online', '', EMPTY_FILTERS, false);
 
     expect(uniqueSectionPairs(dataset, r1)).toHaveLength(13);
-    expect(uniqueSectionPairs(dataset, r2)).toHaveLength(208);
+    expect(uniqueSectionPairs(dataset, r2)).toHaveLength(210);
     expect(online.filter((c) => isSchoolMoocCode(c.code))).toHaveLength(26);
     expect(online.filter((c) => isExternalOnlineCode(c.code))).toHaveLength(135);
 
@@ -271,7 +271,7 @@ describe.skipIf(!hasRealDataset)('7-cohort blind Excel audit ground-truth regres
     expect(['一轮', '大一']).toContain(summary.selfPicked[0]?.roundTag);
   });
 
-  it('5. 26工商管理(VR管理)UC1班（26级专升本 · 麦庐）：非大一普通本科、5门预选(11分)、8/208/26+135开放两轮，回放24.5分0冲突', () => {
+  it('5. 26工商管理(VR管理)UC1班（26级专升本 · 麦庐）：非大一普通本科、5门预选(11分)、8/210/26+135开放两轮，回放24.5分0冲突', () => {
     const state = stateForClass(dataset, '26工商管理(VR管理)UC1班');
     expect(isFreshmanRegularUndergradClass(state.currentClass)).toBe(false);
     expect(primaryCampusForState(dataset, state)).toBe('麦庐校区');
@@ -291,7 +291,7 @@ describe.skipIf(!hasRealDataset)('7-cohort blind Excel audit ground-truth regres
     const online = workflowCandidates(dataset, state, 'online', '', EMPTY_FILTERS, false);
 
     expect(uniqueSectionPairs(dataset, r1)).toHaveLength(8);
-    expect(uniqueSectionPairs(dataset, r2)).toHaveLength(208);
+    expect(uniqueSectionPairs(dataset, r2)).toHaveLength(210);
     expect(online.filter((c) => isSchoolMoocCode(c.code))).toHaveLength(26);
     expect(online.filter((c) => isExternalOnlineCode(c.code))).toHaveLength(135);
 
@@ -348,17 +348,25 @@ describe.skipIf(!hasRealDataset)('7-cohort blind Excel audit ground-truth regres
   });
 
   it('7. 29个 -0 幽灵占位班：dataset.classes 0暴露，加载 会计学(国际会计)241-0 归一化为真实班并命中6门预选、13个一轮班与蛟桥校区', () => {
-    const rawDashZero = dataset.raw.classes.filter((c) => phantomDashZeroBase(c.name) !== null);
-    expect(rawDashZero).toHaveLength(29);
+    const scheduleDashZero = new Set<string>();
+    for (const row of dataset.schedule) {
+      for (const tok of String(row.adminClass || '').split(/[,，;；、\s]+/)) {
+        const trimmed = tok.trim();
+        if (phantomDashZeroBase(trimmed) !== null) {
+          scheduleDashZero.add(trimmed);
+        }
+      }
+    }
+    expect(scheduleDashZero.size).toBe(29);
     expect(dataset.classes.filter((c) => phantomDashZeroBase(c.name) !== null)).toEqual([]);
     // Non -0 phantom dash class (0 non-general rows) is also excluded
     expect(dataset.classes.some((c) => c.name === '网络空间安全231-1')).toBe(false);
 
     // Every single one of the 29 phantom -0 tokens resolves to its real base class
-    for (const entry of rawDashZero) {
-      const expectedBase = phantomDashZeroBase(entry.name);
+    for (const name of scheduleDashZero) {
+      const expectedBase = phantomDashZeroBase(name);
       expect(expectedBase).toBeTruthy();
-      expect(resolveClassInput(dataset, entry.name).resolved).toBe(expectedBase);
+      expect(resolveClassInput(dataset, name).resolved).toBe(expectedBase);
     }
 
     const state = stateForClass(dataset, '会计学(国际会计)241-0');
@@ -390,7 +398,7 @@ describe.skipIf(!hasRealDataset)('6 boundary bug fixes regression suite', () => 
         generalCourses: [],
       });
 
-  it('1. 金融学(留)261：非大一普通本科，Round 1含1004501313-001，Round 2=246，15*=26，16*=135', () => {
+  it('1. 金融学(留)261：非大一普通本科，Round 1含1004501313-001，Round 2=248，15*=26，16*=135', () => {
     const state = stateForClass(dataset, '金融学(留)261');
     expect(isFreshmanRegularUndergradClass(state.currentClass)).toBe(false);
     expect(primaryCampusForState(dataset, state)).toBe('蛟桥校区');
@@ -400,16 +408,16 @@ describe.skipIf(!hasRealDataset)('6 boundary bug fixes regression suite', () => 
     const online = workflowCandidates(dataset, state, 'online', '', EMPTY_FILTERS, false);
 
     expect(uniqueSectionPairs(dataset, r1)).toContain('1004501313-001');
-    expect(uniqueSectionPairs(dataset, r2)).toHaveLength(246);
+    expect(uniqueSectionPairs(dataset, r2)).toHaveLength(248);
     expect(online.filter((c) => isSchoolMoocCode(c.code))).toHaveLength(26);
     expect(online.filter((c) => isExternalOnlineCode(c.code))).toHaveLength(135);
   });
 
-  it('2. 零预选/高年级/S/UC 校区反推：日语(商务方向)231->麦庐(208)，4个25*(VR)*UC1班->枫林(53)，25会计学S1班/经济学(拔尖基地班)231->蛟桥', () => {
+  it('2. 零预选/高年级/S/UC 校区反推：日语(商务方向)231->麦庐(210)，4个25*(VR)*UC1班->枫林(53)，25会计学S1班/经济学(拔尖基地班)231->蛟桥', () => {
     const jpState = stateForClass(dataset, '日语(商务方向)231');
     expect(primaryCampusForState(dataset, jpState)).toBe('麦庐校区');
     const jpR2 = workflowCandidates(dataset, jpState, 'round2', '', EMPTY_FILTERS, false);
-    expect(uniqueSectionPairs(dataset, jpR2)).toHaveLength(208);
+    expect(uniqueSectionPairs(dataset, jpR2)).toHaveLength(210);
 
     const vrUcClasses = [
       '25数字媒体艺术(VR)UC1班',
@@ -430,7 +438,7 @@ describe.skipIf(!hasRealDataset)('6 boundary bug fixes regression suite', () => 
     );
   });
 
-  it('3. 社会工作241：1004903492-001 归入 round1 且不在 round2（round2=208）', () => {
+  it('3. 社会工作241：1004903492-001 归入 round1 且不在 round2（round2=210）', () => {
     const state = stateForClass(dataset, '社会工作241');
     const r1 = workflowCandidates(dataset, state, 'round1', '', EMPTY_FILTERS, false);
     const r2 = workflowCandidates(dataset, state, 'round2', '', EMPTY_FILTERS, false);
@@ -439,7 +447,7 @@ describe.skipIf(!hasRealDataset)('6 boundary bug fixes regression suite', () => 
     const r2Pairs = uniqueSectionPairs(dataset, r2);
     expect(r1Pairs).toContain('1004903492-001');
     expect(r2Pairs).not.toContain('1004903492-001');
-    expect(r2Pairs).toHaveLength(208);
+    expect(r2Pairs).toHaveLength(210);
   });
 
   it('4. 法学(纪检监察)241：16门预选(24.5分)，排除漏标辅修课 1005301653-009 与 1005301623-001', () => {
@@ -528,7 +536,7 @@ describe.skipIf(!hasRealDataset)('Wave-3 multi-scenario blind audit regression s
     expect(activePairs).not.toContain('1014300372-005');
   });
 
-  it('3. 主修+辅修双修排表（商务英语242 + 法学辅修 32 分 / 经济统计学242 + 会计辅修 31.5 分）0冲突0跨校区', () => {
+  it('3. 主修+辅修双修排表（商务英语242 + 法学辅修 29 分 0冲突0跨校区，加选 v4 调至周一的刑法总论检出真实撞课）', () => {
     let eng = { ...stateForClass(dataset, '商务英语242'), creditLimit: 32 };
     for (const pair of [
       '1004601722-001',
@@ -539,7 +547,6 @@ describe.skipIf(!hasRealDataset)('Wave-3 multi-scenario blind audit regression s
       '1005301123-010',
       '1005301153-003',
       '1005301293-002',
-      '1005301623-001',
       '1005301653-009',
       '1005301693-005',
     ]) {
@@ -552,8 +559,22 @@ describe.skipIf(!hasRealDataset)('Wave-3 multi-scenario blind audit regression s
         eng = applySelectKey(dataset, eng, row.offerKey, row.id, true);
       }
     }
-    expect(selectedStats(dataset, eng).credits).toBe(32);
+    expect(selectedStats(dataset, eng).credits).toBe(29);
     expect(conflictWarnings(selectedRows(dataset, eng))).toEqual([]);
+    expect(crossCampusWarnings(selectedRows(dataset, eng))).toEqual([]);
+
+    // v4 将 1005301623-001 刑法总论从周六调至周一[3-5节]，选入后应准确检出与周一[3-4节]美国文学选读冲突
+    const crimLaw = dataset.schedule.find(
+      (r) => r.code === '1005301623' && String(r.classCode || '').trim() === '001',
+    );
+    expect(crimLaw).toBeDefined();
+    if (crimLaw) {
+      eng = applySelectKey(dataset, eng, crimLaw.offerKey, crimLaw.id, true);
+    }
+    expect(selectedStats(dataset, eng).credits).toBe(32);
+    expect(conflictWarnings(selectedRows(dataset, eng))).toEqual([
+      '周一 第3-4节：美国文学选读 / 刑法总论',
+    ]);
     expect(crossCampusWarnings(selectedRows(dataset, eng))).toEqual([]);
   });
 

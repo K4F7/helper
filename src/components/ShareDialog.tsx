@@ -219,10 +219,11 @@ function renderShareCanvas(
 
     for (const item of selfPicked) {
       const cardTotalH = selfCardHeight(item);
+      const isRound2Card = Boolean(item.isOverflow || item.roundTag === '二轮');
       roundRect(ctx, padX, y, width - padX * 2, cardTotalH - 8, 10);
-      ctx.fillStyle = item.isOverflow ? '#fff7ed' : '#f5f4f0';
+      ctx.fillStyle = isRound2Card ? '#fff7ed' : '#f5f4f0';
       ctx.fill();
-      if (item.isOverflow) {
+      if (isRound2Card) {
         ctx.strokeStyle = '#fdba74';
         ctx.lineWidth = 1;
         ctx.stroke();

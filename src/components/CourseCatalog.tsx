@@ -288,8 +288,6 @@ export const CourseCatalog = memo(function CourseCatalog({
       state.selectedRowIds,
       state.selectedMooc,
       state.completedModules,
-      state.priorDimensionCredits,
-      state.targetDimensionCredits,
     ],
   );
   const satisfiedBlockSet = useMemo(() => {
@@ -650,8 +648,6 @@ export const CourseCatalog = memo(function CourseCatalog({
       currentSchoolMoocCredits={schoolMoocCredits}
       showOnlineQuotas={showOnlineQuotas}
       completedModules={state.completedModules}
-      priorDimensionCredits={state.priorDimensionCredits}
-      targetDimensionCredits={state.targetDimensionCredits}
       onChange={onSetPriorProgress}
     />
   );

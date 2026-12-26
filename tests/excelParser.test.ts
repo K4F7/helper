@@ -181,4 +181,86 @@ describe('SheetJS 0.20.x BIFF8 .xls & Zod schema validation', () => {
     expect(names).not.toContain('会计学(国际会计)241-0');
     expect(names).toContain('网络空间安全231-1');
   });
+
+  it('normalizes v4 园校区 suffixes, clears placeholder campus on 16*/1002300011, and classifies 1006001621 as 必修课', () => {
+    const sheet = XLSX.utils.aoa_to_sheet([
+      [
+        '承担单位',
+        '课程',
+        '学分',
+        '总学时',
+        '课程类别一',
+        '课程类别二',
+        '上课班号',
+        '上课班级名称',
+        '任课教师',
+        '合班信息',
+        '上课时间地点',
+        '校区',
+      ],
+      [
+        '公共管理学院',
+        '[1006001621]国家安全教育',
+        1,
+        16,
+        '选修课',
+        '2026综合素养拓展/公共课/国家安全教育',
+        '001',
+        '',
+        '张老师',
+        '会计学261',
+        '1-8周 二[3-4] 麦一教1101(60)',
+        '麦庐园校区',
+      ],
+      [
+        '教务处',
+        '[1002300011]当代大学生国家安全教育',
+        1,
+        16,
+        '必修课',
+        '2026综合素养拓展/公共课/国家安全教育',
+        '001',
+        '',
+        '线上团队',
+        '会计学261',
+        '2-9周 []',
+        '枫林园校区',
+      ],
+      [
+        '教务处',
+        '[1602300101]《时间简史》导读(尔雅网络课程)',
+        1,
+        16,
+        '任选课',
+        '公共课',
+        '001',
+        '',
+        '尔雅',
+        '经济学(拔尖基地班)231',
+        '2-13周 []',
+        '蛟桥园校区',
+      ],
+    ]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, sheet, 'Sheet1');
+    const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+
+    const dataset = parseWorkbookToDataset(XLSX, buf, '262学期课表v4.xls');
+    expect(dataset.schedule).toHaveLength(3);
+    expect(dataset.schedule[0]).toMatchObject({
+      code: '1006001621',
+      campus: '麦庐校区',
+      block: '必修课',
+    });
+    expect(dataset.schedule[1]).toMatchObject({
+      code: '1002300011',
+      campus: '',
+      block: '必修课',
+    });
+    expect(dataset.schedule[2]).toMatchObject({
+      code: '1602300101',
+      campus: '',
+      block: '公共任选课',
+    });
+  });
 });

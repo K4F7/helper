@@ -431,7 +431,7 @@ describe.skipIf(!hasRealDataset)('real 262 dataset invariants', () => {
   });
 
   describe('6. 辅修选课（常规 Tab 0 泄漏 + 重修/跨专业/辅修可搜可选入表并检测周末冲突）', () => {
-    it('软件工程253 常规 Tab 屏蔽辅修班，主动搜索选入财务管理辅修班后正常入表、计学分与检出周六冲突', () => {
+    it('软件工程253 常规 Tab 屏蔽辅修班，主动搜索选入财务管理辅修班后正常入表、计学分与检出周日冲突', () => {
       const state = stateForClass(dataset, '软件工程253');
       const baseCredits = selectedStats(dataset, state).credits;
 
@@ -450,7 +450,7 @@ describe.skipIf(!hasRealDataset)('real 262 dataset invariants', () => {
         }
       }
 
-      // 2) 重修 / 跨专业 / 辅修搜索可命中麦庐校区 [1004000774] 财务管理 吴娜 辅修班
+      // 2) 重修 / 跨专业 / 辅修搜索可命中麦庐校区 [1004000774] 财务管理 吴娜 辅修班（v4 调至周日 6-9 节）
       const hits = retakeCandidates(dataset, state, '财务管理');
       const fin = hits.find((c) => c.code === '1004000774');
       expect(fin).toBeDefined();
@@ -458,7 +458,7 @@ describe.skipIf(!hasRealDataset)('real 262 dataset invariants', () => {
         (s) => s.campus === '麦庐校区' && s.teacher === '吴娜' && s.option === '辅修班',
       );
       expect(minorSession).toBeDefined();
-      expect(minorSession?.weekday).toBe(6);
+      expect(minorSession?.weekday).toBe(7);
 
       // 3) 主动选入后正常入表、计学分、不被 pruneStaleMajorElectiveSelections 误清
       const minorKey = minorSession?.offerKey ?? '';
@@ -466,28 +466,28 @@ describe.skipIf(!hasRealDataset)('real 262 dataset invariants', () => {
       const pickedRows = selectedRows(dataset, withMinor);
       const minorPickedRow = pickedRows.find((r) => r.offerKey === minorKey);
       expect(minorPickedRow).toBeDefined();
-      expect(minorPickedRow?.weekday).toBe(6);
+      expect(minorPickedRow?.weekday).toBe(7);
       expect(selectedStats(dataset, withMinor).credits).toBe(baseCredits + (fin?.credit ?? 0));
       expect(pruneStaleMajorElectiveSelections(dataset, withMinor).selectedKeys).toContain(
         minorKey,
       );
 
-      // 4) 与另一门周六同时段课程碰撞时，conflictWarnings 正常检出冲突
-      const satCollide = dataset.schedule.find(
+      // 4) 与另一门周日同时段课程碰撞时，conflictWarnings 正常检出冲突
+      const sunCollide = dataset.schedule.find(
         (r) =>
           r.offerKey !== minorKey &&
-          r.weekday === 6 &&
+          r.weekday === 7 &&
           minorPickedRow &&
           Math.max(r.start, minorPickedRow.start) <= Math.min(r.end, minorPickedRow.end) &&
           r.weeks.some((w) => minorPickedRow.weeks.includes(w)),
       );
-      expect(satCollide).toBeDefined();
-      if (satCollide) {
+      expect(sunCollide).toBeDefined();
+      if (sunCollide) {
         const withConflict = applySelectKey(
           dataset,
           withMinor,
-          satCollide.offerKey,
-          satCollide.id,
+          sunCollide.offerKey,
+          sunCollide.id,
           true,
         );
         const warns = conflictWarnings(selectedRows(dataset, withConflict));

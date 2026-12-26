@@ -17,13 +17,16 @@ import {
 } from '@/domain/classMatch';
 import { classifyClassCohort } from '@/domain/cohortPolicy';
 import { norm } from '@/domain/format';
+import { crossCampusWarnings } from '@/domain/risks';
 import {
   applyLoadClass,
+  applySelectKey,
   buildIndexedDataset,
   createDefaultState,
   EMPTY_FILTERS,
   inferMoocRowCampus,
   primaryCampusForState,
+  selectedRows,
   selectedStats,
 } from '@/domain/selector';
 import type { CandidateItem, CourseDataset, IndexedDataset, UserState } from '@/domain/types';
@@ -34,8 +37,8 @@ const hasRealDataset = existsSync(REAL_DATASET_PATH);
 const VALID_CAMPUSES = new Set(['蛟桥校区', '麦庐校区', '枫林校区']);
 
 const EXPECTED_ROUND2_SECTIONS_BY_CAMPUS: Readonly<Record<string, number>> = {
-  蛟桥校区: 246,
-  麦庐校区: 208,
+  蛟桥校区: 248,
+  麦庐校区: 210,
   枫林校区: 53,
 };
 
@@ -145,6 +148,12 @@ describe.skipIf(!hasRealDataset)('whole-university exhaustive 262 dataset audit'
       [...unknownCategories.entries()].map(([cat, sample]) => `${cat} (e.g. ${sample})`),
       'Unrecognized 课程类别 detected; classify explicitly in src/domain/classification.ts before whitelisting',
     ).toEqual([]);
+
+    // Ensure JWC 考核方式 (考试/考查) enrichment is preserved across >= 5,728 offerings
+    const offeringsWithExam = dataset.offerings.filter(
+      (o) => o.exam === '考试' || o.exam === '考查',
+    );
+    expect(offeringsWithExam.length).toBeGreaterThanOrEqual(5728);
   });
 
   it('2. all 663 classes have 0 phantom -0/-digit leakage and 100% resolve to one of the 3 valid campuses', () => {
@@ -239,6 +248,15 @@ describe.skipIf(!hasRealDataset)('whole-university exhaustive 262 dataset audit'
           violations.push(
             `${cls.name}: freshman expected empty round2/online, got r2=${r2.length}, online=${online.length}`,
           );
+        }
+        // Selecting online national security (1002300011) must never trigger false cross-campus warnings
+        const onlineNs = r1.find((c) => c.code === '1002300011')?.sessions[0];
+        if (onlineNs) {
+          const picked = applySelectKey(dataset, state, onlineNs.offerKey, onlineNs.rowId, false);
+          const cw = crossCampusWarnings(selectedRows(dataset, picked));
+          if (cw.length > 0) {
+            violations.push(`${cls.name}: false cross-campus warning on 1002300011 (${cw[0]})`);
+          }
         }
       } else if (cohort === 'yuke') {
         const stats = selectedStats(dataset, state);

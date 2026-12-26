@@ -1,4 +1,4 @@
-import { isExternalOnlineCode, isOnlineRows, isSchoolMoocCode } from './classification';
+import { isPhysicalCampusRow } from './classification';
 import { DAYS } from './constants';
 import { compactPeriods, uniq, uniqNumbers } from './format';
 import type { ScheduleRow } from './types';
@@ -107,13 +107,7 @@ export function currentConflictKeys(rows: readonly ScheduleRow[]): Set<string> {
 }
 
 export function crossCampusWarnings(rows: readonly ScheduleRow[]): string[] {
-  const physical = rows.filter(
-    (r) =>
-      !isSchoolMoocCode(r.code) &&
-      !isExternalOnlineCode(r.code) &&
-      !isOnlineRows([r]) &&
-      Boolean(r.campus?.trim()),
-  );
+  const physical = rows.filter(isPhysicalCampusRow);
   const campuses = uniq(physical.map((r) => r.campus.trim()));
   if (campuses.length < 2) return [];
 

@@ -17,6 +17,7 @@ export const SEMESTER_CONFIG = {
   schoolMoocCreditLimit: 5,
   schoolMoocPostgradCreditLimit: 3,
   schoolMoocOfflineExamCredit: 3,
+  fixedElectiveModuleTargetCredit: 2,
   freshman: FRESHMAN_CONFIG,
   schedule: {
     selectionDate: '12 月 26 日',

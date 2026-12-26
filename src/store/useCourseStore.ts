@@ -2,15 +2,10 @@ import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import {
-  ELECTIVE_DIMENSION_OPTIONS,
-  isFreshmanNationalSecurityCode,
-  rowOptionLabel,
-} from '@/domain/classification';
+import { isFreshmanNationalSecurityCode, rowOptionLabel } from '@/domain/classification';
 import {
   DEFAULT_CREDIT_LIMIT,
   MAX_BACKUPS_PER_COURSE,
-  MAX_DIMENSION_CREDITS,
   MAX_PRIOR_CREDITS,
   STORAGE_KEY,
 } from '@/domain/constants';
@@ -41,6 +36,7 @@ import {
   pruneOrphanBackups,
   pruneStaleMajorElectiveSelections,
   pushUndo,
+  reconcileStateForDataset,
   resolveClassInput,
   takeSnapshot,
 } from '@/domain/selector';
@@ -72,22 +68,9 @@ function clearLegacyStorageKeys() {
   }
 }
 
-const VALID_ELECTIVE_BLOCKS = new Set(ELECTIVE_DIMENSION_OPTIONS.map((d) => d.block));
-
-function clampPriorCredits(value: unknown, max = MAX_PRIOR_CREDITS): number {
+function clampPriorCredits(value: unknown): number {
   const num = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(num) ? Math.max(0, Math.min(max, num)) : 0;
-}
-
-function sanitizeDimensionCredits(v: unknown): Record<string, number> {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
-  const out: Record<string, number> = {};
-  for (const [k, rawVal] of Object.entries(v as Record<string, unknown>)) {
-    if (!VALID_ELECTIVE_BLOCKS.has(k)) continue;
-    const clamped = clampPriorCredits(rawVal, MAX_DIMENSION_CREDITS);
-    if (clamped > 0) out[k] = clamped;
-  }
-  return out;
+  return Number.isFinite(num) ? Math.max(0, Math.min(MAX_PRIOR_CREDITS, num)) : 0;
 }
 
 function strArr(v: unknown): string[] {
@@ -150,7 +133,6 @@ function sanitizeUserState(raw: Partial<UserState> | undefined): UserState {
   const selectedMooc = strArr(raw.selectedMooc);
   return {
     ...createDefaultState(),
-    ...raw,
     week: safeWeek,
     creditLimit,
     currentClass: typeof raw.currentClass === 'string' ? raw.currentClass : '',
@@ -162,11 +144,11 @@ function sanitizeUserState(raw: Partial<UserState> | undefined): UserState {
     pendingKeys: strArr(raw.pendingKeys),
     selectedMooc,
     backups: pruneOrphanBackups(parseBackups(raw.backups), selectedKeys, selectedMooc),
+    done: Array.isArray(raw.done) ? raw.done : [],
+    req: raw.req && typeof raw.req === 'object' && !Array.isArray(raw.req) ? raw.req : {},
     priorExternalOnlineCredits: clampPriorCredits(raw.priorExternalOnlineCredits),
     priorSchoolMoocCredits: clampPriorCredits(raw.priorSchoolMoocCredits),
     completedModules: [...new Set(strArr(raw.completedModules))],
-    priorDimensionCredits: sanitizeDimensionCredits(raw.priorDimensionCredits),
-    targetDimensionCredits: sanitizeDimensionCredits(raw.targetDimensionCredits),
     history: [],
   };
 }
@@ -177,8 +159,6 @@ function resetKeepPrior(prev: UserState): UserState {
     priorExternalOnlineCredits: prev.priorExternalOnlineCredits,
     priorSchoolMoocCredits: prev.priorSchoolMoocCredits,
     completedModules: prev.completedModules,
-    priorDimensionCredits: prev.priorDimensionCredits,
-    targetDimensionCredits: prev.targetDimensionCredits,
   };
 }
 
@@ -443,6 +423,9 @@ const useCourseZustandStore = create<CourseStore>()(
                   nextUserState = { ...nextUserState, lockedKeys: fixed };
                 }
               }
+              if (indexed.schedule.length > 0) {
+                nextUserState = reconcileStateForDataset(indexed, nextUserState);
+              }
               const shouldPrune = !store.strictScopePruned && indexed.schedule.length > 0;
               if (shouldPrune) {
                 nextUserState = pruneStaleMajorElectiveSelections(indexed, nextUserState);
@@ -474,12 +457,18 @@ const useCourseZustandStore = create<CourseStore>()(
                   if (!shouldRefreshRemoteDataset(store.dataset.raw, remote)) return store;
                   refreshed = true;
                   const nextIndexed = buildIndexedDataset(remote);
+                  const reconciledState = reconcileStateForDataset(
+                    nextIndexed,
+                    store.state,
+                    store.dataset,
+                  );
                   return {
                     dataset: nextIndexed,
+                    state: reconciledState,
                     includeOverflow: syncIncludeOverflow(
                       store.includeOverflow,
                       nextIndexed,
-                      store.state,
+                      reconciledState,
                     ),
                   };
                 });
@@ -581,14 +570,6 @@ const useCourseZustandStore = create<CourseStore>()(
               patch.completedModules !== undefined
                 ? [...new Set(patch.completedModules)]
                 : store.state.completedModules,
-            priorDimensionCredits:
-              patch.priorDimensionCredits !== undefined
-                ? sanitizeDimensionCredits(patch.priorDimensionCredits)
-                : store.state.priorDimensionCredits,
-            targetDimensionCredits:
-              patch.targetDimensionCredits !== undefined
-                ? sanitizeDimensionCredits(patch.targetDimensionCredits)
-                : store.state.targetDimensionCredits,
           },
         }));
       },
@@ -751,8 +732,6 @@ const useCourseZustandStore = create<CourseStore>()(
           priorExternalOnlineCredits: store.state.priorExternalOnlineCredits,
           priorSchoolMoocCredits: store.state.priorSchoolMoocCredits,
           completedModules: [...store.state.completedModules],
-          priorDimensionCredits: { ...store.state.priorDimensionCredits },
-          targetDimensionCredits: { ...store.state.targetDimensionCredits },
           history: [],
         },
         includeOverflow: store.includeOverflow,
