@@ -14,7 +14,11 @@ import { DAYS, MAX_BACKUPS_PER_COURSE } from '@/domain/constants';
 import { assignBlockStacks, formatPeriod } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
 import { conflictWarnings, crossCampusWarnings, currentConflictKeys } from '@/domain/risks';
-import { buildSelectionSummary, formatCourseCode } from '@/domain/selectionSummary';
+import {
+  buildSelectionSummary,
+  formatCourseCode,
+  type SelfPickedEntry,
+} from '@/domain/selectionSummary';
 import {
   findSessionConflicts,
   isSameExclusiveCourse,
@@ -22,6 +26,7 @@ import {
   selectedStats,
   weekOK,
 } from '@/domain/selector';
+import { SEMESTER_CONFIG } from '@/domain/semesterConfig';
 import type { BackupTarget, GridScheduleRow, IndexedDataset, UserState } from '@/domain/types';
 import { CopyCodeChip } from './CopyCodeChip';
 import {
@@ -31,6 +36,60 @@ import {
 } from './catalog/catalogHelpers';
 import { ShareDialog } from './ShareDialog';
 import { QuickTip } from './ui/tooltip';
+
+interface RoundBadgeMeta {
+  readonly label: string;
+  readonly tip: string;
+  readonly className: string;
+}
+
+function roundBadgeMeta(item: SelfPickedEntry): RoundBadgeMeta | null {
+  if (item.isOverflow) {
+    return {
+      label: '二轮捡漏',
+      tip: '外班班次：第一轮不对本班开放，需第二轮有余位时捡漏',
+      className: 'border-orange-300/90 bg-orange-100/90 text-orange-800',
+    };
+  }
+  switch (item.roundTag) {
+    case '大一':
+      return {
+        label: '大一',
+        tip: `大一专属选课：${SEMESTER_CONFIG.schedule.freshman} 在教务系统二选一`,
+        className: 'border-brand-border bg-brand-soft text-brand',
+      };
+    case '一轮':
+      return {
+        label: '一轮',
+        tip: '第一轮直接对本班开放：进「选课(按开课计划)」选定',
+        className: 'border-brand-border bg-brand-soft text-brand',
+      };
+    case '辅修':
+      return {
+        label: '辅修',
+        tip: '辅修专班：第一轮进「选课(按开课计划)」切「辅修」范围选定',
+        className: 'border-violet-200 bg-violet-50 text-violet-700',
+      };
+    case '网课':
+      return {
+        label: '网课',
+        tip: item.isCrossScope
+          ? '非本班/本校区对应网课班号：请核对所属校区与年级开放范围（第二轮在「选课(外年级/专业)」选定）'
+          : '网络课程：第二轮进「选课(外年级/专业)」输课程代码选定',
+        className: 'border-line-strong/80 bg-subtle text-stone-700',
+      };
+    case '二轮':
+      return {
+        label: '二轮',
+        tip: item.isCrossScope
+          ? '非本班第一轮直开课：第二轮在「选课(外年级/专业)」搜代码选（挂科重修也可在一轮先看「重修选课」通道；辅修打通课在一轮切「辅修」范围）'
+          : '第二轮通识选修：进「选课(外年级/专业)」搜代码选（勿选年级/专业下拉框）',
+        className: 'border-line-strong/80 bg-subtle text-stone-700',
+      };
+    default:
+      return null;
+  }
+}
 
 interface MiniTimetableProps {
   dataset: IndexedDataset;
@@ -650,6 +709,7 @@ export function MiniTimetable({
                   const codeStr = formatCourseCode(item.code, item.classCode);
                   const isPickingThis = backupTargetPrimary === item.primaryId;
                   const backupCount = item.backups.length;
+                  const roundBadge = roundBadgeMeta(item);
                   return (
                     <div
                       key={`${item.kind}-${item.key}`}
@@ -664,10 +724,12 @@ export function MiniTimetable({
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-1.5 min-w-0">
-                            {item.isOverflow ? (
-                              <QuickTip content="外班班次：第一轮不对本班开放，需第二轮有余位时捡漏">
-                                <span className="inline-flex h-[18px] shrink-0 items-center justify-center rounded border border-orange-300/90 bg-orange-100/90 px-1 text-[10px] font-bold text-orange-800">
-                                  二轮捡漏
+                            {roundBadge ? (
+                              <QuickTip content={roundBadge.tip}>
+                                <span
+                                  className={`inline-flex h-[18px] shrink-0 items-center justify-center rounded border px-1 text-[10px] font-bold ${roundBadge.className}`}
+                                >
+                                  {roundBadge.label}
                                 </span>
                               </QuickTip>
                             ) : null}
@@ -676,7 +738,18 @@ export function MiniTimetable({
                               <span className="font-normal text-muted">· {item.teacher}</span>
                             </div>
                           </div>
-                          {codeStr ? <CopyCodeChip code={codeStr} copyValue={item.code} /> : null}
+                          {codeStr || item.dimensionLabel ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {codeStr ? (
+                                <CopyCodeChip code={codeStr} copyValue={item.code} />
+                              ) : null}
+                              {item.dimensionLabel ? (
+                                <span className="inline-flex h-[18px] shrink-0 items-center rounded bg-subtle px-1.5 text-[10px] font-medium text-muted">
+                                  {item.dimensionLabel}
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : null}
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
                           <button

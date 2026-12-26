@@ -1,9 +1,9 @@
 import { Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { directSelectCandidate, type WorkflowTab } from '@/domain/candidates';
 import {
+  dimensionShortLabel,
   examLabel,
   externalPlatformOf,
-  generalModuleShortLabel,
   isExternalOnlineCode,
   isFreshmanNationalSecurityCode,
   isSchoolMoocCode,
@@ -98,8 +98,7 @@ export function CourseRow({
   const extPlatform = externalPlatformOf(item.code, item.name);
   const displayName =
     activeTab === 'online' && extPlatform ? stripOnlinePlatformSuffix(item.name) : item.name;
-  const moduleShort =
-    activeTab === 'round2' || activeTab === 'online' ? generalModuleShortLabel(item.block) : '';
+  const moduleShort = dimensionShortLabel(item.block);
   const offlineExamBadge = isOfflineExamRisk ? (
     <QuickTip content={`${SCHOOL_MOOC_OFFLINE_EXAM_CREDIT} 学分及以上校级慕课通常需线下期末考`}>
       <span className="shrink-0 rounded bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold text-warn">

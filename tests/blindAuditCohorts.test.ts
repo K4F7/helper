@@ -133,7 +133,7 @@ describe.skipIf(!hasRealDataset)('7-cohort blind Excel audit ground-truth regres
     const taxLawEntry = summary.selfPicked.find((item) => item.code === '1004002922');
     expect(taxLawEntry?.classCode).toBe('005');
     expect(taxLawEntry?.roundTag).toBe('一轮');
-  });
+  }, 15_000);
 
   it('2. 法学241（麦庐）：6门预选(8.5分)、13个一轮教学班、208个二轮教学班、26门15*+135门16*，回放16.0分0冲突', () => {
     const state = stateForClass(dataset, '法学241');

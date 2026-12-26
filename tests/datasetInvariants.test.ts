@@ -13,6 +13,7 @@ import {
   isSchoolMoocCode,
 } from '@/domain/classification';
 import { rowMatchesClassQuery } from '@/domain/classMatch';
+import { computeCreditDimensionLedger } from '@/domain/creditDimensions';
 import {
   applyRestoreAdminPreset,
   applySelectAdminPartner,
@@ -492,6 +493,39 @@ describe.skipIf(!hasRealDataset)('real 262 dataset invariants', () => {
         const warns = conflictWarnings(selectedRows(dataset, withConflict));
         expect(warns.some((w) => w.includes('财务管理'))).toBe(true);
       }
+    });
+  });
+
+  describe('7. 学分维度与全表防串账不变量', () => {
+    it('全表 0 条「其他课程」、非四模块 15* 慕课全部归入公共任选且总账闭合等于 selectedStats.credits', () => {
+      const otherRows = dataset.schedule.filter((r) => r.displayBlock === '其他课程');
+      expect(otherRows).toHaveLength(0);
+
+      // 20 门非通识四模块的 15* 校级慕课必须全部保持「公共任选课」而不串进四模块
+      const se257 = applyLoadClass(dataset, createDefaultState(), '软件工程257', false);
+      const online = workflowCandidates(dataset, se257, 'online', '', EMPTY_FILTERS, false);
+      const moocs = online.filter((c) => isSchoolMoocCode(c.code));
+      const nonFourModuleMoocs = moocs.filter((c) => c.block === '公共任选课');
+      expect(nonFourModuleMoocs.length).toBe(20);
+
+      // 任选 1 门非四模块慕课 + 1 门学科开放选修，验证总账闭合恒等式与不串账
+      const moocKey = nonFourModuleMoocs[0]?.sessions[0]?.offerKey ?? '';
+      const r1 = workflowCandidates(dataset, se257, 'round1', '', EMPTY_FILTERS, false);
+      const openMajor = r1.find((c) => c.block === '学科开放选修课');
+      const openMajorKey = openMajor?.sessions[0]?.offerKey ?? '';
+      expect(moocKey).toBeTruthy();
+      expect(openMajorKey).toBeTruthy();
+
+      let s = applySelectKey(dataset, se257, moocKey, undefined, false);
+      s = applySelectKey(dataset, s, openMajorKey, undefined, false);
+
+      const ledger = computeCreditDimensionLedger(dataset, s);
+      const stats = selectedStats(dataset, s);
+      expect(ledger.totalSelectedCredits).toBe(stats.credits);
+      expect(ledger.openGeneralCredits).toBe(nonFourModuleMoocs[0]?.credit ?? 0);
+      expect(ledger.rows.find((r) => r.block === '学科开放选修课')?.current).toBe(
+        openMajor?.credit ?? 0,
+      );
     });
   });
 });

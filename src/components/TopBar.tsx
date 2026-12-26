@@ -1,4 +1,4 @@
-import { Bug, ChevronDown, ExternalLink, Info, Mail } from 'lucide-react';
+import { Bug, ChevronDown, ExternalLink, Info, Mail, RefreshCw } from 'lucide-react';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { parseClassMeta } from '@/domain/classMatch';
 import { DEFAULT_CREDIT_LIMIT } from '@/domain/constants';
@@ -7,10 +7,13 @@ import { isFreshmanRegularUndergradClass, selectedStats } from '@/domain/selecto
 import { SEMESTER_CONFIG } from '@/domain/semesterConfig';
 import type { IndexedDataset, UserState } from '@/domain/types';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from './ui/popover';
+import { QuickTip } from './ui/tooltip';
 
 interface TopBarProps {
   dataset: IndexedDataset;
   state: UserState;
+  hasUpdate?: boolean;
+  onReloadForUpdate?: () => void;
   onOpenSetup: () => void;
   onSetCreditLimit: (limit: number) => void;
 }
@@ -18,6 +21,8 @@ interface TopBarProps {
 export const TopBar = memo(function TopBar({
   dataset,
   state,
+  hasUpdate = false,
+  onReloadForUpdate,
   onOpenSetup,
   onSetCreditLimit,
 }: TopBarProps) {
@@ -135,8 +140,22 @@ export const TopBar = memo(function TopBar({
           </span>
         </div>
 
-        {/* Right group: Info + Feedback */}
+        {/* Right group: Update + Info + Feedback */}
         <div className="flex shrink-0 items-center gap-2">
+          {hasUpdate ? (
+            <QuickTip content="发现新版本，点击刷新即可更新（已选课表会自动保留）">
+              <button
+                type="button"
+                onClick={onReloadForUpdate}
+                aria-label="发现新版本，点击刷新"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-400 bg-amber-100 px-2.5 text-[11px] font-semibold text-amber-900 shadow-2xs transition hover:border-amber-500 hover:bg-amber-200/80 cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>有新版 · 刷新</span>
+              </button>
+            </QuickTip>
+          ) : null}
+
           {/* Collapsible factual rules popover */}
           <Popover>
             <PopoverTrigger asChild>
@@ -233,19 +252,20 @@ export const TopBar = memo(function TopBar({
                   <li>
                     <strong className="text-ink">网课（15 / 16 开头）：</strong>
                     都要先在<strong className="text-ink">第二轮</strong>
-                    教务系统里选上，不是直接去网课平台选。开学后：
-                    <strong className="text-ink">15 校级慕课</strong>
+                    教务系统里选上，不是直接去网课平台选。两类网课
+                    <strong className="text-ink">选修学分均不设限、所选都会计入学分</strong>
+                    ，仅影响加权折算：开学后<strong className="text-ink">15 校级慕课</strong>
                     去「中国大学MOOC」认证进慕课堂（别用 163 邮箱；≥
-                    {SEMESTER_CONFIG.schoolMoocOfflineExamCredit} 分的一般要线下期末考；四年最多{' '}
-                    {SEMESTER_CONFIG.schoolMoocCreditLimit} 分计入课程加权、
-                    {SEMESTER_CONFIG.schoolMoocPostgradCreditLimit} 分计入推免加权）；
+                    {SEMESTER_CONFIG.schoolMoocOfflineExamCredit}{' '}
+                    分的一般要线下期末考；所有慕课先计算加权后，以最高{' '}
+                    {SEMESTER_CONFIG.schoolMoocCreditLimit} 学分计入总课程加权、以最高{' '}
+                    {SEMESTER_CONFIG.schoolMoocPostgradCreditLimit} 学分计入推免加权）；
                     <strong className="text-ink">16 外校网课</strong>用{' '}
                     <strong className="text-ink">10 位一卡通号</strong>（不是 7
                     位学号）绑定学习通或知到，在 {SEMESTER_CONFIG.schedule.externalOnlineStudy}{' '}
                     学习、{SEMESTER_CONFIG.schedule.externalOnlineExam} 线上考试，错过直接 0
-                    分且没补考（附件 3 写明通识认定和加权上限都是{' '}
-                    {SEMESTER_CONFIG.externalOnlineCreditLimit} 分，四年累计别超{' '}
-                    {SEMESTER_CONFIG.externalOnlineCreditLimit} 分）。
+                    分且没补考（所有智慧树、尔雅网课先计算加权后，以最高{' '}
+                    {SEMESTER_CONFIG.externalOnlineCreditLimit} 学分计入总加权）。
                   </li>
                   <li>
                     <strong className="text-ink">辅修选课：</strong>

@@ -121,15 +121,36 @@ export async function clearLocalDataset(): Promise<Result<void, DatasetStorageEr
   }
 }
 
+export function shouldRefreshRemoteDataset(local: CourseDataset, remote: CourseDataset): boolean {
+  if (local.meta?.source !== 'remote-json') return false;
+  if (local.schedule.length === 0 || remote.schedule.length === 0) return false;
+
+  const localHasExam = local.schedule.some((r) => Boolean(r.exam?.trim()));
+  const remoteHasExam = remote.schedule.some((r) => Boolean(r.exam?.trim()));
+  if (!localHasExam && remoteHasExam) return true;
+
+  const localTime = Date.parse(local.meta.updatedAt || '');
+  const remoteTime = Date.parse(remote.meta?.updatedAt || '');
+  if (Number.isFinite(remoteTime) && (!Number.isFinite(localTime) || remoteTime > localTime)) {
+    return true;
+  }
+
+  return false;
+}
+
 export async function loadRemoteDataset(
   url: string,
+  options?: { revalidate?: boolean },
 ): Promise<Result<CourseDataset, RemoteDatasetError>> {
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), 15_000);
   try {
     let response: Response;
     try {
-      response = await fetch(url, { signal: ctrl.signal });
+      response = await fetch(url, {
+        signal: ctrl.signal,
+        ...(options?.revalidate ? { cache: 'no-cache' as RequestCache } : {}),
+      });
     } catch (cause) {
       return err({
         kind: 'RemoteDatasetError',
@@ -181,7 +202,7 @@ export async function loadRemoteDataset(
       meta: {
         label: decoded.meta?.label || '云端预置课表',
         source: 'remote-json' as const,
-        updatedAt: decoded.meta?.updatedAt || new Date().toISOString(),
+        updatedAt: decoded.meta?.updatedAt || '',
         fileName: decoded.meta?.fileName,
       },
     });

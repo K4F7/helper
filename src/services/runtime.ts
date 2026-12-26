@@ -4,6 +4,7 @@ import {
   loadInitialDataset,
   loadRemoteDataset,
   saveLocalDataset,
+  shouldRefreshRemoteDataset,
 } from './datasetRepo';
 import {
   type DatasetStorageError,
@@ -35,13 +36,22 @@ export async function runImportAndSaveFile(
 
 export async function runLoadRemoteDataset(
   url: string,
+  options?: { revalidate?: boolean; skipSave?: boolean },
 ): Promise<Result<CourseDataset, RemoteDatasetError>> {
-  const loaded = await loadRemoteDataset(url);
+  const loaded = await loadRemoteDataset(url, { revalidate: options?.revalidate });
   if (!loaded.ok) return err(loaded.error);
-  // Best-effort IndexedDB cache write; quota/private-mode errors must not block load
-  await saveLocalDataset(loaded.data);
+  if (!options?.skipSave) {
+    // Best-effort IndexedDB cache write; quota/private-mode errors must not block load
+    await saveLocalDataset(loaded.data);
+  }
   return ok(loaded.data);
 }
+
+export async function runSaveLocalDataset(dataset: CourseDataset): Promise<void> {
+  await saveLocalDataset(dataset);
+}
+
+export { shouldRefreshRemoteDataset };
 
 export function runClearLocalDataset(): Promise<Result<void, DatasetStorageError>> {
   return clearLocalDataset();

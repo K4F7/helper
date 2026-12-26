@@ -58,12 +58,40 @@ export const GENERAL_MODULE_OPTIONS: ReadonlyArray<{
   { block: '美育选修', short: '美育' },
 ];
 
-const GENERAL_MODULE_SHORT_MAP = new Map(
-  GENERAL_MODULE_OPTIONS.map((item) => [item.block, item.short]),
-);
+export interface ElectiveDimensionOption {
+  readonly block: string;
+  readonly short: string;
+  readonly group: 'major' | 'general';
+}
 
-export function generalModuleShortLabel(block: string | undefined): string {
-  return GENERAL_MODULE_SHORT_MAP.get(String(block || '').trim()) || '';
+/** 7 个培养方案选修凑分维度（3 项专业/外语选修 + 4 项通识选修模块） */
+export const ELECTIVE_DIMENSION_OPTIONS: ReadonlyArray<ElectiveDimensionOption> = [
+  { block: '专业方向选修课', short: '专业选修', group: 'major' },
+  { block: '学科开放选修课', short: '学科开放', group: 'major' },
+  { block: '公共外语选修课', short: '公共外语', group: 'major' },
+  ...GENERAL_MODULE_OPTIONS.map((item): ElectiveDimensionOption => ({ ...item, group: 'general' })),
+];
+
+/** 第一轮「培养方案课」顶部维度筛选胶囊（仅渲染本班实际有课的项） */
+export const ROUND1_DIMENSION_OPTIONS: ReadonlyArray<{
+  readonly block: string;
+  readonly short: string;
+}> = [
+  ...ELECTIVE_DIMENSION_OPTIONS.filter((d) => d.group === 'major').map(({ block, short }) => ({
+    block,
+    short,
+  })),
+  { block: '体育', short: '体育' },
+  { block: '必修课', short: '必修' },
+];
+
+const DIMENSION_SHORT_MAP = new Map<string, string>([
+  ...ELECTIVE_DIMENSION_OPTIONS.map((item): [string, string] => [item.block, item.short]),
+  ['公共任选课', '公共任选'],
+]);
+
+export function dimensionShortLabel(block: string | undefined): string {
+  return DIMENSION_SHORT_MAP.get(String(block || '').trim()) || '';
 }
 
 export function isMajorElectiveRow(row: Pick<ScheduleRow, 'category' | 'block'>): boolean {
@@ -148,18 +176,28 @@ export function inferRowType(
 }
 
 export function rowBlock(
-  row: Pick<ScheduleRow, 'category' | 'block' | 'name' | 'classText' | 'unit' | 'className'>,
+  row: Pick<ScheduleRow, 'category' | 'block' | 'name' | 'classText' | 'unit' | 'className'> & {
+    readonly code?: string;
+  },
 ): string {
   const cat = String(row.category || '');
   const block = String(row.block || '');
   const text = `${row.name || ''}${cat}${row.classText || ''}`;
 
   if (isPeRow(row)) return '体育';
+  if (isFreshmanNationalSecurityCode(row.code)) return '必修课';
   if (cat.includes('公共外语') && (cat.includes('选修') || cat.includes('任选'))) {
     return '公共外语选修课';
   }
   if (cat.includes('学科开放') && cat.includes('选修')) return '学科开放选修课';
-  if (cat.includes('专业方向') && cat.includes('选修')) return '专业方向选修课';
+  if (
+    (cat.includes('专业方向') && (cat.includes('选修') || cat.includes('产教融合'))) ||
+    cat.includes('专业限选') ||
+    cat.includes('专业选修') ||
+    (cat.includes('专业必修课') && cat.includes('选修'))
+  ) {
+    return '专业方向选修课';
+  }
   if (cat.includes('必修课') && !cat.includes('选修课')) return '必修课';
   if (/MOOC|慕课/.test(text) && block && block !== '其他') return block;
   if (block && block !== '其他') return block;

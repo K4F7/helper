@@ -15,11 +15,13 @@ import {
   externalPlatformOf,
   GENERAL_MODULE_OPTIONS,
   isSchoolMoocCode,
+  ROUND1_DIMENSION_OPTIONS,
   stripOnlinePlatformSuffix,
 } from '@/domain/classification';
 import { getCohortPolicy } from '@/domain/cohortPolicy';
 import { DAYS, DEFAULT_CREDIT_LIMIT, MAX_BACKUPS_PER_COURSE } from '@/domain/constants';
 import { courseIdentity } from '@/domain/courseMeta';
+import { computeCreditDimensionLedger } from '@/domain/creditDimensions';
 import { fmtCredit } from '@/domain/format';
 import {
   backupPrimaryId,
@@ -275,6 +277,28 @@ export const CourseCatalog = memo(function CourseCatalog({
     () => selectedSchoolMoocCredits(dataset, state),
     [dataset, state.selectedKeys, state.selectedMooc],
   );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
+  const creditLedger = useMemo(
+    () => computeCreditDimensionLedger(dataset, state),
+    [
+      dataset,
+      state.currentClass,
+      state.lockedKeys,
+      state.selectedKeys,
+      state.selectedRowIds,
+      state.selectedMooc,
+      state.completedModules,
+      state.priorDimensionCredits,
+      state.targetDimensionCredits,
+    ],
+  );
+  const satisfiedBlockSet = useMemo(() => {
+    const set = new Set<string>(state.completedModules);
+    for (const row of creditLedger.rows) {
+      if (row.satisfied) set.add(row.block);
+    }
+    return set;
+  }, [creditLedger.rows, state.completedModules]);
   const cohortPolicy = getCohortPolicy(state.currentClass);
   const isFreshman = cohortPolicy.kind === 'regular_freshman';
 
@@ -362,7 +386,7 @@ export const CourseCatalog = memo(function CourseCatalog({
 
   const moduleCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    if (activeTab !== 'round2' && activeTab !== 'online') return counts;
+    if (activeTab !== 'round1' && activeTab !== 'round2' && activeTab !== 'online') return counts;
     for (const item of baseTabList) {
       counts[item.block] = (counts[item.block] || 0) + 1;
     }
@@ -371,6 +395,24 @@ export const CourseCatalog = memo(function CourseCatalog({
 
   const effectiveModuleFilter =
     moduleFilter && (moduleCounts[moduleFilter] || 0) > 0 ? moduleFilter : '';
+
+  const dimensionBarOptions = useMemo(() => {
+    if (activeTab === 'round1') {
+      if (isFreshman) return [];
+      const available = ROUND1_DIMENSION_OPTIONS.filter(
+        (opt) => (moduleCounts[opt.block] || 0) > 0,
+      );
+      return available.length >= 2 || effectiveModuleFilter ? available : [];
+    }
+    if (activeTab === 'round2' || activeTab === 'online') {
+      const options = [
+        ...GENERAL_MODULE_OPTIONS,
+        { block: '公共任选课', short: '公共任选' },
+      ].filter((opt) => (moduleCounts[opt.block] || 0) > 0);
+      return options.length > 0 ? options : [];
+    }
+    return [];
+  }, [activeTab, effectiveModuleFilter, isFreshman, moduleCounts]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const retakeList = useMemo(
@@ -391,7 +433,10 @@ export const CourseCatalog = memo(function CourseCatalog({
 
   const candidates = useMemo(() => {
     let list = rawTabCandidates;
-    if ((activeTab === 'round2' || activeTab === 'online') && effectiveModuleFilter) {
+    if (
+      (activeTab === 'round1' || activeTab === 'round2' || activeTab === 'online') &&
+      effectiveModuleFilter
+    ) {
       list = list.filter((item) => item.block === effectiveModuleFilter);
     }
     if (activeSlotFilter) {
@@ -595,6 +640,21 @@ export const CourseCatalog = memo(function CourseCatalog({
       />
     );
   };
+
+  const priorProgressButton = (showOnlineQuotas: boolean) => (
+    <PriorProgressPopover
+      ledger={creditLedger}
+      priorExternalOnlineCredits={state.priorExternalOnlineCredits}
+      priorSchoolMoocCredits={state.priorSchoolMoocCredits}
+      currentExternalOnlineCredits={extOnlineCredits}
+      currentSchoolMoocCredits={schoolMoocCredits}
+      showOnlineQuotas={showOnlineQuotas}
+      completedModules={state.completedModules}
+      priorDimensionCredits={state.priorDimensionCredits}
+      targetDimensionCredits={state.targetDimensionCredits}
+      onChange={onSetPriorProgress}
+    />
+  );
 
   const toggleFilterCheckboxes = (
     <>
@@ -805,6 +865,14 @@ export const CourseCatalog = memo(function CourseCatalog({
                             {SEMESTER_CONFIG.schoolMoocOfflineExamCredit} 分的一般要线下期末考）；16
                             外校网课用<strong className="text-ink">10 位一卡通号</strong>
                             绑学习通/知到，按时间把网课和线上考试做完（没补考）。
+                          </p>
+                          <p className="text-[11px] text-muted">
+                            <strong className="text-ink">学分与加权：</strong>
+                            网课选修学分不限，所选都会计入学分；所有智慧树/尔雅网课先计算加权后以最高{' '}
+                            {SEMESTER_CONFIG.externalOnlineCreditLimit}{' '}
+                            学分计入总加权，校级慕课先计算加权后以最高{' '}
+                            {SEMESTER_CONFIG.schoolMoocCreditLimit} 学分计入总课程加权、以最高{' '}
+                            {SEMESTER_CONFIG.schoolMoocPostgradCreditLimit} 学分计入推免加权。
                           </p>
                         </div>
                       ) : (
@@ -1073,37 +1141,23 @@ export const CourseCatalog = memo(function CourseCatalog({
                   </button>
                 ))}
               </div>
-              <PriorProgressPopover
-                priorExternalOnlineCredits={state.priorExternalOnlineCredits}
-                priorSchoolMoocCredits={state.priorSchoolMoocCredits}
-                currentExternalOnlineCredits={extOnlineCredits}
-                currentSchoolMoocCredits={schoolMoocCredits}
-                showOnlineQuotas
-                completedModules={state.completedModules}
-                onChange={onSetPriorProgress}
-              />
+              {priorProgressButton(true)}
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2.5 text-xs">
               {toggleFilterCheckboxes}
-              {activeTab === 'round2' ? (
-                <PriorProgressPopover
-                  priorExternalOnlineCredits={state.priorExternalOnlineCredits}
-                  priorSchoolMoocCredits={state.priorSchoolMoocCredits}
-                  completedModules={state.completedModules}
-                  onChange={onSetPriorProgress}
-                />
-              ) : null}
+              {(activeTab === 'round1' && cohortPolicy.allowOverflow) || activeTab === 'round2'
+                ? priorProgressButton(false)
+                : null}
             </div>
           )}
         </div>
       )}
 
-      {/* Compact General-Education Module Filter Bar (round2 & online) */}
-      {(activeTab === 'round2' || activeTab === 'online') &&
-      GENERAL_MODULE_OPTIONS.some((opt) => (moduleCounts[opt.block] || 0) > 0) ? (
+      {/* Compact Dimension / General-Education Module Filter Bar (round1, round2 & online) */}
+      {dimensionBarOptions.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5 border-b border-line/70 bg-subtle/30 px-4 py-1.5 text-[11px]">
-          <span className="mr-0.5 text-muted">模块</span>
+          <span className="mr-0.5 text-muted">{activeTab === 'round1' ? '维度' : '模块'}</span>
           <button
             type="button"
             onClick={() => setModuleFilter('')}
@@ -1115,16 +1169,15 @@ export const CourseCatalog = memo(function CourseCatalog({
           >
             全部 ({baseTabList.length})
           </button>
-          {GENERAL_MODULE_OPTIONS.map((opt) => {
+          {dimensionBarOptions.map((opt) => {
             const count = moduleCounts[opt.block] || 0;
-            if (count === 0) return null;
             const active = effectiveModuleFilter === opt.block;
-            const done = state.completedModules.includes(opt.block);
+            const done = satisfiedBlockSet.has(opt.block);
             return (
               <button
                 key={opt.block}
                 type="button"
-                title={done ? '已标记为此前已修模块' : undefined}
+                title={done ? '该维度已满足/已修' : undefined}
                 onClick={() => setModuleFilter(active ? '' : opt.block)}
                 className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
                   active

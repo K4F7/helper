@@ -1,0 +1,234 @@
+import {
+  dimensionShortLabel,
+  ELECTIVE_DIMENSION_OPTIONS,
+  GENERAL_MODULE_OPTIONS,
+  isFreshmanNationalSecurityCode,
+  isMinorCourseRow,
+  isPeRow,
+  isRequiredCourse,
+} from './classification';
+import { MAJOR_CHOICE_BLOCKS } from './constants';
+import { courseIdentity } from './courseMeta';
+import {
+  EMPTY_FILTERS,
+  getOffersByCourseIdMap,
+  offerAllowedForActiveClass,
+  rowMatchesMajorOverflow,
+  selectedGeneral,
+  selectedOfferings,
+  unlockedAdminCourseIds,
+} from './selector';
+import type { CourseOffering, IndexedDataset, UserState } from './types';
+
+export type CreditLedgerBucket =
+  | { readonly kind: 'dimension'; readonly block: string; readonly short: string }
+  | { readonly kind: 'required_pe' }
+  | { readonly kind: 'open_general' }
+  | { readonly kind: 'cross_major_minor' };
+
+const ELECTIVE_BLOCK_SET = new Set(ELECTIVE_DIMENSION_OPTIONS.map((d) => d.block));
+const GENERAL_MODULE_SET = new Set(GENERAL_MODULE_OPTIONS.map((m) => m.block));
+
+/**
+ * 解析一门已选课程在当前学生培养方案下的学分对账归属（方案 A，严格防串账）：
+ * 1. 辅修专班 → `cross_major_minor`（绝不串入 7 项选修维度）；
+ * 2. 大一国安（含误标「选修课」的 16 行）、体育、纯必修 → `required_pe`；
+ * 3. 同课异类（附件 6 问题 3）：若本班直开范围存在同 `courseIdentity` 教学班，优先按本班该课维度认定；
+ * 4. 跨专业选修（既非本班直开也非同年级同专业捡漏的专业选修/学科开放）→ `cross_major_minor`；
+ * 5. 非通识四模块的 `公共任选课`（含 20 门非四模块校级慕课、29 门线下公选）→ `open_general`。
+ */
+export function resolveOfferingCreditBucket(
+  dataset: IndexedDataset,
+  state: UserState,
+  offering: CourseOffering,
+  unlockedIds?: ReadonlySet<string>,
+): CreditLedgerBucket {
+  if (offering.rows.length > 0 && offering.rows.every((r) => isMinorCourseRow(r))) {
+    return { kind: 'cross_major_minor' };
+  }
+  if (
+    isFreshmanNationalSecurityCode(offering.code) ||
+    offering.rows.some(isPeRow) ||
+    offering.rows.some((r) => isRequiredCourse(r))
+  ) {
+    return { kind: 'required_pe' };
+  }
+
+  const resolvedUnlocked = unlockedIds ?? unlockedAdminCourseIds(dataset, state);
+  const inOwnClassScope = offerAllowedForActiveClass(
+    dataset,
+    offering,
+    state,
+    EMPTY_FILTERS,
+    resolvedUnlocked,
+  );
+  const isOverflow = offering.rows.some((r) =>
+    rowMatchesMajorOverflow(dataset, r, state, resolvedUnlocked),
+  );
+
+  let effectiveBlock = offering.rows[0]?.displayBlock || offering.block;
+  if (!inOwnClassScope && isOverflow) {
+    const siblings = getOffersByCourseIdMap(dataset).get(courseIdentity(offering)) ?? [];
+    const ownClassSibling = siblings.find((cand) =>
+      offerAllowedForActiveClass(dataset, cand, state, EMPTY_FILTERS, resolvedUnlocked),
+    );
+    if (ownClassSibling) {
+      if (
+        ownClassSibling.rows.some(isPeRow) ||
+        ownClassSibling.rows.some((r) => isRequiredCourse(r))
+      ) {
+        return { kind: 'required_pe' };
+      }
+      effectiveBlock = ownClassSibling.rows[0]?.displayBlock || ownClassSibling.block;
+    }
+  }
+
+  if (effectiveBlock === '必修课' || effectiveBlock === '体育') {
+    return { kind: 'required_pe' };
+  }
+
+  if (MAJOR_CHOICE_BLOCKS.has(effectiveBlock)) {
+    if (!inOwnClassScope && !isOverflow) {
+      return { kind: 'cross_major_minor' };
+    }
+    return {
+      kind: 'dimension',
+      block: effectiveBlock,
+      short: dimensionShortLabel(effectiveBlock),
+    };
+  }
+
+  if (ELECTIVE_BLOCK_SET.has(effectiveBlock)) {
+    return {
+      kind: 'dimension',
+      block: effectiveBlock,
+      short: dimensionShortLabel(effectiveBlock),
+    };
+  }
+
+  return { kind: 'open_general' };
+}
+
+/** 用于右侧「本次自选」列表展示的紧凑维度短标签（必修/体育/辅修返回空串） */
+export function offeringDimensionLabel(
+  dataset: IndexedDataset,
+  state: UserState,
+  offering: CourseOffering,
+  unlockedIds?: ReadonlySet<string>,
+): string {
+  const bucket = resolveOfferingCreditBucket(dataset, state, offering, unlockedIds);
+  if (bucket.kind === 'dimension') return bucket.short;
+  if (bucket.kind === 'open_general') return '公共任选';
+  return '';
+}
+
+export interface CreditDimensionRow {
+  readonly block: string;
+  readonly short: string;
+  readonly group: 'major' | 'general';
+  readonly prior: number;
+  readonly current: number;
+  readonly total: number;
+  readonly required: number | null;
+  readonly remaining: number;
+  readonly satisfied: boolean;
+}
+
+export interface CreditDimensionLedger {
+  readonly rows: readonly CreditDimensionRow[];
+  readonly electiveCurrentTotal: number;
+  readonly requiredAndPeCredits: number;
+  readonly openGeneralCredits: number;
+  readonly crossMajorOrMinorCredits: number;
+  readonly totalSelectedCredits: number;
+}
+
+/**
+ * 计算当前学生的 7 项培养方案选修维度进度 + 本学期全账闭合核对表：
+ * `electiveCurrentTotal + requiredAndPeCredits + openGeneralCredits + crossMajorOrMinorCredits === selectedStats(dataset, state).credits`
+ */
+export function computeCreditDimensionLedger(
+  dataset: IndexedDataset,
+  state: UserState,
+): CreditDimensionLedger {
+  const unlockedIds = unlockedAdminCourseIds(dataset, state);
+  const off = selectedOfferings(dataset, state);
+  const mo = selectedGeneral(dataset, state);
+
+  const currentByBlock = new Map<string, number>();
+  let requiredAndPeCredits = 0;
+  let openGeneralCredits = 0;
+  let crossMajorOrMinorCredits = 0;
+
+  const seen = new Set<string>();
+  for (const o of off) {
+    const code = (o.code || '').trim();
+    const name = (o.name || '').trim();
+    const key = code || name ? `${code}|${name}` : o.offerKey;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const credit = Number(o.credit) || 0;
+    const bucket = resolveOfferingCreditBucket(dataset, state, o, unlockedIds);
+    if (bucket.kind === 'dimension') {
+      currentByBlock.set(bucket.block, (currentByBlock.get(bucket.block) || 0) + credit);
+    } else if (bucket.kind === 'required_pe') {
+      requiredAndPeCredits += credit;
+    } else if (bucket.kind === 'open_general') {
+      openGeneralCredits += credit;
+    } else {
+      crossMajorOrMinorCredits += credit;
+    }
+  }
+
+  for (const g of mo) {
+    const code = (g.code || '').trim();
+    const name = (g.name || '').trim();
+    const key = code || name ? `${code}|${name}` : `mooc|${g.gid}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const credit = Number(g.credit) || 0;
+    if (GENERAL_MODULE_SET.has(g.block)) {
+      currentByBlock.set(g.block, (currentByBlock.get(g.block) || 0) + credit);
+    } else {
+      openGeneralCredits += credit;
+    }
+  }
+
+  let electiveCurrentTotal = 0;
+  const rows: CreditDimensionRow[] = ELECTIVE_DIMENSION_OPTIONS.map((opt) => {
+    const prior = Math.max(0, Number(state.priorDimensionCredits[opt.block]) || 0);
+    const current = currentByBlock.get(opt.block) || 0;
+    electiveCurrentTotal += current;
+    const total = prior + current;
+    const rawReq = Number(state.targetDimensionCredits[opt.block]);
+    const required = Number.isFinite(rawReq) && rawReq > 0 ? rawReq : null;
+    const remaining = required !== null ? Math.max(0, required - total) : 0;
+    const manualDone = opt.group === 'general' && state.completedModules.includes(opt.block);
+    const satisfied = manualDone || (required !== null && total + 1e-6 >= required);
+    return {
+      block: opt.block,
+      short: opt.short,
+      group: opt.group,
+      prior,
+      current,
+      total,
+      required,
+      remaining,
+      satisfied,
+    };
+  });
+
+  const totalSelectedCredits =
+    electiveCurrentTotal + requiredAndPeCredits + openGeneralCredits + crossMajorOrMinorCredits;
+
+  return {
+    rows,
+    electiveCurrentTotal,
+    requiredAndPeCredits,
+    openGeneralCredits,
+    crossMajorOrMinorCredits,
+    totalSelectedCredits,
+  };
+}

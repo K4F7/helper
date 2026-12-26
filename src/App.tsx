@@ -12,6 +12,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import type { WorkflowTab } from '@/domain/candidates';
 import { type CohortPolicy, getCohortPolicy } from '@/domain/cohortPolicy';
 import { backupPrimaryId, keysForClass, parseBackupPrimaryId } from '@/domain/selector';
+import { useAppUpdate } from '@/services/useAppUpdate';
 import { useCourseStore } from '@/store/useCourseStore';
 
 function clampTabForCohort(tab: WorkflowTab, policy: CohortPolicy): WorkflowTab {
@@ -23,6 +24,10 @@ function clampTabForCohort(tab: WorkflowTab, policy: CohortPolicy): WorkflowTab 
 
 export function App() {
   const store = useCourseStore();
+  const hasUpdate = useAppUpdate();
+  const handleReloadForUpdate = useCallback(() => {
+    window.location.reload();
+  }, []);
 
   const cohortPolicy = getCohortPolicy(store.state.currentClass);
   const [prevClass, setPrevClass] = useState(store.state.currentClass);
@@ -184,6 +189,8 @@ export function App() {
           <TopBar
             dataset={store.dataset}
             state={store.state}
+            hasUpdate={hasUpdate}
+            onReloadForUpdate={handleReloadForUpdate}
             onOpenSetup={handleOpenSetup}
             onSetCreditLimit={store.setCreditLimit}
           />

@@ -6,6 +6,7 @@ import {
   workflowCandidates,
 } from '@/domain/candidates';
 import { assignBlockStacks } from '@/domain/courseMeta';
+import { computeCreditDimensionLedger } from '@/domain/creditDimensions';
 import {
   applyRestoreAdminPreset,
   applySelectAdminPartner,
@@ -37,6 +38,8 @@ import {
   selectedStats,
 } from '@/domain/selector';
 import type { CourseDataset, ScheduleRow, UserState } from '@/domain/types';
+import { shouldRefreshRemoteDataset } from '@/services/datasetRepo';
+import { isNewerRemoteVersion } from '@/services/useAppUpdate';
 
 function makeRow(
   overrides: Partial<ScheduleRow> & { id: number | string; offerKey: string },
@@ -1347,5 +1350,531 @@ describe('262 official course-selection rules alignment', () => {
     expect(s.backups['course:pub-a']).toHaveLength(1);
     s = applySelectKey(dataset, s, 'pub-b', 2, true);
     expect(s.backups['course:pub-a']).toBeUndefined();
+  });
+
+  it('classifies cross-scope retakes/electives as 二轮 while keeping own-class round1, minor, and freshman tags accurate', () => {
+    const dataset = buildIndexedDataset({
+      blocks: ['必修课', '体育', '专业方向选修课', '公共外语选修课', '公共任选课'],
+      classes: [
+        { name: '软件工程257', count: 5 },
+        { name: '软件工程261', count: 2 },
+        { name: '金融学251', count: 1 },
+      ],
+      generalCourses: [],
+      schedule: [
+        // 26-grade required Calculus II (retake for 软件工程257)
+        makeRow({
+          id: 1,
+          offerKey: 'calc2-261',
+          code: '1004703434',
+          name: '微积分II',
+          credit: 4,
+          category: '2026专业核心基础/公共课/公共数学课/必修课',
+          block: '必修课',
+          type: 'major',
+          adminClass: '软件工程261',
+          classText: '软件工程261',
+        }),
+        // Cross-grade PE (体育2 for 26-grade)
+        makeRow({
+          id: 2,
+          offerKey: 'pe2-261',
+          code: '1005000651',
+          name: '体育2',
+          credit: 1,
+          category: '公共课/体育/必修课',
+          block: '体育',
+          type: 'pe',
+          adminClass: '软件工程261',
+          classText: '软件工程261',
+          weekday: 2,
+          periodRaw: '二[1-2节]',
+        }),
+        // Cross-major elective (金融学251 only)
+        makeRow({
+          id: 3,
+          offerKey: 'fin-elec-251',
+          code: '1004200100',
+          name: '金融市场学',
+          credit: 2,
+          category: '2024专业教育课/专业方向课/选修课',
+          block: '专业方向选修课',
+          type: 'elective',
+          adminClass: '金融学251',
+          classText: '金融学251',
+          weekday: 3,
+          periodRaw: '三[1-2节]',
+        }),
+        // Own-class multi-section required (two sections so it is NOT auto-locked as preset)
+        makeRow({
+          id: 4,
+          offerKey: 'tax-005',
+          code: '1004009999',
+          name: '税法',
+          credit: 3,
+          classCode: '005',
+          teacher: '张老师',
+          category: '2024专业教育课/必修课',
+          block: '必修课',
+          type: 'major',
+          adminClass: '软件工程257',
+          classText: '软件工程257',
+          weekday: 4,
+          periodRaw: '四[1-2节]',
+        }),
+        makeRow({
+          id: 5,
+          offerKey: 'tax-006',
+          code: '1004009999',
+          name: '税法',
+          credit: 3,
+          classCode: '006',
+          teacher: '李老师',
+          category: '2024专业教育课/必修课',
+          block: '必修课',
+          type: 'major',
+          adminClass: '软件工程257',
+          classText: '软件工程257',
+          weekday: 4,
+          periodRaw: '四[3-4节]',
+        }),
+        // Own-class PE, major elective, and public foreign language elective
+        makeRow({
+          id: 6,
+          offerKey: 'pe4-257',
+          code: '1005000671',
+          name: '体育4',
+          credit: 1,
+          category: '公共课/体育/必修课',
+          block: '体育',
+          type: 'pe',
+          adminClass: '软件工程257',
+          classText: '软件工程257',
+          weekday: 5,
+          periodRaw: '五[1-2节]',
+        }),
+        makeRow({
+          id: 7,
+          offerKey: 'se-elec-257',
+          code: '1005404612',
+          name: '人工智能导论',
+          credit: 2,
+          category: '2024专业教育课/学科开放课/选修课',
+          block: '学科开放选修课',
+          type: 'elective',
+          adminClass: '软件工程257',
+          classText: '软件工程257',
+          weekday: 5,
+          periodRaw: '五[3-4节]',
+        }),
+        makeRow({
+          id: 8,
+          offerKey: 'lang-257',
+          code: '1004601702',
+          name: '六级英语专题',
+          credit: 2,
+          category: '2024公共课/公共外语课/选修课',
+          block: '公共外语选修课',
+          type: 'elective',
+          adminClass: '软件工程257',
+          classText: '软件工程257',
+          weekday: 5,
+          periodRaw: '五[6-7节]',
+        }),
+        // Minor-only class
+        makeRow({
+          id: 9,
+          offerKey: 'minor-fin',
+          code: '1004000774',
+          name: '财务管理',
+          credit: 3,
+          category: '辅修/专业教育课/必修课',
+          block: '必修课',
+          type: 'minor',
+          className: '财务管理辅修班',
+          adminClass: '辅修班',
+          classText: '辅修班',
+          weekday: 6,
+          periodRaw: '六[2-5节]',
+        }),
+        // Freshman national security (open to 软件工程261 only)
+        makeRow({
+          id: 10,
+          offerKey: 'guoan-261',
+          code: '1006001621',
+          name: '国家安全教育',
+          credit: 1,
+          category: '2026公共课/必修课',
+          block: '必修课',
+          type: 'major',
+          adminClass: '软件工程261',
+          classText: '软件工程261',
+          weekday: 1,
+          periodRaw: '一[6-7节]',
+        }),
+        // Freshman national security for another 26-grade class
+        makeRow({
+          id: 11,
+          offerKey: 'guoan-other',
+          code: '1006001621',
+          name: '国家安全教育',
+          credit: 1,
+          classCode: '002',
+          category: '2026公共课/必修课',
+          block: '必修课',
+          type: 'major',
+          adminClass: '金融学261',
+          classText: '金融学261',
+          weekday: 1,
+          periodRaw: '一[8-9节]',
+        }),
+        // In-scope offline Round 2 general elective (same campus)
+        makeRow({
+          id: 12,
+          offerKey: 'gen-r2',
+          code: '1004901234',
+          name: '围棋艺术',
+          credit: 2,
+          category: '公共课/任选课',
+          block: '美育选修',
+          type: 'elective',
+          adminClass: '新闻学251',
+          classText: '新闻学251',
+          weekday: 3,
+          periodRaw: '三[6-7节]',
+        }),
+      ],
+    });
+
+    // 1. 25-grade student picking cross-scope courses + own-class round1 + minor + in-scope round2
+    let s25 = applyLoadClass(dataset, createDefaultState(), '软件工程257', false);
+    s25 = applySelectKey(dataset, s25, 'calc2-261', 1, true);
+    s25 = applySelectKey(dataset, s25, 'fin-elec-251', 3, true);
+    s25 = applySelectKey(dataset, s25, 'tax-005', 4, false);
+    s25 = applySelectKey(dataset, s25, 'pe4-257', 6, false);
+    s25 = applySelectKey(dataset, s25, 'se-elec-257', 7, false);
+    s25 = applySelectKey(dataset, s25, 'lang-257', 8, false);
+    s25 = applySelectKey(dataset, s25, 'minor-fin', 9, true);
+    s25 = applySelectKey(dataset, s25, 'guoan-261', 10, true);
+    s25 = applySelectKey(dataset, s25, 'gen-r2', 12, false);
+
+    const byKey = new Map(buildSelectionSummary(dataset, s25).selfPicked.map((x) => [x.key, x]));
+    expect(byKey.get('calc2-261')?.roundTag).toBe('二轮');
+    expect(byKey.get('calc2-261')?.isCrossScope).toBe(true);
+    expect(byKey.get('fin-elec-251')?.roundTag).toBe('二轮');
+    expect(byKey.get('fin-elec-251')?.isCrossScope).toBe(true);
+    expect(byKey.get('guoan-261')?.roundTag).toBe('二轮');
+    expect(byKey.get('guoan-261')?.isCrossScope).toBe(true);
+    expect(byKey.get('gen-r2')?.roundTag).toBe('二轮');
+    expect(byKey.get('gen-r2')?.isCrossScope).toBeUndefined();
+
+    expect(byKey.get('tax-005')?.roundTag).toBe('一轮');
+    expect(byKey.get('tax-005')?.isCrossScope).toBeUndefined();
+    expect(byKey.get('pe4-257')?.roundTag).toBe('一轮');
+    expect(byKey.get('se-elec-257')?.roundTag).toBe('一轮');
+    expect(byKey.get('lang-257')?.roundTag).toBe('一轮');
+    expect(byKey.get('minor-fin')?.roundTag).toBe('辅修');
+    expect(byKey.get('minor-fin')?.roundOrder).toBe(1);
+
+    // Cross-grade PE (体育2 picked by 25-grade) also tagged 二轮 + isCrossScope
+    const s25Pe2 = applySelectKey(
+      dataset,
+      applyLoadClass(dataset, createDefaultState(), '软件工程257', false),
+      'pe2-261',
+      2,
+      true,
+    );
+    const pe2Entry = buildSelectionSummary(dataset, s25Pe2).selfPicked.find(
+      (x) => x.key === 'pe2-261',
+    );
+    expect(pe2Entry?.roundTag).toBe('二轮');
+    expect(pe2Entry?.isCrossScope).toBe(true);
+
+    // 2. 26-grade freshman: own-class national security -> 大一; other-class -> 二轮 + isCrossScope
+    const s26Base = applyLoadClass(dataset, createDefaultState(), '软件工程261', false);
+    const s26Own = applySelectKey(dataset, s26Base, 'guoan-261', 10, false);
+    const ownGuoan = buildSelectionSummary(dataset, s26Own).selfPicked.find(
+      (x) => x.key === 'guoan-261',
+    );
+    expect(ownGuoan?.roundTag).toBe('大一');
+    expect(ownGuoan?.roundOrder).toBe(0);
+    expect(ownGuoan?.isCrossScope).toBeUndefined();
+
+    const s26Other = applySelectKey(dataset, s26Base, 'guoan-other', 11, true);
+    const otherGuoan = buildSelectionSummary(dataset, s26Other).selfPicked.find(
+      (x) => x.key === 'guoan-other',
+    );
+    expect(otherGuoan?.roundTag).toBe('二轮');
+    expect(otherGuoan?.isCrossScope).toBe(true);
+  });
+
+  it('detects newer remote build version safely without false positives', () => {
+    expect(isNewerRemoteVersion('v1', { version: 'v2' })).toBe(true);
+    expect(isNewerRemoteVersion('v1', { version: 'v1' })).toBe(false);
+    expect(isNewerRemoteVersion('v1', { version: '' })).toBe(false);
+    expect(isNewerRemoteVersion('v1', { version: '   ' })).toBe(false);
+    expect(isNewerRemoteVersion('', { version: 'v2' })).toBe(false);
+    expect(isNewerRemoteVersion('v1', null)).toBe(false);
+    expect(isNewerRemoteVersion('v1', {})).toBe(false);
+  });
+
+  it('reconciles 7 elective credit dimensions with strict non-cross-contamination and closed-loop total identity', () => {
+    const dataset = buildIndexedDataset({
+      blocks: [
+        '必修课',
+        '体育',
+        '专业方向选修课',
+        '学科开放选修课',
+        '公共外语选修课',
+        '历史、政治与社会选修',
+        '美育选修',
+        '公共任选课',
+      ],
+      classes: [
+        { name: '财政学241', count: 6 },
+        { name: '财政学242', count: 2 },
+        { name: '金融学241', count: 1 },
+      ],
+      generalCourses: [
+        {
+          gid: 'g-art',
+          block: '美育选修',
+          code: '1600000001',
+          name: '艺术导论',
+          owner: '尔雅',
+          credit: 2,
+          online: true,
+          forGrade24: true,
+          searchText: '艺术导论',
+        },
+        {
+          gid: 'g-open',
+          block: '公共任选课',
+          code: '1504102233',
+          name: '概率论与数理统计（MOOC）',
+          owner: '本校',
+          credit: 3,
+          online: true,
+          forGrade24: true,
+          searchText: '概率论与数理统计',
+        },
+      ],
+      schedule: [
+        // Required preset
+        makeRow({
+          id: 1,
+          offerKey: 'req-preset',
+          code: '1004000001',
+          name: '财政学原理',
+          credit: 3,
+          category: '2024专业教育课/必修课',
+          block: '必修课',
+          type: 'major',
+          adminClass: '财政学241',
+          classText: '财政学241',
+        }),
+        // Freshman national security mislabeled as 选修课 -> must stay in required_pe!
+        makeRow({
+          id: 2,
+          offerKey: 'guoan-mis',
+          code: '1006001621',
+          name: '国家安全教育',
+          credit: 1,
+          category: '2026综合素养拓展/公共课/国家安全教育/选修课',
+          block: '其他',
+          type: 'elective',
+          adminClass: '财政学241',
+          classText: '财政学241',
+          weekday: 1,
+          periodRaw: '一[3-4节]',
+        }),
+        // Own-class 专业限选 (should map to 专业方向选修课 via rowBlock fix!)
+        makeRow({
+          id: 3,
+          offerKey: 'major-lim',
+          code: '1004100001',
+          name: '政府预算管理',
+          credit: 2,
+          category: '2024专业教育课/专业限选课/限选课',
+          block: '其他',
+          type: 'elective',
+          adminClass: '财政学241',
+          classText: '财政学241',
+          weekday: 2,
+          periodRaw: '二[1-2节]',
+        }),
+        // Same-course-different-category (Attachment 6 Q3):
+        // Own class 财政学241 has 专业方向选修, sibling 财政学242 has 学科开放选修.
+        // Picking sibling 财政学242 via 捡漏 must credit own class's 专业方向选修课!
+        makeRow({
+          id: 4,
+          offerKey: 'macro-241',
+          code: '1005102333',
+          name: '中级宏观经济学',
+          credit: 3,
+          classCode: '001',
+          category: '2024专业教育课/专业方向课/选修课',
+          block: '专业方向选修课',
+          type: 'elective',
+          adminClass: '财政学241',
+          classText: '财政学241',
+          weekday: 2,
+          periodRaw: '二[3-4节]',
+        }),
+        makeRow({
+          id: 5,
+          offerKey: 'macro-242',
+          code: '1005102333',
+          name: '中级宏观经济学',
+          credit: 3,
+          classCode: '002',
+          category: '2024专业教育课/学科开放课/选修课',
+          block: '学科开放选修课',
+          type: 'elective',
+          adminClass: '财政学242',
+          classText: '财政学242',
+          weekday: 3,
+          periodRaw: '三[1-2节]',
+        }),
+        // Cross-major elective (金融学241 only) -> must go to crossMajorOrMinorCredits!
+        makeRow({
+          id: 6,
+          offerKey: 'fin-cross',
+          code: '1004200100',
+          name: '金融市场学',
+          credit: 2,
+          category: '2024专业教育课/专业方向课/选修课',
+          block: '专业方向选修课',
+          type: 'elective',
+          adminClass: '金融学241',
+          classText: '金融学241',
+          weekday: 3,
+          periodRaw: '三[3-4节]',
+        }),
+        // Minor class -> must go to crossMajorOrMinorCredits!
+        makeRow({
+          id: 7,
+          offerKey: 'minor-law',
+          code: '1005301123',
+          name: '民法总论',
+          credit: 3,
+          category: '辅修/专业教育课/必修课',
+          block: '必修课',
+          type: 'minor',
+          className: '辅修班',
+          adminClass: '辅修班',
+          classText: '辅修班',
+          weekday: 6,
+          periodRaw: '六[2-5节]',
+        }),
+        // Non-4-module offline 公共任选课 -> must go to openGeneralCredits!
+        makeRow({
+          id: 8,
+          offerKey: 'jp-open',
+          code: '1004609999',
+          name: '大学日语II',
+          credit: 2,
+          category: '公共课/任选课',
+          block: '公共任选课',
+          type: 'open',
+          adminClass: '新闻学251',
+          classText: '新闻学251',
+          weekday: 4,
+          periodRaw: '四[1-2节]',
+        }),
+        // Own-class 产教融合 -> must map to 专业方向选修课!
+        makeRow({
+          id: 9,
+          offerKey: 'industry-241',
+          code: '1004100009',
+          name: '财税实务产教融合',
+          credit: 1,
+          category: '2024专业教育课/专业方向课/产教融合课',
+          block: '其他',
+          type: 'elective',
+          adminClass: '财政学241',
+          classText: '财政学241',
+          weekday: 4,
+          periodRaw: '四[3-4节]',
+        }),
+      ],
+    });
+
+    // Verify rowBlock fixes directly on indexed rows
+    expect(dataset.offerMap.get('guoan-mis')?.block).toBe('必修课');
+    expect(dataset.offerMap.get('major-lim')?.block).toBe('专业方向选修课');
+    expect(dataset.offerMap.get('industry-241')?.block).toBe('专业方向选修课');
+
+    let state = applyLoadClass(dataset, createDefaultState(), '财政学241', false);
+    state = applySelectKey(dataset, state, 'guoan-mis', 2, false);
+    state = applySelectKey(dataset, state, 'major-lim', 3, false);
+    state = applySelectKey(dataset, state, 'macro-242', 5, true); // overflow sibling with 学科开放 -> must credit own class's 专业方向选修课!
+    state = applySelectKey(dataset, state, 'fin-cross', 6, true);
+    state = applySelectKey(dataset, state, 'minor-law', 7, true);
+    state = applySelectKey(dataset, state, 'jp-open', 8, false);
+    state = applySelectKey(dataset, state, 'industry-241', 9, false);
+    state = {
+      ...state,
+      selectedMooc: ['g-art', 'g-open'],
+      priorDimensionCredits: { 专业方向选修课: 4 },
+      targetDimensionCredits: { 专业方向选修课: 10, 美育选修: 2 },
+    };
+
+    const ledger = computeCreditDimensionLedger(dataset, state);
+    const byBlock = new Map(ledger.rows.map((r) => [r.block, r]));
+
+    // 专业方向选修课: major-lim(2) + macro-242 via own-class priority(3) + industry-241(1) = 6; prior 4 => total 10 / 10 satisfied!
+    expect(byBlock.get('专业方向选修课')?.current).toBe(6);
+    expect(byBlock.get('专业方向选修课')?.total).toBe(10);
+    expect(byBlock.get('专业方向选修课')?.satisfied).toBe(true);
+    // 学科开放选修课: 0 (macro-242 attributed to own-class 专业方向选修课, fin-cross isolated)
+    expect(byBlock.get('学科开放选修课')?.current).toBe(0);
+    // 美育选修: g-art(2) => 2 / 2 satisfied
+    expect(byBlock.get('美育选修')?.current).toBe(2);
+    expect(byBlock.get('美育选修')?.satisfied).toBe(true);
+
+    // Non-elective reconciliation buckets
+    expect(ledger.requiredAndPeCredits).toBe(4); // req-preset(3) + guoan-mis(1)
+    expect(ledger.openGeneralCredits).toBe(5); // jp-open(2) + g-open MOOC(3)
+    expect(ledger.crossMajorOrMinorCredits).toBe(5); // fin-cross(2) + minor-law(3)
+
+    // Closed-loop accounting identity === selectedStats.credits
+    const stats = selectedStats(dataset, state);
+    expect(ledger.totalSelectedCredits).toBe(stats.credits);
+    expect(
+      ledger.electiveCurrentTotal +
+        ledger.requiredAndPeCredits +
+        ledger.openGeneralCredits +
+        ledger.crossMajorOrMinorCredits,
+    ).toBe(stats.credits);
+  });
+
+  it('refreshes stale remote-json datasets missing exam or with older updatedAt without overwriting user imports', () => {
+    const base = (
+      source: 'empty' | 'local-excel' | 'local-json' | 'remote-json',
+      updatedAt: string,
+      exam: string,
+    ): CourseDataset => ({
+      blocks: ['必修课'],
+      classes: [{ name: '软件工程257', count: 1 }],
+      generalCourses: [],
+      schedule: [makeRow({ id: 1, offerKey: 'r1', exam })],
+      meta: { label: 'test', source, updatedAt },
+    });
+
+    const remoteFresh = base('remote-json', '2026-12-26T00:00:00.000Z', '考试');
+    const localNoExam = base('remote-json', '2026-12-26T00:00:00.000Z', '');
+    const localOlder = base('remote-json', '2026-12-24T00:00:00.000Z', '考试');
+    const localSame = base('remote-json', '2026-12-26T00:00:00.000Z', '考试');
+    const localExcel = base('local-excel', '2026-12-20T00:00:00.000Z', '');
+    const localJson = base('local-json', '2026-12-20T00:00:00.000Z', '');
+    const localEmpty: CourseDataset = { ...localNoExam, schedule: [] };
+
+    expect(shouldRefreshRemoteDataset(localNoExam, remoteFresh)).toBe(true);
+    expect(shouldRefreshRemoteDataset(localOlder, remoteFresh)).toBe(true);
+    expect(shouldRefreshRemoteDataset(localSame, remoteFresh)).toBe(false);
+    expect(shouldRefreshRemoteDataset(localExcel, remoteFresh)).toBe(false);
+    expect(shouldRefreshRemoteDataset(localJson, remoteFresh)).toBe(false);
+    expect(shouldRefreshRemoteDataset(localEmpty, remoteFresh)).toBe(false);
   });
 });

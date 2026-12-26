@@ -2,10 +2,15 @@ import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import { isFreshmanNationalSecurityCode, rowOptionLabel } from '@/domain/classification';
+import {
+  ELECTIVE_DIMENSION_OPTIONS,
+  isFreshmanNationalSecurityCode,
+  rowOptionLabel,
+} from '@/domain/classification';
 import {
   DEFAULT_CREDIT_LIMIT,
   MAX_BACKUPS_PER_COURSE,
+  MAX_DIMENSION_CREDITS,
   MAX_PRIOR_CREDITS,
   STORAGE_KEY,
 } from '@/domain/constants';
@@ -48,6 +53,8 @@ import {
   runImportAndSaveFile,
   runLoadInitialDataset,
   runLoadRemoteDataset,
+  runSaveLocalDataset,
+  shouldRefreshRemoteDataset,
 } from '@/services/runtime';
 
 const LEGACY_CAP26_KEY = `${STORAGE_KEY}:cap26-migrated`;
@@ -65,9 +72,22 @@ function clearLegacyStorageKeys() {
   }
 }
 
-function clampPriorCredits(value: unknown): number {
+const VALID_ELECTIVE_BLOCKS = new Set(ELECTIVE_DIMENSION_OPTIONS.map((d) => d.block));
+
+function clampPriorCredits(value: unknown, max = MAX_PRIOR_CREDITS): number {
   const num = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(num) ? Math.max(0, Math.min(MAX_PRIOR_CREDITS, num)) : 0;
+  return Number.isFinite(num) ? Math.max(0, Math.min(max, num)) : 0;
+}
+
+function sanitizeDimensionCredits(v: unknown): Record<string, number> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const out: Record<string, number> = {};
+  for (const [k, rawVal] of Object.entries(v as Record<string, unknown>)) {
+    if (!VALID_ELECTIVE_BLOCKS.has(k)) continue;
+    const clamped = clampPriorCredits(rawVal, MAX_DIMENSION_CREDITS);
+    if (clamped > 0) out[k] = clamped;
+  }
+  return out;
 }
 
 function strArr(v: unknown): string[] {
@@ -145,6 +165,8 @@ function sanitizeUserState(raw: Partial<UserState> | undefined): UserState {
     priorExternalOnlineCredits: clampPriorCredits(raw.priorExternalOnlineCredits),
     priorSchoolMoocCredits: clampPriorCredits(raw.priorSchoolMoocCredits),
     completedModules: [...new Set(strArr(raw.completedModules))],
+    priorDimensionCredits: sanitizeDimensionCredits(raw.priorDimensionCredits),
+    targetDimensionCredits: sanitizeDimensionCredits(raw.targetDimensionCredits),
     history: [],
   };
 }
@@ -155,6 +177,8 @@ function resetKeepPrior(prev: UserState): UserState {
     priorExternalOnlineCredits: prev.priorExternalOnlineCredits,
     priorSchoolMoocCredits: prev.priorSchoolMoocCredits,
     completedModules: prev.completedModules,
+    priorDimensionCredits: prev.priorDimensionCredits,
+    targetDimensionCredits: prev.targetDimensionCredits,
   };
 }
 
@@ -233,6 +257,7 @@ interface CourseStore {
   strictScopePruned: boolean;
   needsLockedHydration: boolean;
   _initialized: boolean;
+  _datasetEpoch: number;
   setImportError: (err: string | null) => void;
   setSearchQuery: (q: string) => void;
   setIncludeOverflow: (enabled: boolean) => void;
@@ -349,7 +374,7 @@ function commitStateTransition(
   };
 }
 
-function resetDatasetSlice(prevState: UserState, dataset: IndexedDataset) {
+function resetDatasetSlice(prevState: UserState, dataset: IndexedDataset, prevEpoch: number) {
   clearStoredCardMarks();
   return {
     dataset,
@@ -357,6 +382,7 @@ function resetDatasetSlice(prevState: UserState, dataset: IndexedDataset) {
     searchQuery: '',
     includeOverflow: false,
     strictScopePruned: true,
+    _datasetEpoch: prevEpoch + 1,
   };
 }
 
@@ -374,6 +400,7 @@ const useCourseZustandStore = create<CourseStore>()(
       strictScopePruned: true,
       needsLockedHydration: false,
       _initialized: false,
+      _datasetEpoch: 0,
 
       setImportError: (importError) => set({ importError }),
       setSearchQuery: (searchQuery) => set({ searchQuery }),
@@ -428,6 +455,39 @@ const useCourseZustandStore = create<CourseStore>()(
                 strictScopePruned: store.strictScopePruned || shouldPrune,
               };
             });
+
+            if (
+              loaded.schedule.length > 0 &&
+              loaded.meta?.source === 'remote-json' &&
+              REMOTE_DATASET_URL
+            ) {
+              const refreshEpoch = get()._datasetEpoch;
+              void runLoadRemoteDataset(REMOTE_DATASET_URL, {
+                revalidate: true,
+                skipSave: true,
+              }).then((result) => {
+                if (!result.ok) return;
+                const remote = result.data;
+                let refreshed = false;
+                set((store) => {
+                  if (store._datasetEpoch !== refreshEpoch) return store;
+                  if (!shouldRefreshRemoteDataset(store.dataset.raw, remote)) return store;
+                  refreshed = true;
+                  const nextIndexed = buildIndexedDataset(remote);
+                  return {
+                    dataset: nextIndexed,
+                    includeOverflow: syncIncludeOverflow(
+                      store.includeOverflow,
+                      nextIndexed,
+                      store.state,
+                    ),
+                  };
+                });
+                if (refreshed && get()._datasetEpoch === refreshEpoch) {
+                  void runSaveLocalDataset(remote);
+                }
+              });
+            }
           })
           .finally(() => {
             set({ datasetLoading: false });
@@ -442,7 +502,9 @@ const useCourseZustandStore = create<CourseStore>()(
             set({ importError: result.error.message || '导入失败，请检查文件格式' });
             return false;
           }
-          set((store) => resetDatasetSlice(store.state, buildIndexedDataset(result.data)));
+          set((store) =>
+            resetDatasetSlice(store.state, buildIndexedDataset(result.data), store._datasetEpoch),
+          );
           const isExcel = /\.(xlsx?|csv)$/i.test(file.name);
           toast.success(
             `已导入 ${file.name}（${result.data.schedule.length} 条排课）`,
@@ -465,7 +527,9 @@ const useCourseZustandStore = create<CourseStore>()(
             set({ importError: result.error.message || '拉取云端课表失败' });
             return false;
           }
-          set((store) => resetDatasetSlice(store.state, buildIndexedDataset(result.data)));
+          set((store) =>
+            resetDatasetSlice(store.state, buildIndexedDataset(result.data), store._datasetEpoch),
+          );
           toast.success(`已加载内置预排课表（${result.data.schedule.length} 条排课）`);
           return true;
         } finally {
@@ -475,7 +539,13 @@ const useCourseZustandStore = create<CourseStore>()(
 
       clearDataset: async () => {
         await runClearLocalDataset();
-        set((store) => resetDatasetSlice(store.state, buildIndexedDataset(createEmptyDataset())));
+        set((store) =>
+          resetDatasetSlice(
+            store.state,
+            buildIndexedDataset(createEmptyDataset()),
+            store._datasetEpoch,
+          ),
+        );
       },
 
       exportJson: () => {
@@ -511,6 +581,14 @@ const useCourseZustandStore = create<CourseStore>()(
               patch.completedModules !== undefined
                 ? [...new Set(patch.completedModules)]
                 : store.state.completedModules,
+            priorDimensionCredits:
+              patch.priorDimensionCredits !== undefined
+                ? sanitizeDimensionCredits(patch.priorDimensionCredits)
+                : store.state.priorDimensionCredits,
+            targetDimensionCredits:
+              patch.targetDimensionCredits !== undefined
+                ? sanitizeDimensionCredits(patch.targetDimensionCredits)
+                : store.state.targetDimensionCredits,
           },
         }));
       },
@@ -673,6 +751,8 @@ const useCourseZustandStore = create<CourseStore>()(
           priorExternalOnlineCredits: store.state.priorExternalOnlineCredits,
           priorSchoolMoocCredits: store.state.priorSchoolMoocCredits,
           completedModules: [...store.state.completedModules],
+          priorDimensionCredits: { ...store.state.priorDimensionCredits },
+          targetDimensionCredits: { ...store.state.targetDimensionCredits },
           history: [],
         },
         includeOverflow: store.includeOverflow,
