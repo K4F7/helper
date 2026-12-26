@@ -22,7 +22,7 @@ export const ScheduleRowSchema = z.object({
   mainClass: z.string().optional(),
   groupName: z.string().optional(),
   adminClass: z.string().optional(),
-  classText: z.string(),
+  classText: z.string().optional(),
   weeksRaw: z.string(),
   weeks: z.array(z.number()),
   periodRaw: z.string(),
@@ -33,7 +33,7 @@ export const ScheduleRowSchema = z.object({
   unit: z.string().optional(),
   college: z.string().optional(),
   campus: z.string(),
-  searchText: z.string(),
+  searchText: z.string().optional(),
 });
 
 export const GeneralCourseSchema = z.object({
@@ -50,7 +50,7 @@ export const GeneralCourseSchema = z.object({
   online: z.boolean(),
   forGrade24: z.boolean(),
   inSchedule: z.boolean().optional(),
-  searchText: z.string(),
+  searchText: z.string().optional(),
 });
 
 export const ClassEntrySchema = z.object({
@@ -131,6 +131,8 @@ export interface UserState
 }
 
 export interface IndexedScheduleRow extends ScheduleRow {
+  readonly classText: string;
+  readonly searchText: string;
   readonly displayBlock: string;
 }
 

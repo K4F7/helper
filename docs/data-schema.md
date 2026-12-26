@@ -105,4 +105,5 @@
 - **四类通识模块**：`历史、政治与社会选修`（`历史政治`）、`哲学、思维与语言选修`（`哲学语言`）、`科学、技术与方法选修`（`科学技术`）、`美育选修`（`美育`）。
 - **等价互斥映射**：见 `src/domain/constants.ts` 中的 `EQUIVALENT_COURSE_PAIRS`（维护线下课 ↔ 校级慕课及同课程线上/线下二选一互斥课号对）。
 - **默认学分上限**：`DEFAULT_CREDIT_LIMIT = 26`（含预选必修、重修与补修，顶部可按个人情况修改）。
-- **托管策略**：`public/courses-262.json` 被 `.gitignore` 排除，仅随 Cloudflare Workers Static Assets 部署；如需切换源，设置环境变量 `VITE_REMOTE_DATASET_URL`。
+- **托管策略**：`public/courses-262.json` 被 `.gitignore` 排除。线上由 R2 桶 `course-schedule-assets` 经 Worker 提供（支持 `ETag`/`304`，与代码 CI/CD 解耦，通过 `pnpm run dataset:upload` 独立更新），本地开发无 R2 对象时自动回退至 `public/courses-262.json`；如需切换源，设置环境变量 `VITE_REMOTE_DATASET_URL`。
+- **瘦身字段**：导出与托管 JSON 可省略 `searchText` 及与 `adminClass` 相同的 `classText`（前端 `buildIndexedDataset` 按需回填，向后兼容旧版 JSON）。

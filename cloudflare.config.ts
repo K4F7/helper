@@ -13,9 +13,11 @@ export default defineConfig({
     },
     assets: {
       notFoundHandling: 'single-page-application',
-      runWorkerFirst: ['/api/*'],
+      runWorkerFirst: ['/api/*', '/courses-*.json'],
     },
     env: {
+      ASSETS: bindings.assets(),
+      DATASET_BUCKET: bindings.r2({ name: 'course-schedule-assets' }),
       SYNC_KV: bindings.kv({ id: '1fd90c8da49a420cb27dff449f045a48' }),
       SYNC_READ_LIMITER: bindings.rateLimit({
         namespace: '1001',

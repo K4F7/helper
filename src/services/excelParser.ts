@@ -562,9 +562,21 @@ export async function parseUploadedFile(
   });
 }
 
+export function compactDataset(dataset: CourseDataset): CourseDataset {
+  return {
+    ...dataset,
+    schedule: dataset.schedule.map(({ searchText: _s, classText, ...rest }) =>
+      classText === undefined || classText === (rest.adminClass ?? '')
+        ? rest
+        : { ...rest, classText },
+    ),
+    generalCourses: dataset.generalCourses.map(({ searchText: _s, ...rest }) => rest),
+  };
+}
+
 export function exportDatasetToJsonFile(dataset: CourseDataset) {
   const safeLabel = (dataset.meta?.label || 'courses-export').replace(/[\\/:*?"<>|\s]+/g, '_');
-  const cleanPayload: CourseDataset = {
+  const cleanPayload: CourseDataset = compactDataset({
     ...dataset,
     meta: {
       label: dataset.meta?.label || 'courses-export',
@@ -572,7 +584,7 @@ export function exportDatasetToJsonFile(dataset: CourseDataset) {
       updatedAt: new Date().toISOString(),
       fileName: dataset.meta?.fileName,
     },
-  };
+  });
 
   const blob = new Blob([JSON.stringify(cleanPayload)], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);

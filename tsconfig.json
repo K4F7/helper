@@ -20,5 +20,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "tests", "vite.config.ts", "cloudflare.config.ts"]
+  "include": ["src", "tests", "vite.config.ts", "vitest.config.ts", "cloudflare.config.ts"]
 }

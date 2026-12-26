@@ -3,7 +3,7 @@
 基于 **React 19 + TypeScript + Vite + Zod + Tailwind CSS v4 + Radix Dialog**（暖纸底 Stone `#fafaf9` + 钴蓝 `#1d4ed8` · 仅浅色）构建的纯静态选课排课工具，部署在 Cloudflare Workers Static Assets（`pick.sein.moe`）。
 
 仓库内不包含学校原始课表或课程库文件：
-- **内置云端 JSON 源**：默认从 `/courses-262.json`（由 `VITE_REMOTE_DATASET_URL` 覆盖，文件被 `.gitignore` 忽略，随静态资源发布）按需拉取预排课表并缓存至浏览器 IndexedDB。
+- **内置云端 JSON 源**：默认从 `/courses-262.json`（由 `VITE_REMOTE_DATASET_URL` 覆盖，文件被 `.gitignore` 忽略，线上由 R2 桶 `course-schedule-assets` 经 Worker 提供，支持 `ETag`/`304` 校验，本地开发回退至 `public/courses-262.json`）按需拉取预排课表并缓存至浏览器 IndexedDB。
 - **本地上传覆盖**：支持上传 `.xls` / `.xlsx` / `.csv` / `.json`（浏览器端懒加载 SheetJS `0.20.x` 解析，支持 BIFF8 `.xls` 与 CSV `raw: true`），也支持将已导入数据一键导出为标准 `.json`。
 
 ## 功能概览
