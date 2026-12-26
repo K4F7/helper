@@ -658,7 +658,7 @@ export const CourseCatalog = memo(function CourseCatalog({
 
   const toggleFilterCheckboxes = (
     <>
-      <label className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none">
+      <label className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-ink cursor-pointer select-none @[960px]:gap-1.5">
         <input
           type="checkbox"
           checked={hideConflicts}
@@ -667,7 +667,7 @@ export const CourseCatalog = memo(function CourseCatalog({
         />
         只看无冲突
       </label>
-      <label className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none">
+      <label className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-ink cursor-pointer select-none @[960px]:gap-1.5">
         <input
           type="checkbox"
           checked={hideEarlyEight}
@@ -679,7 +679,7 @@ export const CourseCatalog = memo(function CourseCatalog({
       {activeTab === 'round1' && cohortPolicy.allowOverflow ? (
         <label
           title="显示同年级同专业其他行政班的专业选修班次，供第二轮选课捡漏"
-          className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none"
+          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-ink cursor-pointer select-none @[960px]:gap-1.5"
         >
           <input
             type="checkbox"
@@ -966,9 +966,17 @@ export const CourseCatalog = memo(function CourseCatalog({
           {toggleFilterCheckboxes}
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <div className="relative w-52 max-w-full sm:w-64">
+        <div className="@container flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-line px-4 py-2">
+          <div
+            className={`flex min-w-0 flex-1 flex-wrap items-center gap-1.5 sm:flex-nowrap ${
+              activeTab === 'online'
+                ? 'basis-[260px]'
+                : activeSlotFilter
+                  ? 'basis-[476px]'
+                  : 'basis-[380px]'
+            }`}
+          >
+            <div className="relative min-w-[132px] max-w-64 flex-1">
               <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
               <Input
                 ref={searchInputRef}
@@ -996,7 +1004,7 @@ export const CourseCatalog = memo(function CourseCatalog({
             </div>
 
             {activeTab !== 'online' ? (
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <div className="flex shrink-0 items-center gap-1.5 text-[11px]">
                 <CompactSelect
                   ariaLabel="按星期筛选"
                   value={String(activeSlotFilter?.weekday ?? 0)}
@@ -1108,16 +1116,16 @@ export const CourseCatalog = memo(function CourseCatalog({
           </div>
 
           {activeTab === 'online' ? (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <div className="inline-flex rounded-lg border border-line bg-subtle p-0.5">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap text-xs">
+              <div className="inline-flex shrink-0 rounded-lg border border-line bg-subtle p-0.5">
                 {(
                   [
-                    ['all', `全部 ${tabCounts.online}`],
-                    ['15', `校级慕课 ${tabCounts.online15}`],
-                    ['erya', `尔雅 ${tabCounts.onlineErya}`],
-                    ['zhihuishu', `智慧树 ${tabCounts.onlineZhs}`],
+                    ['all', `全部 ${tabCounts.online}`, `全部 ${tabCounts.online}`],
+                    ['15', `校慕 ${tabCounts.online15}`, `校级慕课 ${tabCounts.online15}`],
+                    ['erya', `尔雅 ${tabCounts.onlineErya}`, `尔雅 ${tabCounts.onlineErya}`],
+                    ['zhihuishu', `智慧树 ${tabCounts.onlineZhs}`, `智慧树 ${tabCounts.onlineZhs}`],
                   ] as const
-                ).map(([val, text]) => (
+                ).map(([val, compactText, fullText]) => (
                   <button
                     key={val}
                     type="button"
@@ -1125,7 +1133,7 @@ export const CourseCatalog = memo(function CourseCatalog({
                       setOnlineFilter(val);
                       setModuleFilter('');
                     }}
-                    className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition cursor-pointer ${
+                    className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap transition cursor-pointer @[960px]:px-2 ${
                       onlineFilter === val
                         ? val === 'erya'
                           ? 'bg-emerald-50 font-semibold text-emerald-700 shadow-2xs'
@@ -1137,14 +1145,15 @@ export const CourseCatalog = memo(function CourseCatalog({
                         : 'text-muted hover:text-ink'
                     }`}
                   >
-                    {text}
+                    <span className="@[960px]:hidden">{compactText}</span>
+                    <span className="hidden @[960px]:inline">{fullText}</span>
                   </button>
                 ))}
               </div>
               {priorProgressButton(true)}
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 whitespace-nowrap text-xs @[960px]:gap-x-2.5">
               {toggleFilterCheckboxes}
               {(activeTab === 'round1' && cohortPolicy.allowOverflow) || activeTab === 'round2'
                 ? priorProgressButton(false)

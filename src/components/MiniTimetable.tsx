@@ -84,7 +84,7 @@ function roundBadgeMeta(item: SelfPickedEntry): RoundBadgeMeta | null {
         tip: item.isCrossScope
           ? '非本班第一轮直开课：第二轮在「选课(外年级/专业)」搜代码选（挂科重修也可在一轮先看「重修选课」通道；辅修打通课在一轮切「辅修」范围）'
           : '第二轮通识选修：进「选课(外年级/专业)」搜代码选（勿选年级/专业下拉框）',
-        className: 'border-line-strong/80 bg-subtle text-stone-700',
+        className: 'border-orange-300/90 bg-orange-100/90 text-orange-800',
       };
     default:
       return null;

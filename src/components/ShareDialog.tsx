@@ -255,7 +255,9 @@ function renderShareCanvas(
             ? { bg: '#eff6ff', fg: '#1d4ed8' }
             : item.roundTag === '辅修'
               ? { bg: '#f5f3ff', fg: '#6d28d9' }
-              : { bg: '#e7e5e4', fg: '#44403c' };
+              : item.roundTag === '二轮'
+                ? { bg: '#ffedd5', fg: '#9a3412' }
+                : { bg: '#e7e5e4', fg: '#44403c' };
         drawPill(item.roundTag, tagPalette.bg, tagPalette.fg);
       }
       if (item.dupEquivalent) {

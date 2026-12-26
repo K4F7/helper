@@ -312,7 +312,7 @@ export function PriorProgressPopover({
               ? `网课选修学分不限，所选均计入学分。外校网课（智慧树/尔雅）累计 ${fmtCredit(totalExt)} 分（先算加权后最高按 ${EXTERNAL_ONLINE_CREDIT_LIMIT} 学分计入总加权）；校级慕课累计 ${fmtCredit(totalMooc)} 分（先算加权后最高按 ${SCHOOL_MOOC_CREDIT_LIMIT} 学分计入总课程加权、${SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT} 学分计入推免加权）。点击核对各维度已修与要求学分`
               : '核对 7 个选修维度（专业选修/学科开放/公共外语/通识四模块）的已修、本选与要求学分'
           }
-          className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition cursor-pointer ${
+          className={`inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 text-[11px] font-medium transition cursor-pointer ${
             quotaExceeded || postgradWarn
               ? 'border-warn-border bg-warn-soft text-warn'
               : open || hasAny || ledger.electiveCurrentTotal > 0
@@ -320,8 +320,10 @@ export function PriorProgressPopover({
                 : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink'
           }`}
         >
-          <SlidersHorizontal className="h-3 w-3" />
-          <span>已修核对</span>
+          <SlidersHorizontal className="h-3 w-3 shrink-0" />
+          <span>
+            已修<span className="hidden @[960px]:inline">核对</span>
+          </span>
           {showOnlineQuotas ? (
             <span className="tabular-nums text-[10px] font-semibold">
               · 外{fmtCredit(totalExt)}/{EXTERNAL_ONLINE_CREDIT_LIMIT} 校{fmtCredit(totalMooc)}/
@@ -329,11 +331,13 @@ export function PriorProgressPopover({
             </span>
           ) : targetRows.length > 0 ? (
             <span className="tabular-nums text-[10px] font-semibold">
-              · {satisfiedTargets}/{targetRows.length}达标
+              · {satisfiedTargets}/{targetRows.length}
+              <span className="hidden @[960px]:inline">达标</span>
             </span>
           ) : ledger.electiveCurrentTotal > 0 ? (
             <span className="tabular-nums text-[10px] font-semibold">
-              · 选修{fmtCredit(ledger.electiveCurrentTotal)}分
+              · <span className="hidden @[960px]:inline">选修</span>
+              {fmtCredit(ledger.electiveCurrentTotal)}分
             </span>
           ) : null}
         </button>
