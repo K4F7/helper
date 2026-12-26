@@ -1116,8 +1116,8 @@ export const CourseCatalog = memo(function CourseCatalog({
           </div>
 
           {activeTab === 'online' ? (
-            <div className="flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap text-xs">
-              <div className="inline-flex shrink-0 rounded-lg border border-line bg-subtle p-0.5">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 whitespace-nowrap text-xs">
+              <div className="inline-flex max-w-full shrink-0 rounded-lg border border-line bg-subtle p-0.5">
                 {(
                   [
                     ['all', `全部 ${tabCounts.online}`, `全部 ${tabCounts.online}`],
@@ -1153,7 +1153,7 @@ export const CourseCatalog = memo(function CourseCatalog({
               {priorProgressButton(true)}
             </div>
           ) : (
-            <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 whitespace-nowrap text-xs @[960px]:gap-x-2.5">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1.5 whitespace-nowrap text-xs @[960px]:gap-x-2.5">
               {toggleFilterCheckboxes}
               {(activeTab === 'round1' && cohortPolicy.allowOverflow) || activeTab === 'round2'
                 ? priorProgressButton(false)
