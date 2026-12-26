@@ -25,6 +25,18 @@
       "preset": "recommended",
       "correctness": {
         "useExhaustiveDependencies": "warn"
+      },
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "zod": "Use 'zod/mini' instead of classic 'zod' to keep the Worker and client bundles tree-shaken.",
+              "zod/v3": "Use 'zod/mini' instead of 'zod/v3' to keep the Worker and client bundles tree-shaken.",
+              "zod/v4": "Use 'zod/mini' instead of 'zod/v4' to keep the Worker and client bundles tree-shaken."
+            }
+          }
+        }
       }
     }
   },

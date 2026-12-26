@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 
 export const ScheduleRowSchema = z.object({
   id: z.union([z.number(), z.string()]),
@@ -6,23 +6,23 @@ export const ScheduleRowSchema = z.object({
   code: z.string(),
   name: z.string(),
   credit: z.number(),
-  hours: z.number().optional(),
+  hours: z.optional(z.number()),
   teacher: z.string(),
-  otherTeachers: z.string().optional(),
+  otherTeachers: z.optional(z.string()),
   category: z.string(),
   block: z.string(),
-  displayBlock: z.string().optional(),
+  displayBlock: z.optional(z.string()),
   type: z.string(),
-  status: z.string().optional(),
-  method: z.string().optional(),
-  exam: z.string().optional(),
-  classCode: z.string().optional(),
-  className: z.string().optional(),
-  classGroup: z.string().optional(),
-  mainClass: z.string().optional(),
-  groupName: z.string().optional(),
-  adminClass: z.string().optional(),
-  classText: z.string().optional(),
+  status: z.optional(z.string()),
+  method: z.optional(z.string()),
+  exam: z.optional(z.string()),
+  classCode: z.optional(z.string()),
+  className: z.optional(z.string()),
+  classGroup: z.optional(z.string()),
+  mainClass: z.optional(z.string()),
+  groupName: z.optional(z.string()),
+  adminClass: z.optional(z.string()),
+  classText: z.optional(z.string()),
   weeksRaw: z.string(),
   weeks: z.array(z.number()),
   periodRaw: z.string(),
@@ -30,27 +30,27 @@ export const ScheduleRowSchema = z.object({
   start: z.number(),
   end: z.number(),
   place: z.string(),
-  unit: z.string().optional(),
-  college: z.string().optional(),
+  unit: z.optional(z.string()),
+  college: z.optional(z.string()),
   campus: z.string(),
-  searchText: z.string().optional(),
+  searchText: z.optional(z.string()),
 });
 
 export const GeneralCourseSchema = z.object({
   gid: z.string(),
-  sheet: z.string().optional(),
-  applies: z.string().optional(),
-  module: z.string().optional(),
+  sheet: z.optional(z.string()),
+  applies: z.optional(z.string()),
+  module: z.optional(z.string()),
   block: z.string(),
   code: z.string(),
   name: z.string(),
   owner: z.string(),
   credit: z.number(),
-  remark: z.string().optional(),
+  remark: z.optional(z.string()),
   online: z.boolean(),
   forGrade24: z.boolean(),
-  inSchedule: z.boolean().optional(),
-  searchText: z.string().optional(),
+  inSchedule: z.optional(z.boolean()),
+  searchText: z.optional(z.string()),
 });
 
 export const ClassEntrySchema = z.object({
@@ -62,7 +62,7 @@ export const DatasetMetaSchema = z.object({
   label: z.string(),
   source: z.enum(['empty', 'local-excel', 'local-json', 'remote-json']),
   updatedAt: z.string(),
-  fileName: z.string().optional(),
+  fileName: z.optional(z.string()),
 });
 
 export const CourseDatasetSchema = z.object({
@@ -70,7 +70,7 @@ export const CourseDatasetSchema = z.object({
   classes: z.array(ClassEntrySchema),
   schedule: z.array(ScheduleRowSchema),
   generalCourses: z.array(GeneralCourseSchema),
-  meta: DatasetMetaSchema.optional(),
+  meta: z.optional(DatasetMetaSchema),
 });
 
 export type ScheduleRow = z.infer<typeof ScheduleRowSchema>;
