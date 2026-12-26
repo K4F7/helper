@@ -127,7 +127,10 @@ export interface CreditDimensionRow {
   readonly short: string;
   readonly group: 'major' | 'general';
   readonly current: number;
+  readonly toggleable: boolean;
   readonly required: number | null;
+  readonly manualDone: boolean;
+  readonly autoSatisfied: boolean;
   readonly satisfied: boolean;
 }
 
@@ -198,14 +201,19 @@ export function computeCreditDimensionLedger(
     const current = currentByBlock.get(opt.block) || 0;
     electiveCurrentTotal += current;
     const required = opt.fixedTarget ?? null;
-    const manualDone = required !== null && state.completedModules.includes(opt.block);
-    const satisfied = manualDone || (required !== null && current + 1e-6 >= required);
+    const toggleable = Boolean(opt.toggleable || required !== null);
+    const manualDone = toggleable && state.completedModules.includes(opt.block);
+    const autoSatisfied = required !== null && current + 1e-6 >= required;
+    const satisfied = manualDone || autoSatisfied;
     return {
       block: opt.block,
       short: opt.short,
       group: opt.group,
       current,
+      toggleable,
       required,
+      manualDone,
+      autoSatisfied,
       satisfied,
     };
   });

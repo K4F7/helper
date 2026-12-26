@@ -102,9 +102,9 @@ export function PriorProgressPopover({
     onChange({ completedModules: next });
   };
 
-  const fixedRows = ledger.rows.filter((r) => r.required !== null);
-  const variableRows = ledger.rows.filter((r) => r.required === null);
-  const satisfiedFixedCount = fixedRows.filter((r) => r.satisfied).length;
+  const toggleableRows = ledger.rows.filter((r) => r.toggleable);
+  const readOnlyRows = ledger.rows.filter((r) => !r.toggleable);
+  const satisfiedToggleCount = toggleableRows.filter((r) => r.satisfied).length;
 
   const hasVisiblePrior = showOnlineQuotas
     ? priorExternalOnlineCredits > 0 || priorSchoolMoocCredits > 0 || completedModules.length > 0
@@ -131,7 +131,7 @@ export function PriorProgressPopover({
           className={`inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 text-[11px] font-medium transition cursor-pointer ${
             quotaExceeded || postgradWarn
               ? 'border-warn-border bg-warn-soft text-warn'
-              : open || hasVisiblePrior || satisfiedFixedCount > 0
+              : open || hasVisiblePrior || satisfiedToggleCount > 0
                 ? 'border-brand/60 bg-brand-soft text-brand'
                 : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink'
           }`}
@@ -143,27 +143,25 @@ export function PriorProgressPopover({
               · 外{fmtCredit(totalExt)}/{EXTERNAL_ONLINE_CREDIT_LIMIT} 校{fmtCredit(totalMooc)}/
               {SCHOOL_MOOC_CREDIT_LIMIT}
             </span>
-          ) : satisfiedFixedCount > 0 ? (
+          ) : satisfiedToggleCount > 0 ? (
             <span className="tabular-nums text-[10px] font-semibold">
-              · {satisfiedFixedCount}/{fixedRows.length}
+              · {satisfiedToggleCount}/{toggleableRows.length}
             </span>
           ) : null}
         </button>
       </PopoverTrigger>
 
       <PopoverContent align="end" aria-label="已修进度" className="w-72 space-y-2.5 p-3">
-        {/* 5 Fixed 2-Credit Pills (公共外语 + 4 General Modules) */}
+        {/* 6 Toggleable Module Pills (学科开放 + 公共外语 + 4 General Modules) */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-[11px]">
             <span className="font-semibold text-ink">已修模块</span>
             <span className="text-[10px] text-muted">点击切换已修满</span>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
-            {fixedRows.map((row) => {
-              const target = row.required ?? 0;
-              const manualDone = completedModules.includes(row.block);
-              const autoSatisfied = row.current + 1e-6 >= target;
-              const lockedByCurrent = autoSatisfied && !manualDone;
+            {toggleableRows.map((row) => {
+              const target = row.required;
+              const lockedByCurrent = row.autoSatisfied && !row.manualDone;
               return (
                 <button
                   key={row.block}
@@ -171,15 +169,13 @@ export function PriorProgressPopover({
                   disabled={lockedByCurrent}
                   onClick={() => toggleModule(row.block)}
                   title={
-                    lockedByCurrent
+                    lockedByCurrent && target !== null
                       ? `本学期已选满 ${fmtCredit(target)} 分`
-                      : manualDone
+                      : row.manualDone
                         ? '取消标记已修满'
-                        : '标记为以前已修满'
+                        : '标记为已修满'
                   }
                   className={`inline-flex h-7 items-center justify-between gap-1 rounded-md border px-2 text-[11px] font-medium transition ${
-                    row.group === 'major' ? 'col-span-2' : ''
-                  } ${
                     lockedByCurrent
                       ? 'cursor-default border-brand bg-brand-soft text-brand'
                       : row.satisfied
@@ -196,9 +192,11 @@ export function PriorProgressPopover({
                       row.satisfied ? 'font-semibold text-brand' : 'text-muted'
                     }`}
                   >
-                    {manualDone && row.current === 0
+                    {row.manualDone && row.current === 0
                       ? '已修'
-                      : `${fmtCredit(row.current)}/${fmtCredit(target)}`}
+                      : target !== null
+                        ? `${fmtCredit(row.current)}/${fmtCredit(target)}`
+                        : `${fmtCredit(row.current)}分`}
                   </span>
                 </button>
               );
@@ -206,23 +204,25 @@ export function PriorProgressPopover({
           </div>
         </div>
 
-        {/* Read-Only Major & Open Elective Credits This Semester */}
-        <div className="tabular-nums flex items-center justify-between border-t border-line/70 pt-2 text-[11px] text-muted">
-          <span>本选</span>
-          <div className="flex items-center gap-1.5">
-            {variableRows.map((row, i) => (
-              <span key={row.block} className="inline-flex items-center gap-1.5">
-                {i > 0 ? <span className="text-line-strong">·</span> : null}
-                <span>
-                  {row.short}{' '}
-                  <strong className={row.current > 0 ? 'text-brand' : 'text-ink'}>
-                    {fmtCredit(row.current)}分
-                  </strong>
+        {/* Read-Only Major Elective Credits This Semester */}
+        {readOnlyRows.length > 0 ? (
+          <div className="tabular-nums flex items-center justify-between border-t border-line/70 pt-2 text-[11px] text-muted">
+            <span>本选</span>
+            <div className="flex items-center gap-1.5">
+              {readOnlyRows.map((row, i) => (
+                <span key={row.block} className="inline-flex items-center gap-1.5">
+                  {i > 0 ? <span className="text-line-strong">·</span> : null}
+                  <span>
+                    {row.short}{' '}
+                    <strong className={row.current > 0 ? 'text-brand' : 'text-ink'}>
+                      {fmtCredit(row.current)}分
+                    </strong>
+                  </span>
                 </span>
-              </span>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
+        ) : null}
 
         {/* Online GPA-Weighting Inputs (Online Tab Only) */}
         {showOnlineQuotas ? (

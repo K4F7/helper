@@ -67,23 +67,26 @@ export interface ElectiveDimensionOption {
   readonly block: string;
   readonly short: string;
   readonly group: 'major' | 'general';
+  readonly toggleable?: boolean;
   readonly fixedTarget?: number;
 }
 
-/** 7 个培养方案选修凑分维度（3 项专业/外语选修 + 4 项通识选修模块；其中公共外语与通识四模块固定各 2 分） */
+/** 7 个培养方案选修凑分维度（专业选修 + 6 个可标记已修满的小体量模块：学科开放、公共外语与通识四模块，其中后 5 项固定各 2 分） */
 export const ELECTIVE_DIMENSION_OPTIONS: ReadonlyArray<ElectiveDimensionOption> = [
   { block: '专业方向选修课', short: '专业选修', group: 'major' },
-  { block: '学科开放选修课', short: '学科开放', group: 'major' },
+  { block: '学科开放选修课', short: '学科开放', group: 'major', toggleable: true },
   {
     block: '公共外语选修课',
     short: '公共外语',
     group: 'major',
+    toggleable: true,
     fixedTarget: FIXED_ELECTIVE_MODULE_TARGET_CREDIT,
   },
   ...GENERAL_MODULE_OPTIONS.map(
     (item): ElectiveDimensionOption => ({
       ...item,
       group: 'general',
+      toggleable: true,
       fixedTarget: FIXED_ELECTIVE_MODULE_TARGET_CREDIT,
     }),
   ),

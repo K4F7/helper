@@ -1826,12 +1826,57 @@ describe('262 official course-selection rules alignment', () => {
     const ledger = computeCreditDimensionLedger(dataset, state);
     const byBlock = new Map(ledger.rows.map((r) => [r.block, r]));
 
-    // 专业方向选修课: major-lim(2) + macro-242 via own-class priority(3) + industry-241(1) = 6 (no fixed target)
+    // 专业方向选修课: major-lim(2) + macro-242 via own-class priority(3) + industry-241(1) = 6 (no fixed target, not toggleable)
     expect(byBlock.get('专业方向选修课')?.current).toBe(6);
+    expect(byBlock.get('专业方向选修课')?.toggleable).toBe(false);
     expect(byBlock.get('专业方向选修课')?.required).toBeNull();
-    // 学科开放选修课: 0 (macro-242 attributed to own-class 专业方向选修课, fin-cross isolated)
+    // 学科开放选修课: 0 (macro-242 attributed to own-class 专业方向选修课, fin-cross isolated), toggleable without fixed target
     expect(byBlock.get('学科开放选修课')?.current).toBe(0);
+    expect(byBlock.get('学科开放选修课')?.toggleable).toBe(true);
+    expect(byBlock.get('学科开放选修课')?.required).toBeNull();
+    expect(byBlock.get('学科开放选修课')?.satisfied).toBe(false);
+    // Marking 学科开放选修课 in completedModules marks it satisfied without needing a fixed 2-credit cap
+    const ledgerWithOpenDone = computeCreditDimensionLedger(dataset, {
+      ...state,
+      completedModules: [...state.completedModules, '学科开放选修课'],
+    });
+    expect(ledgerWithOpenDone.rows.find((r) => r.block === '学科开放选修课')?.satisfied).toBe(true);
+    // Picking a 3-credit own-class 学科开放选修课 does NOT auto-satisfy or lock at 2 credits
+    const openOnlyDataset = buildIndexedDataset({
+      blocks: ['学科开放选修课'],
+      classes: [{ name: '软件工程257', count: 1 }],
+      generalCourses: [],
+      schedule: [
+        makeRow({
+          id: 1,
+          offerKey: 'open-3cr',
+          code: '1005401643',
+          name: '互联网+创新创业方法',
+          credit: 3,
+          category: '2024专业教育课/学科开放课/选修课',
+          block: '学科开放选修课',
+          type: 'elective',
+          adminClass: '软件工程257',
+          classText: '软件工程257',
+        }),
+      ],
+    });
+    const openPickedState = applySelectKey(
+      openOnlyDataset,
+      { ...createDefaultState(), currentClass: '软件工程257' },
+      'open-3cr',
+      1,
+      false,
+    );
+    const openPickedRow = computeCreditDimensionLedger(openOnlyDataset, openPickedState).rows.find(
+      (r) => r.block === '学科开放选修课',
+    );
+    expect(openPickedRow?.current).toBe(3);
+    expect(openPickedRow?.required).toBeNull();
+    expect(openPickedRow?.autoSatisfied).toBe(false);
+    expect(openPickedRow?.satisfied).toBe(false);
     // 公共外语选修课: fixed target 2, manually marked in completedModules => satisfied
+    expect(byBlock.get('公共外语选修课')?.toggleable).toBe(true);
     expect(byBlock.get('公共外语选修课')?.required).toBe(2);
     expect(byBlock.get('公共外语选修课')?.satisfied).toBe(true);
     // 美育选修: g-art(2) => auto-satisfied against fixed target 2

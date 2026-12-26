@@ -291,12 +291,12 @@ export const CourseCatalog = memo(function CourseCatalog({
     ],
   );
   const satisfiedBlockSet = useMemo(() => {
-    const set = new Set<string>(state.completedModules);
+    const set = new Set<string>();
     for (const row of creditLedger.rows) {
       if (row.satisfied) set.add(row.block);
     }
     return set;
-  }, [creditLedger.rows, state.completedModules]);
+  }, [creditLedger.rows]);
   const cohortPolicy = getCohortPolicy(state.currentClass);
   const isFreshman = cohortPolicy.kind === 'regular_freshman';
 
