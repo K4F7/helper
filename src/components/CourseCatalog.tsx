@@ -977,7 +977,7 @@ export const CourseCatalog = memo(function CourseCatalog({
             }`}
           >
             <div className="relative min-w-[132px] max-w-64 flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
               <Input
                 ref={searchInputRef}
                 value={searchQuery}
@@ -986,7 +986,7 @@ export const CourseCatalog = memo(function CourseCatalog({
                 placeholder={
                   activeTab === 'retake' ? '搜重修/跨专业/辅修（/）' : '搜课程/老师（按 / 搜索）'
                 }
-                className={searchQuery ? 'pl-8 pr-7' : 'pl-8'}
+                className={searchQuery ? 'h-7 pl-8 pr-7' : 'h-7 pl-8'}
               />
               {searchQuery ? (
                 <button
@@ -996,7 +996,7 @@ export const CourseCatalog = memo(function CourseCatalog({
                     searchInputRef.current?.focus();
                   }}
                   aria-label="清空搜索"
-                  className="absolute right-2 top-1.5 grid h-5 w-5 place-items-center rounded text-muted hover:bg-subtle hover:text-ink cursor-pointer"
+                  className="absolute right-1.5 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-muted hover:bg-subtle hover:text-ink cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -1065,7 +1065,7 @@ export const CourseCatalog = memo(function CourseCatalog({
                     type="button"
                     onClick={() => onSlotFilterChange(null)}
                     title="清除时段筛选"
-                    className="inline-flex h-7 items-center gap-1 rounded-md border border-brand-border bg-brand-soft px-2 text-[11px] font-semibold text-brand transition hover:brightness-95 cursor-pointer"
+                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-brand-border bg-brand-soft px-2 text-[11px] font-semibold text-brand transition hover:brightness-95 cursor-pointer"
                   >
                     <span>
                       {activeSlotFilter.weekday > 0 ? DAYS[activeSlotFilter.weekday] : ''}
@@ -1117,7 +1117,7 @@ export const CourseCatalog = memo(function CourseCatalog({
 
           {activeTab === 'online' ? (
             <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 whitespace-nowrap text-xs">
-              <div className="inline-flex max-w-full shrink-0 rounded-lg border border-line bg-subtle p-0.5">
+              <div className="inline-flex h-7 max-w-full shrink-0 items-center rounded-lg border border-line bg-subtle p-0.5">
                 {(
                   [
                     ['all', `全部 ${tabCounts.online}`, `全部 ${tabCounts.online}`],
@@ -1133,7 +1133,7 @@ export const CourseCatalog = memo(function CourseCatalog({
                       setOnlineFilter(val);
                       setModuleFilter('');
                     }}
-                    className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap transition cursor-pointer @[960px]:px-2 ${
+                    className={`inline-flex h-full items-center rounded-md px-1.5 text-[11px] font-medium whitespace-nowrap transition cursor-pointer @[960px]:px-2 ${
                       onlineFilter === val
                         ? val === 'erya'
                           ? 'bg-emerald-50 font-semibold text-emerald-700 shadow-2xs'
@@ -1170,13 +1170,16 @@ export const CourseCatalog = memo(function CourseCatalog({
           <button
             type="button"
             onClick={() => setModuleFilter('')}
-            className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-medium transition cursor-pointer ${
               effectiveModuleFilter === ''
-                ? 'bg-brand text-white'
-                : 'border border-line bg-surface text-muted hover:text-ink'
+                ? 'border-brand bg-brand text-white'
+                : 'border-line bg-surface text-muted hover:border-brand/60 hover:text-ink'
             }`}
           >
-            全部 ({baseTabList.length})
+            <span>全部</span>
+            <span className={effectiveModuleFilter === '' ? 'opacity-80' : 'text-muted'}>
+              {baseTabList.length}
+            </span>
           </button>
           {dimensionBarOptions.map((opt) => {
             const count = moduleCounts[opt.block] || 0;
@@ -1188,12 +1191,12 @@ export const CourseCatalog = memo(function CourseCatalog({
                 type="button"
                 title={done ? '该维度已满足/已修' : undefined}
                 onClick={() => setModuleFilter(active ? '' : opt.block)}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-medium transition cursor-pointer ${
                   active
-                    ? 'bg-brand text-white'
+                    ? 'border-brand bg-brand text-white'
                     : done
-                      ? 'border border-brand/40 bg-brand-soft/60 text-brand hover:border-brand'
-                      : 'border border-line bg-surface text-ink hover:border-brand/60'
+                      ? 'border-brand/40 bg-brand-soft/60 text-brand hover:border-brand'
+                      : 'border-line bg-surface text-ink hover:border-brand/60'
                 }`}
               >
                 {done ? <Check className="h-3 w-3 shrink-0" /> : null}

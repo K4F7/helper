@@ -100,7 +100,7 @@ export function formatPeriodRangeLabel(start: number, end: number): string {
   return start === end ? `第${start}节` : `第${start}-${end}节`;
 }
 
-export const TABLE_GRID_COLS = 'grid-cols-[minmax(180px,1.35fr)_132px_minmax(120px,0.85fr)_236px]';
+export const TABLE_GRID_COLS = 'grid-cols-[minmax(210px,1.75fr)_112px_minmax(108px,0.75fr)_232px]';
 
 export const ROW_ACTION_BTN =
   'inline-flex h-7 w-[64px] shrink-0 items-center justify-center rounded-lg border text-xs font-semibold transition';

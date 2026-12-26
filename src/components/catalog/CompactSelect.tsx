@@ -28,7 +28,7 @@ export function CompactSelect<T extends string>({
   return (
     <div
       className={cn(
-        'relative inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-[11px] transition has-[select:focus-visible]:border-brand has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-brand/15',
+        'relative inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] transition has-[select:focus-visible]:border-brand has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-brand/15',
         active
           ? 'border-brand-border bg-brand-soft font-semibold text-brand'
           : 'border-line bg-surface font-medium text-ink hover:border-line-strong',

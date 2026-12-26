@@ -299,7 +299,7 @@ export function PriorProgressPopover({
                 }
                 setEditingOpenTarget((v) => !v);
               }}
-              className="shrink-0 text-[10px] text-muted transition hover:text-brand cursor-pointer"
+              className="shrink-0 rounded text-[10px] text-muted outline-none transition hover:text-brand focus-visible:ring-2 focus-visible:ring-brand/40 cursor-pointer"
             >
               {editingOpenTarget ? '收起' : '改要求'}
             </button>

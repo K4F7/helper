@@ -785,7 +785,7 @@ export function MiniTimetable({
                               </>
                             )}
                           </button>
-                          <span className="tabular-nums text-[11px] text-muted">
+                          <span className="tabular-nums w-8 whitespace-nowrap text-right text-[11px] text-muted">
                             {fmtCredit(item.credit)}分
                           </span>
                           <QuickTip content={`退选《${item.name}》`}>

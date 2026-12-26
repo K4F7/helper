@@ -11,6 +11,9 @@ import { CloudSyncButton } from './CloudSyncButton';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from './ui/popover';
 import { QuickTip } from './ui/tooltip';
 
+const TOPBAR_ACTION_BTN =
+  'inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-surface px-2 text-[11px] font-medium text-muted transition hover:border-brand/60 hover:text-ink data-[state=open]:border-brand data-[state=open]:bg-brand-soft data-[state=open]:text-brand cursor-pointer';
+
 interface TopBarProps {
   dataset: IndexedDataset;
   state: UserState;
@@ -169,7 +172,7 @@ export const TopBar = memo(function TopBar({
                 type="button"
                 title="选课规则与数据说明"
                 aria-label="选课规则与数据说明"
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-surface px-2 text-[11px] text-muted transition hover:text-ink data-[state=open]:border-brand data-[state=open]:bg-brand-soft data-[state=open]:text-brand cursor-pointer"
+                className={TOPBAR_ACTION_BTN}
               >
                 <Info className="h-3.5 w-3.5" />
                 <ChevronDown className="h-3 w-3" />
@@ -312,7 +315,7 @@ export const TopBar = memo(function TopBar({
                 type="button"
                 title="问题反馈"
                 aria-label="问题反馈"
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-surface px-2 text-[11px] text-muted transition hover:text-ink data-[state=open]:border-brand data-[state=open]:bg-brand-soft data-[state=open]:text-brand cursor-pointer"
+                className={TOPBAR_ACTION_BTN}
               >
                 <Bug className="h-3.5 w-3.5" />
                 <span>反馈</span>
