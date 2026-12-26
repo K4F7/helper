@@ -133,7 +133,12 @@ export function pruneOrphanBackups(
   const out: Record<string, BackupTarget[]> = {};
   for (const [primaryId, list] of Object.entries(backups)) {
     if (!validPrimaries.has(primaryId) || list.length === 0) continue;
-    out[primaryId] = list.map((item) => ({ kind: item.kind, key: item.key }));
+    const filtered = list.filter(
+      (item) => !validPrimaries.has(backupPrimaryId(item.kind, item.key)),
+    );
+    if (filtered.length > 0) {
+      out[primaryId] = filtered.map((item) => ({ kind: item.kind, key: item.key }));
+    }
   }
   return out;
 }
@@ -673,6 +678,7 @@ export function rowMatchesMajorOverflow(
   state: UserState,
   unlockedAdminIds?: ReadonlySet<string>,
 ): boolean {
+  if (!getCohortPolicy(state.currentClass).allowOverflow) return false;
   if (isMinorTextRow(row)) return false;
   if (!isMajorElectiveRow(row)) return false;
   if (rowMatchesActiveScope(dataset, row, state, unlockedAdminIds)) return false;
@@ -771,6 +777,44 @@ export function pruneStaleMajorElectiveSelections(
   );
 }
 
+function createMajorOverflowMatcher(
+  dataset: IndexedDataset,
+  state: UserState,
+): ((offerKey: string) => boolean) | null {
+  if (
+    !state.currentClass.trim() ||
+    !dataset.schedule.length ||
+    !getCohortPolicy(state.currentClass).allowOverflow
+  ) {
+    return null;
+  }
+  const lockedSet = new Set(state.lockedKeys);
+  const unlockedIds = unlockedAdminCourseIds(dataset, state);
+  return (offerKey: string): boolean => {
+    if (lockedSet.has(offerKey)) return false;
+    const offer = dataset.offerMap.get(offerKey);
+    if (!offer) return false;
+    return offer.rows.some((r) => rowMatchesMajorOverflow(dataset, r, state, unlockedIds));
+  };
+}
+
+/**
+ * 检查当前课表（已选或备选）中是否包含同年级同专业外班的「捡漏」班次。
+ */
+export function hasMajorOverflowSelections(dataset: IndexedDataset, state: UserState): boolean {
+  const isOverflow = createMajorOverflowMatcher(dataset, state);
+  if (!isOverflow) return false;
+  for (const key of state.selectedKeys) {
+    if (isOverflow(key)) return true;
+  }
+  for (const list of Object.values(state.backups)) {
+    for (const entry of list) {
+      if (entry.kind === 'course' && isOverflow(entry.key)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * 关闭「捡漏」模式时，自动移除已选与备选中的同年级同专业外班专业选修班次（单步可撤销）；
  * 保留本班正常课程、行政预选、跨年级重修课与辅修班。
@@ -779,21 +823,9 @@ export function applyClearMajorOverflowSelections(
   dataset: IndexedDataset,
   state: UserState,
 ): UserState {
-  if (!state.currentClass.trim() || !dataset.schedule.length) return state;
-  const lockedSet = new Set(state.lockedKeys);
-  const unlockedIds = unlockedAdminCourseIds(dataset, state);
-
-  return pruneOfferKeys(
-    dataset,
-    state,
-    (offerKey) => {
-      if (lockedSet.has(offerKey)) return false;
-      const offer = dataset.offerMap.get(offerKey);
-      if (!offer) return false;
-      return offer.rows.some((r) => rowMatchesMajorOverflow(dataset, r, state, unlockedIds));
-    },
-    true,
-  );
+  const isOverflow = createMajorOverflowMatcher(dataset, state);
+  if (!isOverflow) return state;
+  return pruneOfferKeys(dataset, state, isOverflow, true);
 }
 
 export function offerAllowedForActiveClass(
@@ -1251,6 +1283,8 @@ export function applyLoadClass(
     : keys;
 
   const nextSelectedKeys = append ? uniq([...keep, ...keys]) : keys;
+  const nextSelectedMooc =
+    append && getCohortPolicy(resolvedClass).allowOnline ? state.selectedMooc : [];
   const nextPendingKeys = uniq([...(append ? keepPending : []), ...pending]);
   const planMinLimit = minimumPlanCreditLimit(dataset, nextBase, nextLocked, nextPendingKeys);
   const nextCreditLimit =
@@ -1263,6 +1297,7 @@ export function applyLoadClass(
     creditLimit: nextCreditLimit,
     lockedKeys: nextLocked,
     selectedKeys: nextSelectedKeys,
+    selectedMooc: nextSelectedMooc,
     pendingKeys: nextPendingKeys,
     selectedRowIds: append
       ? state.selectedRowIds.filter((id) => {
@@ -1271,7 +1306,7 @@ export function applyLoadClass(
         })
       : [],
     hiddenPendingRowIds: append ? state.hiddenPendingRowIds : [],
-    backups: append ? pruneOrphanBackups(state.backups, nextSelectedKeys, state.selectedMooc) : {},
+    backups: append ? pruneOrphanBackups(state.backups, nextSelectedKeys, nextSelectedMooc) : {},
   };
 }
 
@@ -1437,6 +1472,8 @@ export function applyAddBackup(
   target: BackupTarget,
 ): UserState {
   if (backupPrimaryId(target.kind, target.key) === primaryId) return state;
+  if (target.kind === 'course' && state.selectedKeys.includes(target.key)) return state;
+  if (target.kind === 'general' && state.selectedMooc.includes(target.key)) return state;
   const existing = state.backups[primaryId] ?? [];
   if (existing.length >= MAX_BACKUPS_PER_COURSE) return state;
   if (existing.some((b) => b.kind === target.kind && b.key === target.key)) return state;

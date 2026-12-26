@@ -1,41 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
-
-const DISMISSED_CARDS_KEY = 'course-helper-v4:dismissed-cards';
-const STARRED_CARDS_KEY = 'course-helper-v4:starred-cards';
-
-function loadStringSet(storageKey: string): Set<string> {
-  try {
-    const raw = localStorage.getItem(storageKey);
-    if (!raw) return new Set();
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
-  } catch {
-    return new Set();
-  }
-}
+import {
+  loadDismissedCards,
+  loadStarredCards,
+  saveDismissedCards,
+  saveStarredCards,
+} from '@/services/cardMarksStorage';
 
 export function useCardMarks() {
-  const [dismissedCards, setDismissedCards] = useState<Set<string>>(() =>
-    loadStringSet(DISMISSED_CARDS_KEY),
-  );
-  const [starredCards, setStarredCards] = useState<Set<string>>(() =>
-    loadStringSet(STARRED_CARDS_KEY),
-  );
+  const [dismissedCards, setDismissedCards] = useState<Set<string>>(loadDismissedCards);
+  const [starredCards, setStarredCards] = useState<Set<string>>(loadStarredCards);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(DISMISSED_CARDS_KEY, JSON.stringify([...dismissedCards]));
-    } catch {
-      // Ignore storage quota errors
-    }
+    saveDismissedCards(dismissedCards);
   }, [dismissedCards]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STARRED_CARDS_KEY, JSON.stringify([...starredCards]));
-    } catch {
-      // Ignore storage quota errors
-    }
+    saveStarredCards(starredCards);
   }, [starredCards]);
 
   const toggleDismissCard = useCallback(

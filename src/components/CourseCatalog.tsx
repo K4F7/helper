@@ -64,9 +64,11 @@ interface CourseCatalogProps {
   searchQuery: string;
   slotFilter: SlotFilter | null;
   backupTargetPrimary: string | null;
+  includeOverflow: boolean;
   onTabChange: (tab: WorkflowTab) => void;
   onSearchChange: (q: string) => void;
   onSlotFilterChange: (slot: SlotFilter | null) => void;
+  onSetIncludeOverflow: (enabled: boolean) => void;
   onSetPriorProgress: (patch: PriorProgressPatch) => void;
   onSelectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
   onAddKey: (offerKey: string, allowCrossScope?: boolean) => void;
@@ -90,9 +92,11 @@ export const CourseCatalog = memo(function CourseCatalog({
   searchQuery,
   slotFilter,
   backupTargetPrimary,
+  includeOverflow,
   onTabChange,
   onSearchChange,
   onSlotFilterChange,
+  onSetIncludeOverflow,
   onSetPriorProgress,
   onSelectKey,
   onAddKey,
@@ -110,7 +114,6 @@ export const CourseCatalog = memo(function CourseCatalog({
 }: CourseCatalogProps) {
   const [hideConflicts, setHideConflicts] = useState(false);
   const [hideEarlyEight, setHideEarlyEight] = useState(false);
-  const [includeOverflow, setIncludeOverflow] = useState(false);
   const [overflowDialogOpen, setOverflowDialogOpen] = useState(false);
   const [onlineFilter, setOnlineFilter] = useState<'all' | '15' | 'erya' | 'zhihuishu'>('all');
   const [moduleFilter, setModuleFilter] = useState<string>('');
@@ -274,21 +277,6 @@ export const CourseCatalog = memo(function CourseCatalog({
   );
   const cohortPolicy = getCohortPolicy(state.currentClass);
   const isFreshman = cohortPolicy.kind === 'regular_freshman';
-
-  useEffect(() => {
-    if (
-      (activeTab === 'round2' && !cohortPolicy.allowRound2) ||
-      (activeTab === 'online' && !cohortPolicy.allowOnline)
-    ) {
-      onTabChange(cohortPolicy.defaultTab);
-    }
-  }, [
-    activeTab,
-    cohortPolicy.allowOnline,
-    cohortPolicy.allowRound2,
-    cohortPolicy.defaultTab,
-    onTabChange,
-  ]);
 
   const adminPresetOfferings = useMemo(() => {
     const presetKeys = keysForClass(dataset, state.currentClass);
@@ -640,7 +628,6 @@ export const CourseCatalog = memo(function CourseCatalog({
               if (e.target.checked) {
                 setOverflowDialogOpen(true);
               } else {
-                setIncludeOverflow(false);
                 const { primary, backups } = onClearMajorOverflow();
                 if (primary > 0 || backups > 0) {
                   const msg =
@@ -654,7 +641,6 @@ export const CourseCatalog = memo(function CourseCatalog({
                       label: '撤销',
                       onClick: () => {
                         onUndo();
-                        setIncludeOverflow(true);
                       },
                     },
                   });
@@ -1269,7 +1255,7 @@ export const CourseCatalog = memo(function CourseCatalog({
               size="sm"
               className="border-orange-500 bg-orange-500 text-white hover:bg-orange-600"
               onClick={() => {
-                setIncludeOverflow(true);
+                onSetIncludeOverflow(true);
                 setOverflowDialogOpen(false);
               }}
             >

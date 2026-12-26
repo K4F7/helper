@@ -28,6 +28,8 @@ import {
   createDefaultState,
   createEmptyDataset,
   findScheduleRowById,
+  getCohortPolicy,
+  hasMajorOverflowSelections,
   isFreshmanRegularUndergradClass,
   keysForClass,
   normalizePhantomClassName,
@@ -38,6 +40,7 @@ import {
   takeSnapshot,
 } from '@/domain/selector';
 import type { BackupTarget, IndexedDataset, PriorProgressPatch, UserState } from '@/domain/types';
+import { clearStoredCardMarks } from '@/services/cardMarksStorage';
 import { exportDatasetToJsonFile } from '@/services/excelParser';
 import {
   REMOTE_DATASET_URL,
@@ -213,6 +216,7 @@ const legacyCompatStateStorage: StateStorage = {
 
 interface PersistedSlice {
   state: UserState;
+  includeOverflow: boolean;
   strictScopePruned: boolean;
   needsLockedHydration?: boolean;
 }
@@ -225,11 +229,13 @@ interface CourseStore {
   searchQuery: string;
   remoteUrl: string;
   state: UserState;
+  includeOverflow: boolean;
   strictScopePruned: boolean;
   needsLockedHydration: boolean;
   _initialized: boolean;
   setImportError: (err: string | null) => void;
   setSearchQuery: (q: string) => void;
+  setIncludeOverflow: (enabled: boolean) => void;
   initDataset: () => void;
   importFile: (file: File) => Promise<boolean>;
   loadRemote: (url?: string) => Promise<boolean>;
@@ -323,6 +329,37 @@ function countBackupEntries(backups: UserState['backups']): number {
   return total;
 }
 
+function syncIncludeOverflow(
+  current: boolean,
+  dataset: IndexedDataset,
+  nextState: UserState,
+): boolean {
+  if (!getCohortPolicy(nextState.currentClass).allowOverflow) return false;
+  return current || hasMajorOverflowSelections(dataset, nextState);
+}
+
+function commitStateTransition(
+  dataset: IndexedDataset,
+  includeOverflow: boolean,
+  nextState: UserState,
+) {
+  return {
+    state: nextState,
+    includeOverflow: syncIncludeOverflow(includeOverflow, dataset, nextState),
+  };
+}
+
+function resetDatasetSlice(prevState: UserState, dataset: IndexedDataset) {
+  clearStoredCardMarks();
+  return {
+    dataset,
+    state: resetKeepPrior(prevState),
+    searchQuery: '',
+    includeOverflow: false,
+    strictScopePruned: true,
+  };
+}
+
 const useCourseZustandStore = create<CourseStore>()(
   persist(
     (set, get) => ({
@@ -333,12 +370,17 @@ const useCourseZustandStore = create<CourseStore>()(
       searchQuery: '',
       remoteUrl: REMOTE_DATASET_URL,
       state: createDefaultState(),
+      includeOverflow: false,
       strictScopePruned: true,
       needsLockedHydration: false,
       _initialized: false,
 
       setImportError: (importError) => set({ importError }),
       setSearchQuery: (searchQuery) => set({ searchQuery }),
+      setIncludeOverflow: (enabled) =>
+        set((store) => ({
+          includeOverflow: enabled && getCohortPolicy(store.state.currentClass).allowOverflow,
+        })),
 
       initDataset: () => {
         if (get()._initialized) return;
@@ -381,6 +423,7 @@ const useCourseZustandStore = create<CourseStore>()(
               return {
                 dataset: indexed,
                 state: nextUserState,
+                includeOverflow: syncIncludeOverflow(store.includeOverflow, indexed, nextUserState),
                 needsLockedHydration: false,
                 strictScopePruned: store.strictScopePruned || shouldPrune,
               };
@@ -399,11 +442,7 @@ const useCourseZustandStore = create<CourseStore>()(
             set({ importError: result.error.message || '导入失败，请检查文件格式' });
             return false;
           }
-          set((store) => ({
-            dataset: buildIndexedDataset(result.data),
-            state: resetKeepPrior(store.state),
-            strictScopePruned: true,
-          }));
+          set((store) => resetDatasetSlice(store.state, buildIndexedDataset(result.data)));
           const isExcel = /\.(xlsx?|csv)$/i.test(file.name);
           toast.success(
             `已导入 ${file.name}（${result.data.schedule.length} 条排课）`,
@@ -426,11 +465,7 @@ const useCourseZustandStore = create<CourseStore>()(
             set({ importError: result.error.message || '拉取云端课表失败' });
             return false;
           }
-          set((store) => ({
-            dataset: buildIndexedDataset(result.data),
-            state: resetKeepPrior(store.state),
-            strictScopePruned: true,
-          }));
+          set((store) => resetDatasetSlice(store.state, buildIndexedDataset(result.data)));
           toast.success(`已加载内置预排课表（${result.data.schedule.length} 条排课）`);
           return true;
         } finally {
@@ -440,10 +475,7 @@ const useCourseZustandStore = create<CourseStore>()(
 
       clearDataset: async () => {
         await runClearLocalDataset();
-        set((store) => ({
-          dataset: buildIndexedDataset(createEmptyDataset()),
-          state: resetKeepPrior(store.state),
-        }));
+        set((store) => resetDatasetSlice(store.state, buildIndexedDataset(createEmptyDataset())));
       },
 
       exportJson: () => {
@@ -489,52 +521,66 @@ const useCourseZustandStore = create<CourseStore>()(
         const { dataset } = get();
         const { resolved, ambiguous } = resolveClassInput(dataset, trimmed);
         if (ambiguous?.length || !resolved) return null;
-        set((store) => ({
-          state: applyLoadClass(dataset, store.state, resolved, append),
-        }));
+        set((store) => {
+          const nextState = applyLoadClass(dataset, store.state, resolved, append);
+          return {
+            state: nextState,
+            searchQuery: append ? store.searchQuery : '',
+            includeOverflow: append
+              ? syncIncludeOverflow(store.includeOverflow, dataset, nextState)
+              : false,
+          };
+        });
         return resolved;
       },
 
       selectKey: (offerKey, rowId, allowCrossScope = false) => {
-        const { dataset, state: prev } = get();
+        const { dataset, state: prev, includeOverflow } = get();
         const next = applySelectKeyWithPair(dataset, prev, offerKey, rowId, allowCrossScope);
         if (next === prev) return;
-        set({ state: next });
+        set(commitStateTransition(dataset, includeOverflow, next));
         notifySelectionDelta(dataset, prev, next, offerKey, () => get().undo(), 'pick');
       },
 
       selectAdminPartner: (offerKey, rowId) => {
-        const { dataset, state: prev } = get();
+        const { dataset, state: prev, includeOverflow } = get();
         const next = applySelectAdminPartner(dataset, prev, offerKey, rowId);
         if (next === prev) return;
-        set({ state: next });
+        set(commitStateTransition(dataset, includeOverflow, next));
         notifySelectionDelta(dataset, prev, next, offerKey, () => get().undo(), 'partner');
       },
 
       restoreAdminPreset: (presetOfferKey) => {
-        set((store) => ({
-          state: applyRestoreAdminPreset(store.dataset, store.state, presetOfferKey),
-        }));
+        set((store) =>
+          commitStateTransition(
+            store.dataset,
+            store.includeOverflow,
+            applyRestoreAdminPreset(store.dataset, store.state, presetOfferKey),
+          ),
+        );
       },
 
       clearMajorOverflow: () => {
         const { dataset, state } = get();
         const next = applyClearMajorOverflowSelections(dataset, state);
-        if (next === state) return { primary: 0, backups: 0 };
+        if (next === state) {
+          set({ includeOverflow: false });
+          return { primary: 0, backups: 0 };
+        }
         const primary = Math.max(0, state.selectedKeys.length - next.selectedKeys.length);
         const backups = Math.max(
           0,
           countBackupEntries(state.backups) - countBackupEntries(next.backups),
         );
-        set({ state: next });
+        set({ state: next, includeOverflow: false });
         return { primary, backups };
       },
 
       addKey: (offerKey, allowCrossScope = false) => {
-        const { dataset, state: prev } = get();
+        const { dataset, state: prev, includeOverflow } = get();
         const next = applyAddKeyWithPair(dataset, prev, offerKey, allowCrossScope);
         if (next === prev) return;
-        set({ state: next });
+        set(commitStateTransition(dataset, includeOverflow, next));
         notifySelectionDelta(dataset, prev, next, offerKey, () => get().undo(), 'pick');
       },
 
@@ -563,12 +609,15 @@ const useCourseZustandStore = create<CourseStore>()(
 
       addMooc: (gid) => {
         set((store) => {
+          if (!getCohortPolicy(store.state.currentClass).allowOnline) return store;
           if (store.state.selectedMooc.includes(gid)) return store;
+          const nextMooc = [...store.state.selectedMooc, gid];
           return {
             state: {
               ...store.state,
               history: pushUndo(store.state),
-              selectedMooc: [...store.state.selectedMooc, gid],
+              selectedMooc: nextMooc,
+              backups: pruneOrphanBackups(store.state.backups, store.state.selectedKeys, nextMooc),
             },
           };
         });
@@ -592,9 +641,13 @@ const useCourseZustandStore = create<CourseStore>()(
       },
 
       addBackup: (primaryId, target) => {
-        set((store) => ({
-          state: applyAddBackup(store.state, primaryId, target),
-        }));
+        set((store) =>
+          commitStateTransition(
+            store.dataset,
+            store.includeOverflow,
+            applyAddBackup(store.state, primaryId, target),
+          ),
+        );
       },
 
       removeBackup: (primaryId, target) => {
@@ -604,9 +657,9 @@ const useCourseZustandStore = create<CourseStore>()(
       },
 
       undo: () => {
-        set((store) => ({
-          state: applyUndo(store.state),
-        }));
+        set((store) =>
+          commitStateTransition(store.dataset, store.includeOverflow, applyUndo(store.state)),
+        );
       },
     }),
     {
@@ -622,12 +675,14 @@ const useCourseZustandStore = create<CourseStore>()(
           completedModules: [...store.state.completedModules],
           history: [],
         },
+        includeOverflow: store.includeOverflow,
         strictScopePruned: store.strictScopePruned,
       }),
       migrate: (persisted, version): PersistedSlice => {
         const data = (persisted ?? {}) as {
           state?: Partial<UserState>;
           legacySnapshot?: Partial<UserState>;
+          includeOverflow?: boolean;
           strictScopePruned?: boolean;
         };
         if (version === 0 && data.legacySnapshot) {
@@ -642,6 +697,7 @@ const useCourseZustandStore = create<CourseStore>()(
           clearLegacyStorageKeys();
           return {
             state: { ...sanitized, creditLimit },
+            includeOverflow: false,
             strictScopePruned: Boolean(data.strictScopePruned),
             needsLockedHydration: legacy.lockedKeys === undefined,
           };
@@ -651,14 +707,21 @@ const useCourseZustandStore = create<CourseStore>()(
         }
         return {
           state: sanitizeUserState(data.state),
-          strictScopePruned: version >= STORE_VERSION ? Boolean(data.strictScopePruned) : false,
+          includeOverflow: false,
+          strictScopePruned: false,
         };
       },
       merge: (persisted, current) => {
         const slice = (persisted ?? {}) as Partial<PersistedSlice>;
+        const nextState = slice.state ? sanitizeUserState(slice.state) : current.state;
+        const rawOverflow =
+          slice.includeOverflow !== undefined
+            ? Boolean(slice.includeOverflow)
+            : current.includeOverflow;
         return {
           ...current,
-          state: slice.state ? sanitizeUserState(slice.state) : current.state,
+          state: nextState,
+          includeOverflow: rawOverflow && getCohortPolicy(nextState.currentClass).allowOverflow,
           strictScopePruned:
             slice.strictScopePruned !== undefined
               ? Boolean(slice.strictScopePruned)

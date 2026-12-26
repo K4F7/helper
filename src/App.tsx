@@ -10,20 +10,41 @@ import { SetupDialog } from '@/components/SetupDialog';
 import { TopBar } from '@/components/TopBar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { WorkflowTab } from '@/domain/candidates';
-import { getCohortPolicy } from '@/domain/cohortPolicy';
+import { type CohortPolicy, getCohortPolicy } from '@/domain/cohortPolicy';
 import { backupPrimaryId, keysForClass, parseBackupPrimaryId } from '@/domain/selector';
 import { useCourseStore } from '@/store/useCourseStore';
+
+function clampTabForCohort(tab: WorkflowTab, policy: CohortPolicy): WorkflowTab {
+  if ((tab === 'round2' && !policy.allowRound2) || (tab === 'online' && !policy.allowOnline)) {
+    return policy.defaultTab;
+  }
+  return tab;
+}
 
 export function App() {
   const store = useCourseStore();
 
-  const [activeTab, setActiveTab] = useState<WorkflowTab>('round1');
+  const cohortPolicy = getCohortPolicy(store.state.currentClass);
+  const [prevClass, setPrevClass] = useState(store.state.currentClass);
+  const [activeTab, setActiveTab] = useState<WorkflowTab>(() => cohortPolicy.defaultTab);
   const [slotFilter, setSlotFilter] = useState<SlotFilter | null>(null);
   const [hoveredPreview, setHoveredPreview] = useState<TimetablePreview | null>(null);
   const [backupTargetPrimary, setBackupTargetPrimary] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<DetailDrawerState>({ kind: 'closed' });
   const [setupOpen, setSetupOpen] = useState(false);
   const [bypassMobileNotice, setBypassMobileNotice] = useState(false);
+
+  // Reset transient UI state synchronously during render when active class changes (zero stale frame)
+  if (prevClass !== store.state.currentClass) {
+    setPrevClass(store.state.currentClass);
+    setActiveTab(cohortPolicy.defaultTab);
+    setSlotFilter(null);
+    setHoveredPreview(null);
+    setBackupTargetPrimary(null);
+    setDrawer({ kind: 'closed' });
+  }
+
+  const effectiveActiveTab = clampTabForCohort(activeTab, cohortPolicy);
 
   const activeBackupPrimary = (() => {
     if (!backupTargetPrimary) return null;
@@ -39,8 +60,6 @@ export function App() {
     }
   }, [activeBackupPrimary, backupTargetPrimary]);
 
-  const cohortPolicy = getCohortPolicy(store.state.currentClass);
-
   const handleTogglePickBackup = useCallback(
     (primaryId: string) => {
       const next = activeBackupPrimary === primaryId ? null : primaryId;
@@ -48,13 +67,14 @@ export function App() {
       if (next) {
         const parsed = parseBackupPrimaryId(next);
         setActiveTab((tab) => {
-          if (tab !== 'locked') return tab;
+          const current = clampTabForCohort(tab, cohortPolicy);
+          if (current !== 'locked') return current;
           if (parsed?.kind === 'general' && cohortPolicy.allowOnline) return 'online';
           return cohortPolicy.allowRound2 ? 'round2' : 'round1';
         });
       }
     },
-    [activeBackupPrimary, cohortPolicy.allowOnline, cohortPolicy.allowRound2],
+    [activeBackupPrimary, cohortPolicy],
   );
 
   const handleCancelPickBackup = useCallback(() => {
@@ -68,16 +88,17 @@ export function App() {
     (slot: SlotFilter | null) => {
       setSlotFilter(slot);
       if (slot) {
-        setActiveTab((prev) =>
-          prev === 'locked' || prev === 'online'
+        setActiveTab((prev) => {
+          const current = clampTabForCohort(prev, cohortPolicy);
+          return current === 'locked' || current === 'online'
             ? cohortPolicy.allowRound2
               ? 'round2'
               : 'round1'
-            : prev,
-        );
+            : current;
+        });
       }
     },
-    [cohortPolicy.allowRound2],
+    [cohortPolicy],
   );
 
   const hasDataset = store.dataset.schedule.length > 0;
@@ -137,7 +158,8 @@ export function App() {
     </div>
   ) : null;
 
-  const effectiveSlotFilter = activeTab !== 'online' && activeTab !== 'locked' ? slotFilter : null;
+  const effectiveSlotFilter =
+    effectiveActiveTab !== 'online' && effectiveActiveTab !== 'locked' ? slotFilter : null;
 
   return (
     <TooltipProvider delayDuration={150}>
@@ -168,15 +190,18 @@ export function App() {
 
           <main className="mx-auto grid w-full max-w-[1680px] grid-cols-1 gap-3 px-4 py-3 min-[1180px]:min-h-0 min-[1180px]:flex-1 min-[1180px]:grid-cols-[minmax(0,1fr)_356px] xl:grid-cols-[minmax(0,1fr)_380px]">
             <CourseCatalog
+              key={store.state.currentClass}
               dataset={store.dataset}
               state={store.state}
-              activeTab={activeTab}
+              activeTab={effectiveActiveTab}
               searchQuery={store.searchQuery}
               slotFilter={slotFilter}
               backupTargetPrimary={activeBackupPrimary}
+              includeOverflow={store.includeOverflow}
               onTabChange={setActiveTab}
               onSearchChange={store.setSearchQuery}
               onSlotFilterChange={setSlotFilter}
+              onSetIncludeOverflow={store.setIncludeOverflow}
               onSetPriorProgress={store.setPriorProgress}
               onSelectKey={store.selectKey}
               onAddKey={store.addKey}

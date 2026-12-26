@@ -10,6 +10,7 @@ import {
   getOffersByCourseIdMap,
   keysForClass,
   offerAllowedForActiveClass,
+  pruneOrphanBackups,
   pushUndo,
 } from './selector';
 import type { CourseOffering, IndexedDataset, UserState } from './types';
@@ -248,6 +249,7 @@ export function applySelectAdminPartner(
 
   return {
     ...next,
+    backups: pruneOrphanBackups(next.backups, next.selectedKeys, next.selectedMooc),
     history: pushUndo(state),
   };
 }
@@ -365,6 +367,7 @@ export function applyRestoreAdminPreset(
 
   return {
     ...next,
+    backups: pruneOrphanBackups(next.backups, next.selectedKeys, next.selectedMooc),
     history: pushUndo(state),
   };
 }

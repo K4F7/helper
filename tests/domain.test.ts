@@ -28,6 +28,7 @@ import {
   classifyClassCohort,
   createDefaultState,
   getCohortPolicy,
+  hasMajorOverflowSelections,
   inferMoocRowCampus,
   isFreshmanRegularUndergradClass,
   isYukeClass,
@@ -819,10 +820,24 @@ describe('strict class scope for round1 major electives', () => {
     let picked = applySelectKey(dataset, state, 'ai-251', undefined, true);
     picked = applySelectKey(dataset, picked, 'other-major', undefined, true);
     expect(picked.selectedKeys).toEqual(['ai-251', 'other-major']);
+    expect(hasMajorOverflowSelections(dataset, picked)).toBe(true);
 
     const cleared = applyClearMajorOverflowSelections(dataset, picked);
     expect(cleared.selectedKeys).toEqual(['other-major']);
-    expect(applyUndo(cleared).selectedKeys).toEqual(['ai-251', 'other-major']);
+    expect(hasMajorOverflowSelections(dataset, cleared)).toBe(false);
+
+    const restored = applyUndo(cleared);
+    expect(restored.selectedKeys).toEqual(['ai-251', 'other-major']);
+    expect(hasMajorOverflowSelections(dataset, restored)).toBe(true);
+
+    // Backup-only overflow selection must also be detected by hasMajorOverflowSelections
+    const withOverflowBackup = applyAddBackup(cleared, backupPrimaryId('course', 'other-major'), {
+      kind: 'course',
+      key: 'ai-251',
+    });
+    expect(hasMajorOverflowSelections(dataset, withOverflowBackup)).toBe(true);
+    const clearedBackup = applyClearMajorOverflowSelections(dataset, withOverflowBackup);
+    expect(hasMajorOverflowSelections(dataset, clearedBackup)).toBe(false);
   });
 });
 
@@ -1262,5 +1277,75 @@ describe('262 official course-selection rules alignment', () => {
     expect(isFreshmanRegularUndergradClass('预科261')).toBe(false);
     expect(isYukeClass('预科261')).toBe(true);
     expect(isYukeClass('会计学261')).toBe(false);
+  });
+
+  it('clears selectedMooc on non-append class switch or switching into non-online cohorts, and prunes backups promoted to primary', () => {
+    const dataset = buildIndexedDataset({
+      blocks: ['必修课', '公共任选课'],
+      classes: [
+        { name: '软件工程257', count: 1 },
+        { name: '会计学251', count: 1 },
+        { name: '会计学261', count: 1 },
+      ],
+      generalCourses: [
+        {
+          gid: 'g-1',
+          block: '公共任选课',
+          code: '1600000001',
+          name: '外校网课A',
+          owner: '超星',
+          credit: 2,
+          online: true,
+          forGrade24: true,
+          searchText: '外校网课A',
+        },
+      ],
+      schedule: [
+        makeRow({
+          id: 1,
+          offerKey: 'pub-a',
+          code: 'E1',
+          name: '公选A',
+          category: '公共课/任选课',
+          block: '公共任选课',
+          type: 'open',
+          adminClass: '',
+          classText: '',
+        }),
+        makeRow({
+          id: 2,
+          offerKey: 'pub-b',
+          code: 'E2',
+          name: '公选B',
+          category: '公共课/任选课',
+          block: '公共任选课',
+          type: 'open',
+          adminClass: '',
+          classText: '',
+          weekday: 2,
+          periodRaw: '二[1-2节]',
+        }),
+      ],
+    });
+
+    const base: UserState = {
+      ...applyLoadClass(dataset, createDefaultState(), '软件工程257', false),
+      selectedMooc: ['g-1'],
+    };
+
+    // Overwrite class switch clears selectedMooc
+    const switchedOverwrite = applyLoadClass(dataset, base, '会计学251', false);
+    expect(switchedOverwrite.selectedMooc).toEqual([]);
+
+    // Append switch to another undergrad keeps selectedMooc, but append switch to freshman clears it
+    expect(applyLoadClass(dataset, base, '会计学251', true).selectedMooc).toEqual(['g-1']);
+    expect(applyLoadClass(dataset, base, '会计学261', true).selectedMooc).toEqual([]);
+
+    // Promoting a backup course to primary automatically prunes it from other courses' backup lists
+    let s = applySelectKey(dataset, createDefaultState(), 'pub-a', 1, true);
+    s = applyAddBackup(s, backupPrimaryId('course', 'pub-a'), { kind: 'course', key: 'pub-b' });
+    expect(s.backups['course:pub-a']).toHaveLength(1);
+    s = applySelectKey(dataset, s, 'pub-b', 2, true);
+    expect(s.backups['course:pub-a']).toBeUndefined();
   });
 });
