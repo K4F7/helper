@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDefaultState } from '@/domain/selector';
 import {
   buildSyncEnvelope,
+  buildSyncShareText,
   buildSyncUrl,
   extractSyncTokenFromHash,
   generateSyncToken,
@@ -102,6 +103,8 @@ describe('cloud sync helpers and Worker KV API', () => {
     expect(extractSyncTokenFromHash('#sync=../escape-attempt-12345')).toBeNull();
     expect(extractSyncTokenFromHash('#other=1234567890123456')).toBeNull();
     expect(buildSyncUrl(`${SAME_ORIGIN}/`, token1)).toBe(`${SAME_ORIGIN}/#sync=${token1}`);
+    const shareText = buildSyncShareText(`${SAME_ORIGIN}/`, token1);
+    expect(shareText.endsWith(`\n${SAME_ORIGIN}/#sync=${token1}`)).toBe(true);
   });
 
   it('handles GET, PUT, conflict detection, write deduplication, origin check, rate limits, and size cap', async () => {

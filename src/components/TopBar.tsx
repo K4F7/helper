@@ -7,7 +7,7 @@ import { isFreshmanRegularUndergradClass, selectedStats } from '@/domain/selecto
 import { SEMESTER_CONFIG } from '@/domain/semesterConfig';
 import type { IndexedDataset, UserState } from '@/domain/types';
 import type { CloudSyncController } from '@/services/cloudSync';
-import { CloudSyncPopover } from './CloudSyncPopover';
+import { CloudSyncButton } from './CloudSyncButton';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from './ui/popover';
 import { QuickTip } from './ui/tooltip';
 
@@ -160,7 +160,7 @@ export const TopBar = memo(function TopBar({
             </QuickTip>
           ) : null}
 
-          <CloudSyncPopover sync={cloudSync} />
+          <CloudSyncButton sync={cloudSync} />
 
           {/* Collapsible factual rules popover */}
           <Popover>

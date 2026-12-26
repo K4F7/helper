@@ -18,12 +18,8 @@ export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 export interface CloudSyncController {
   readonly linked: boolean;
   readonly status: CloudSyncStatus;
-  readonly lastSyncedAt: number | null;
   readonly syncError: string | null;
-  readonly enableAndCopyLink: () => Promise<boolean>;
-  readonly copyLink: () => Promise<boolean>;
-  readonly syncNow: () => Promise<void>;
-  readonly disconnect: () => void;
+  readonly copyOrEnableLink: () => Promise<boolean>;
 }
 
 interface StoredSyncMeta {
@@ -66,6 +62,10 @@ function consumeSyncTokenFromLocationHash(): string | null {
 
 export function buildSyncUrl(origin: string, token: string): string {
   return `${origin.replace(/\/+$/, '')}/#sync=${token}`;
+}
+
+export function buildSyncShareText(origin: string, token: string): string {
+  return `课表助手 · 专属同步链接（存到微信或备忘录，换设备或下学期点开即可同步）\n${buildSyncUrl(origin, token)}`;
 }
 
 export function buildSyncEnvelope(
@@ -145,13 +145,9 @@ function readStoredSyncMeta(): StoredSyncMeta | null {
   }
 }
 
-function writeStoredSyncMeta(meta: StoredSyncMeta | null) {
+function writeStoredSyncMeta(meta: StoredSyncMeta) {
   try {
-    if (!meta) {
-      localStorage.removeItem(CLOUD_SYNC_STORAGE_KEY);
-    } else {
-      localStorage.setItem(CLOUD_SYNC_STORAGE_KEY, JSON.stringify(meta));
-    }
+    localStorage.setItem(CLOUD_SYNC_STORAGE_KEY, JSON.stringify(meta));
   } catch {
     // Ignore storage quota errors
   }
@@ -284,18 +280,15 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
     () => pendingHashTokenRef.current ?? initialStored.current?.token ?? null,
   );
   const [status, setStatus] = useState<CloudSyncStatus>(() => (token ? 'synced' : 'idle'));
-  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(
-    () => initialStored.current?.lastSyncedAt ?? null,
-  );
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const tokenRef = useRef<string | null>(token);
   tokenRef.current = token;
-  const lastSyncedAtRef = useRef<number | null>(lastSyncedAt);
-  lastSyncedAtRef.current = lastSyncedAt;
+  const lastSyncedAtRef = useRef<number | null>(initialStored.current?.lastSyncedAt ?? null);
   const hashCacheRef = useRef<{ token: string; hash: string } | null>(null);
   const pushTimerRef = useRef<number | null>(null);
   const pendingPushRef = useRef(false);
+  const enablingRef = useRef(false);
   const initialSyncedRef = useRef(false);
   const opSeqRef = useRef(0);
 
@@ -311,7 +304,6 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
   const persistMeta = useCallback((rawToken: string, syncedAt: number | null) => {
     lastSyncedAtRef.current = syncedAt;
     writeStoredSyncMeta({ token: rawToken, lastSyncedAt: syncedAt });
-    setLastSyncedAt(syncedAt);
   }, []);
 
   const applyCloudRecordWithDataset = useCallback(async (record: SyncEnvelope) => {
@@ -418,7 +410,7 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
   );
 
   const reconcileWithCloud = useCallback(
-    async (rawToken: string, options?: { fromLink?: boolean; notifyManual?: boolean }) => {
+    async (rawToken: string, options?: { fromLink?: boolean }) => {
       const seq = ++opSeqRef.current;
       setStatus('syncing');
       setSyncError(null);
@@ -430,7 +422,7 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
       if (pulled.kind === 'error') {
         setStatus('error');
         setSyncError(pulled.message);
-        if (options?.fromLink || options?.notifyManual) {
+        if (options?.fromLink) {
           toast.error(pulled.message);
         }
         return;
@@ -449,19 +441,17 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
           setStatus('synced');
           if (options?.fromLink) {
             toast.success('已恢复云端课表与已修进度');
-          } else if (options?.notifyManual || pulled.record.updatedAt > store.localUpdatedAt) {
+          } else if (pulled.record.updatedAt > store.localUpdatedAt) {
             toast('已同步云端最新进度');
           }
           return;
         }
         persistMeta(rawToken, pulled.record.updatedAt);
         if (store.localUpdatedAt > pulled.record.updatedAt) {
-          const outcome = await pushCurrentStore(rawToken, { silent: !options?.notifyManual });
-          if (outcome === 'ok' && options?.notifyManual) toast.success('已同步到云端');
+          await pushCurrentStore(rawToken, { silent: true });
           return;
         }
         setStatus('synced');
-        if (options?.notifyManual) toast.success('已是最新状态');
         return;
       }
 
@@ -469,7 +459,7 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
       lastSyncedAtRef.current = 0;
       if (hasMeaningfulSyncData(store.state)) {
         const outcome = await pushCurrentStore(rawToken, { silent: true, forceTimestamp: true });
-        if (outcome === 'ok' && (options?.fromLink || options?.notifyManual)) {
+        if (outcome === 'ok' && options?.fromLink) {
           toast.success('已上传本机进度到云端');
         }
       } else {
@@ -587,91 +577,72 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
     };
   }, [pushCurrentStore, resolveKeyHash, token]);
 
-  const enableAndCopyLink = useCallback(async (): Promise<boolean> => {
+  const copyShareLink = useCallback(
+    async (rawToken: string, justEnabled: boolean): Promise<boolean> => {
+      const copied = await copyTextToClipboard(
+        buildSyncShareText(window.location.origin, rawToken),
+      );
+      if (copied) {
+        toast.success('已复制同步链接，存到微信或备忘录，以后点开即可接着看');
+      } else if (justEnabled) {
+        toast.success('已开启云同步，请再点一次复制链接');
+      } else {
+        toast.error('复制失败，请检查剪贴板权限');
+      }
+      return copied;
+    },
+    [],
+  );
+
+  const copyOrEnableLink = useCallback(async (): Promise<boolean> => {
+    const existingToken = tokenRef.current;
+    if (existingToken) {
+      return copyShareLink(existingToken, false);
+    }
+
+    if (enablingRef.current) return false;
+    enablingRef.current = true;
     const seq = ++opSeqRef.current;
     setStatus('syncing');
     setSyncError(null);
 
-    const newToken = generateSyncToken();
-    const keyHash = await resolveKeyHash(newToken);
-    const store = useCourseZustandStore.getState();
-    const updatedAt = Math.max(Date.now(), store.localUpdatedAt + 1);
-    const envelope = buildSyncEnvelope(store.state, store.includeOverflow, updatedAt);
-    const result = await putRemoteRecord(keyHash, envelope, 0);
+    try {
+      const newToken = generateSyncToken();
+      const keyHash = await resolveKeyHash(newToken);
+      const store = useCourseZustandStore.getState();
+      const updatedAt = Math.max(Date.now(), store.localUpdatedAt + 1);
+      const envelope = buildSyncEnvelope(store.state, store.includeOverflow, updatedAt);
+      const result = await putRemoteRecord(keyHash, envelope, 0);
 
-    if (seq !== opSeqRef.current) return false;
-    if (result.kind !== 'ok') {
-      setStatus('error');
-      setSyncError(result.kind === 'error' ? result.message : '开启云同步失败');
-      toast.error('开启云同步失败，请稍后重试');
-      return false;
+      if (seq !== opSeqRef.current) return false;
+      if (result.kind !== 'ok') {
+        setStatus('error');
+        setSyncError(
+          result.kind === 'error' || result.kind === 'rate_limited'
+            ? result.message
+            : '开启云同步失败',
+        );
+        toast.error('开启云同步失败，请稍后重试');
+        return false;
+      }
+
+      tokenRef.current = newToken;
+      useCourseZustandStore.getState().setLocalUpdatedAt(result.updatedAt);
+      persistMeta(newToken, result.updatedAt);
+      setToken(newToken);
+      setStatus('synced');
+      setSyncError(null);
+
+      return copyShareLink(newToken, true);
+    } finally {
+      enablingRef.current = false;
     }
-
-    tokenRef.current = newToken;
-    useCourseZustandStore.getState().setLocalUpdatedAt(result.updatedAt);
-    persistMeta(newToken, result.updatedAt);
-    setToken(newToken);
-    setStatus('synced');
-    setSyncError(null);
-
-    const url = buildSyncUrl(window.location.origin, newToken);
-    const copied = await copyTextToClipboard(url);
-    toast.success(copied ? '已开启云同步并复制专属链接' : '已开启云同步');
-    return true;
-  }, [persistMeta, resolveKeyHash]);
-
-  const copyLink = useCallback(async (): Promise<boolean> => {
-    if (!tokenRef.current) return false;
-    const url = buildSyncUrl(window.location.origin, tokenRef.current);
-    const copied = await copyTextToClipboard(url);
-    if (copied) {
-      toast.success('已复制专属同步链接');
-    } else {
-      toast.error('复制失败，请检查剪贴板权限');
-    }
-    return copied;
-  }, []);
-
-  const syncNow = useCallback(async () => {
-    if (!tokenRef.current) return;
-    if (pushTimerRef.current !== null) {
-      window.clearTimeout(pushTimerRef.current);
-      pushTimerRef.current = null;
-    }
-    if (pendingPushRef.current) {
-      const outcome = await pushCurrentStore(tokenRef.current, { silent: false });
-      if (outcome === 'ok') toast.success('已同步到云端');
-      return;
-    }
-    await reconcileWithCloud(tokenRef.current, { notifyManual: true });
-  }, [pushCurrentStore, reconcileWithCloud]);
-
-  const disconnect = useCallback(() => {
-    opSeqRef.current += 1;
-    pendingPushRef.current = false;
-    if (pushTimerRef.current !== null) {
-      window.clearTimeout(pushTimerRef.current);
-      pushTimerRef.current = null;
-    }
-    tokenRef.current = null;
-    hashCacheRef.current = null;
-    lastSyncedAtRef.current = null;
-    writeStoredSyncMeta(null);
-    setToken(null);
-    setLastSyncedAt(null);
-    setSyncError(null);
-    setStatus('idle');
-    toast('已断开本机云同步');
-  }, []);
+  }, [copyShareLink, persistMeta, resolveKeyHash]);
 
   return {
     linked: Boolean(token),
     status,
-    lastSyncedAt,
     syncError,
-    enableAndCopyLink,
-    copyLink,
-    syncNow,
-    disconnect,
+    copyOrEnableLink,
   };
 }
