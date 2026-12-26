@@ -1,8 +1,10 @@
 import { Check, ChevronDown, RotateCcw, Star, X } from 'lucide-react';
 import type { WorkflowTab } from '@/domain/candidates';
+import { MAX_BACKUPS_PER_COURSE } from '@/domain/constants';
 import { courseIdentity } from '@/domain/courseMeta';
 import { backupPrimaryId } from '@/domain/selector';
 import type { CandidateItem } from '@/domain/types';
+import { QuickTip } from '../ui/tooltip';
 import {
   type BackupPickingContext,
   compactPeriodText,
@@ -36,8 +38,8 @@ function CardActionButtons({
           e.stopPropagation();
           onToggleStar();
         }}
-        title={isStarred ? '取消备选收藏' : '收藏备选（置顶）'}
-        aria-label={isStarred ? '取消备选收藏' : '收藏备选（置顶）'}
+        title={isStarred ? '取消星标置顶' : '星标置顶'}
+        aria-label={isStarred ? '取消星标置顶' : '星标置顶'}
         className={`grid h-4 w-4 place-items-center rounded transition cursor-pointer ${
           isStarred
             ? 'text-amber-500 hover:bg-amber-100/70'
@@ -262,7 +264,11 @@ export function ExpandedClassPicker({
                     ? `周${bucketDays.map((d) => dayLabels[d]).join('/')} · `
                     : ''
                 }${bucket.offers.length}个时间${
-                  bucket.freeCount < bucket.offers.length ? `(${bucket.freeCount}空)` : ''
+                  bucket.freeCount === 0
+                    ? ' · 均冲突'
+                    : bucket.freeCount < bucket.offers.length
+                      ? `(${bucket.freeCount}无冲突)`
+                      : ''
                 }`;
 
             const placeText =
@@ -298,7 +304,7 @@ export function ExpandedClassPicker({
                       : isSingleBackupAlreadyPicked
                         ? '已在当前主课表中'
                         : isBackupFullBlocked
-                          ? '每门课最多设 3 个备选'
+                          ? `每门课最多设 ${MAX_BACKUPS_PER_COURSE} 个备选`
                           : isPrimarySelf
                             ? '当前主选教学班'
                             : tooltipText || undefined
@@ -322,6 +328,7 @@ export function ExpandedClassPicker({
                   onClick={() => {
                     if (isSingleBackupDisabled) return;
                     if (isSingleOffer && singleOffer) {
+                      onHoverPreview(null);
                       if (backupMode) {
                         backupMode.onToggleBackup({ kind: 'course', key: singleOffer.offerKey });
                       } else if (swapOnly) {
@@ -412,22 +419,23 @@ export function ExpandedClassPicker({
                         }`}
                       />
                     ) : allConflict ? (
-                      <span
-                        className="shrink-0 text-[10px] font-semibold text-danger"
-                        title={
+                      <QuickTip
+                        content={
                           singleOffer?.partnerConflicts?.length
-                            ? `配套${singleOffer.partnerLabel || ''}与 ${singleOffer.partnerConflicts.join('、')} 冲突`
+                            ? `配套${singleOffer.partnerLabel || ''}与《${singleOffer.partnerConflicts.join('》《')}》冲突`
                             : singleOffer?.conflicts.length
-                              ? `与 ${singleOffer.conflicts.join('、')} 冲突`
-                              : undefined
+                              ? `与《${singleOffer.conflicts.join('》《')}》时间冲突`
+                              : '时间冲突'
                         }
                       >
-                        {singleOffer &&
-                        singleOffer.conflicts.length === 0 &&
-                        singleOffer.partnerConflicts?.length
-                          ? `${singleOffer.partnerLabel || '配套'}撞`
-                          : '撞课'}
-                      </span>
+                        <span className="shrink-0 text-[10px] font-semibold text-danger">
+                          {singleOffer &&
+                          singleOffer.conflicts.length === 0 &&
+                          singleOffer.partnerConflicts?.length
+                            ? `${singleOffer.partnerLabel || '配套'}撞`
+                            : '撞课'}
+                        </span>
+                      </QuickTip>
                     ) : singleOffer?.isCrossCampus && activeTab !== 'online' ? (
                       <span className="shrink-0 text-[10px] font-medium text-warn">跨区</span>
                     ) : null}
@@ -614,7 +622,7 @@ export function ExpandedClassPicker({
                               : isOfferAlreadyPicked
                                 ? '已在当前主课表中'
                                 : isOfferFullBlocked
-                                  ? '每门课最多设 3 个备选'
+                                  ? `每门课最多设 ${MAX_BACKUPS_PER_COURSE} 个备选`
                                   : isOfferPrimarySelf
                                     ? '当前主选教学班'
                                     : fullPlace || undefined
@@ -636,6 +644,7 @@ export function ExpandedClassPicker({
                           onMouseLeave={() => onHoverPreview(null)}
                           onClick={() => {
                             if (isOfferDisabled) return;
+                            onHoverPreview(null);
                             if (backupMode) {
                               backupMode.onToggleBackup({ kind: 'course', key: g.offerKey });
                             } else if (swapOnly) {
@@ -710,18 +719,19 @@ export function ExpandedClassPicker({
                             ) : isPicked ? (
                               <Check className="h-3.5 w-3.5 shrink-0" />
                             ) : hasConflict ? (
-                              <span
-                                title={
+                              <QuickTip
+                                content={
                                   hasSelfConflict
-                                    ? `与 ${g.conflicts.join('、')} 冲突`
-                                    : `配套${g.partnerLabel || ''}与 ${g.partnerConflicts!.join('、')} 冲突`
+                                    ? `与《${g.conflicts.join('》《')}》时间冲突`
+                                    : `配套${g.partnerLabel || ''}与《${(g.partnerConflicts ?? []).join('》《')}》冲突`
                                 }
-                                className="shrink-0 text-[10px] font-semibold text-danger"
                               >
-                                {!hasSelfConflict && hasPartnerConflict
-                                  ? `${g.partnerLabel || '配套'}撞`
-                                  : '撞课'}
-                              </span>
+                                <span className="shrink-0 text-[10px] font-semibold text-danger">
+                                  {!hasSelfConflict && hasPartnerConflict
+                                    ? `${g.partnerLabel || '配套'}撞`
+                                    : '撞课'}
+                                </span>
+                              </QuickTip>
                             ) : null}
                           </div>
                           <div

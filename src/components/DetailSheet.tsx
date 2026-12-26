@@ -57,7 +57,11 @@ export function DetailSheet({
       <dl className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-xs">
         <dt className="text-muted">编号</dt>
         <dd className="m-0">
-          {codeStr ? <CopyCodeChip code={codeStr} /> : <span className="text-muted">—</span>}
+          {codeStr ? (
+            <CopyCodeChip code={codeStr} copyValue={row.code} />
+          ) : (
+            <span className="text-muted">—</span>
+          )}
         </dd>
 
         <dt className="text-muted">教师</dt>

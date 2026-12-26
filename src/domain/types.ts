@@ -186,6 +186,8 @@ export interface SessionPart {
   readonly end: number;
   /** 仅在“捡漏”模式下为 true：表示该班次为同年级同专业外班，第一轮不对本班开放，需第二轮捡漏 */
   readonly isOverflow?: boolean;
+  /** 是否为辅修班（含原表显式标注「辅修」及漏标的跨专业法学辅修必修班） */
+  readonly isMinor?: boolean;
 }
 
 export interface CandidateItem {

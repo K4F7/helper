@@ -1,4 +1,13 @@
-import { AlertCircle, AlertTriangle, ChevronLeft, ChevronRight, Plus, Share2 } from 'lucide-react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Share2,
+  Undo2,
+  X,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { rowOptionLabel } from '@/domain/classification';
 import { DAYS, MAX_BACKUPS_PER_COURSE } from '@/domain/constants';
@@ -15,8 +24,13 @@ import {
 } from '@/domain/selector';
 import type { BackupTarget, GridScheduleRow, IndexedDataset, UserState } from '@/domain/types';
 import { CopyCodeChip } from './CopyCodeChip';
-import type { SlotFilter, TimetablePreview } from './catalog/catalogHelpers';
+import {
+  formatPeriodRangeLabel,
+  type SlotFilter,
+  type TimetablePreview,
+} from './catalog/catalogHelpers';
 import { ShareDialog } from './ShareDialog';
+import { QuickTip } from './ui/tooltip';
 
 interface MiniTimetableProps {
   dataset: IndexedDataset;
@@ -25,6 +39,7 @@ interface MiniTimetableProps {
   slotFilter: SlotFilter | null;
   backupTargetPrimary: string | null;
   onSetWeek: (week: number) => void;
+  onUndo: () => void;
   onSelectSlotFilter: (slot: SlotFilter | null) => void;
   onOpenRow: (rowId: string | number) => void;
   onRemoveKey: (offerKey: string) => void;
@@ -42,6 +57,7 @@ export function MiniTimetable({
   slotFilter,
   backupTargetPrimary,
   onSetWeek,
+  onUndo,
   onSelectSlotFilter,
   onOpenRow,
   onRemoveKey,
@@ -207,7 +223,7 @@ export function MiniTimetable({
   const periods = Array.from({ length: 13 }, (_, idx) => idx + 1);
 
   return (
-    <aside className="flex flex-col gap-2.5 xl:h-[calc(100vh-64px)] xl:overflow-y-auto">
+    <aside className="flex flex-col gap-2.5 min-[1180px]:h-full min-[1180px]:min-h-0 min-[1180px]:overflow-y-auto">
       {/* Alerts (only rendered if conflict / over-cap / cross-campus / dropped admin) */}
       {overLimit || conflicts.length > 0 || cross.length > 0 || droppedAdmin.length > 0 ? (
         <div className="space-y-1.5">
@@ -250,7 +266,7 @@ export function MiniTimetable({
       ) : null}
 
       {/* Compact Mini Timetable (conflict visualizer) */}
-      <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-2xs">
+      <div className="shrink-0 overflow-hidden rounded-xl border border-line bg-surface shadow-2xs">
         <div className="flex items-center justify-between border-b border-line bg-subtle/70 px-2.5 py-1 text-[11px]">
           <div className="inline-flex items-center gap-0.5">
             <button
@@ -274,6 +290,28 @@ export function MiniTimetable({
             </button>
           </div>
           <div className="flex items-center gap-2 text-muted">
+            {slotFilter ? (
+              <QuickTip content="点击清除节次筛选">
+                <button
+                  type="button"
+                  onClick={() => onSelectSlotFilter(null)}
+                  className="inline-flex h-5 items-center gap-1 rounded-md border border-brand-border bg-brand-soft px-1.5 text-[10px] font-semibold text-brand transition hover:brightness-95 cursor-pointer"
+                >
+                  <span>
+                    {slotFilter.weekday > 0 ? DAYS[slotFilter.weekday] : ''}
+                    {slotFilter.start > 0
+                      ? `${slotFilter.weekday > 0 ? ' ' : ''}${formatPeriodRangeLabel(
+                          slotFilter.start,
+                          slotFilter.end,
+                        )}`
+                      : ''}
+                  </span>
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </QuickTip>
+            ) : (
+              <span className="text-[10px] text-muted/80">点空档筛课</span>
+            )}
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-2 rounded-xs bg-stone-400" />
               预选
@@ -405,8 +443,8 @@ export function MiniTimetable({
                     非本周
                   </div>
                 ) : null}
-                <div className="flex items-center gap-0.5 truncate text-[10px] font-semibold leading-tight">
-                  <span className="truncate">{label}</span>
+                <div className="line-clamp-2 break-words text-[10px] font-semibold leading-tight">
+                  {label}
                 </div>
                 {row.end - row.start >= 1 && isCurrentWeek ? (
                   <div className="truncate text-[9px] opacity-80">{row.teacher || ''}</div>
@@ -442,7 +480,7 @@ export function MiniTimetable({
       </div>
 
       {/* Admin swaps, dropped admin reminders & self-selected electives list */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xs">
+      <div className="flex min-h-[120px] flex-1 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xs">
         <div className="flex items-center justify-between gap-2 border-b border-line bg-subtle/70 px-3 py-1.5 text-[11px]">
           <span className="font-semibold text-ink">
             {swappedAdmin.length > 0 || droppedAdmin.length > 0 ? '选课清单' : '本次自选'}
@@ -477,6 +515,25 @@ export function MiniTimetable({
                 {selfPicked.length} 门 · {fmtCredit(selfPickedCredits)} 分
               </span>
             )}
+            <QuickTip
+              content={
+                state.history.length > 0
+                  ? '撤销上一步 (⌘Z / Ctrl+Z)'
+                  : '暂无可撤销操作 (⌘Z / Ctrl+Z)'
+              }
+            >
+              <span className="inline-flex">
+                <button
+                  type="button"
+                  disabled={state.history.length === 0}
+                  onClick={onUndo}
+                  aria-label="撤销上一步"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-line bg-surface text-ink transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                >
+                  <Undo2 className="h-3 w-3" />
+                </button>
+              </span>
+            </QuickTip>
             <button
               type="button"
               onClick={() => setShareOpen(true)}
@@ -533,15 +590,16 @@ export function MiniTimetable({
                         <span className="tabular-nums text-[11px] text-muted">
                           {fmtCredit(item.credit)}分
                         </span>
-                        <button
-                          type="button"
-                          title="移除此换班（可在行政预选恢复原班）"
-                          aria-label={`移除 ${item.name} 换班`}
-                          onClick={() => onRemoveKey(item.key)}
-                          className="text-muted hover:text-danger cursor-pointer"
-                        >
-                          ×
-                        </button>
+                        <QuickTip content="移除此换班（可在行政预选恢复原班）">
+                          <button
+                            type="button"
+                            aria-label={`移除 ${item.name} 换班`}
+                            onClick={() => onRemoveKey(item.key)}
+                            className="grid h-5 w-5 place-items-center rounded text-muted transition hover:bg-danger-soft hover:text-danger cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        </QuickTip>
                       </div>
                     </div>
 
@@ -571,7 +629,9 @@ export function MiniTimetable({
                             · {item.time}
                           </span>
                         </span>
-                        {newCodeStr ? <CopyCodeChip code={newCodeStr} /> : null}
+                        {newCodeStr ? (
+                          <CopyCodeChip code={newCodeStr} copyValue={item.code} />
+                        ) : null}
                       </div>
                     </div>
                   </div>
@@ -605,19 +665,18 @@ export function MiniTimetable({
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-1.5 min-w-0">
                             {item.isOverflow ? (
-                              <span
-                                title="外班班次：第一轮不对本班开放，需第二轮有余位时捡漏"
-                                className="inline-flex h-[18px] shrink-0 items-center justify-center rounded border border-orange-300/90 bg-orange-100/90 px-1 text-[10px] font-bold text-orange-800"
-                              >
-                                二轮捡漏
-                              </span>
+                              <QuickTip content="外班班次：第一轮不对本班开放，需第二轮有余位时捡漏">
+                                <span className="inline-flex h-[18px] shrink-0 items-center justify-center rounded border border-orange-300/90 bg-orange-100/90 px-1 text-[10px] font-bold text-orange-800">
+                                  二轮捡漏
+                                </span>
+                              </QuickTip>
                             ) : null}
                             <div className="truncate font-semibold text-ink">
-                              {item.name}{' '}
+                              {item.option ? `${item.name}（${item.option}）` : item.name}{' '}
                               <span className="font-normal text-muted">· {item.teacher}</span>
                             </div>
                           </div>
-                          {codeStr ? <CopyCodeChip code={codeStr} /> : null}
+                          {codeStr ? <CopyCodeChip code={codeStr} copyValue={item.code} /> : null}
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
                           <button
@@ -655,19 +714,20 @@ export function MiniTimetable({
                           <span className="tabular-nums text-[11px] text-muted">
                             {fmtCredit(item.credit)}分
                           </span>
-                          <button
-                            type="button"
-                            title={`退选 ${item.name}`}
-                            aria-label={`退选 ${item.name}`}
-                            onClick={() =>
-                              item.kind === 'general'
-                                ? onRemoveMooc(item.key)
-                                : onRemoveKey(item.key)
-                            }
-                            className="text-muted hover:text-danger cursor-pointer"
-                          >
-                            ×
-                          </button>
+                          <QuickTip content={`退选《${item.name}》`}>
+                            <button
+                              type="button"
+                              aria-label={`退选 ${item.name}`}
+                              onClick={() =>
+                                item.kind === 'general'
+                                  ? onRemoveMooc(item.key)
+                                  : onRemoveKey(item.key)
+                              }
+                              className="grid h-5 w-5 place-items-center rounded text-muted transition hover:bg-danger-soft hover:text-danger cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </QuickTip>
                         </div>
                       </div>
 
@@ -730,12 +790,11 @@ export function MiniTimetable({
                                     备{idx + 1}
                                   </span>
                                   {b.isOverflow ? (
-                                    <span
-                                      title="外班班次：需第二轮捡漏"
-                                      className="inline-flex h-[16px] shrink-0 items-center justify-center rounded bg-orange-100 px-1 text-[9px] font-bold text-orange-800"
-                                    >
-                                      捡漏
-                                    </span>
+                                    <QuickTip content="外班班次：需第二轮捡漏">
+                                      <span className="inline-flex h-[16px] shrink-0 items-center justify-center rounded bg-orange-100 px-1 text-[9px] font-bold text-orange-800">
+                                        捡漏
+                                      </span>
+                                    </QuickTip>
                                   ) : null}
                                   <span
                                     className="truncate text-ink"
@@ -745,27 +804,31 @@ export function MiniTimetable({
                                     <span className="text-muted"> · {b.teacher}</span>
                                   </span>
                                   {bConflicts.length > 0 ? (
-                                    <span
-                                      title={`与其他已选课冲突：${bConflicts.join('、')}`}
-                                      className="shrink-0 text-[10px] font-semibold text-danger"
+                                    <QuickTip
+                                      content={`与其他已选课冲突：${bConflicts.join('、')}`}
                                     >
-                                      撞课
-                                    </span>
+                                      <span className="shrink-0 text-[10px] font-semibold text-danger">
+                                        撞课
+                                      </span>
+                                    </QuickTip>
                                   ) : null}
                                 </div>
                                 <div className="flex shrink-0 items-center gap-1.5">
-                                  {bCodeStr ? <CopyCodeChip code={bCodeStr} /> : null}
-                                  <button
-                                    type="button"
-                                    title={`移除备选 ${b.name}`}
-                                    aria-label={`移除备选 ${b.name}`}
-                                    onClick={() =>
-                                      onRemoveBackup(item.primaryId, { kind: b.kind, key: b.key })
-                                    }
-                                    className="text-muted hover:text-danger cursor-pointer"
-                                  >
-                                    ×
-                                  </button>
+                                  {bCodeStr ? (
+                                    <CopyCodeChip code={bCodeStr} copyValue={b.code} />
+                                  ) : null}
+                                  <QuickTip content={`移除备选《${b.name}》`}>
+                                    <button
+                                      type="button"
+                                      aria-label={`移除备选 ${b.name}`}
+                                      onClick={() =>
+                                        onRemoveBackup(item.primaryId, { kind: b.kind, key: b.key })
+                                      }
+                                      className="grid h-5 w-5 place-items-center rounded text-muted transition hover:bg-danger-soft hover:text-danger cursor-pointer"
+                                    >
+                                      ×
+                                    </button>
+                                  </QuickTip>
                                 </div>
                               </div>
                             );

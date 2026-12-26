@@ -1,5 +1,6 @@
 import { AlertTriangle, Check, Info, Search, X } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import {
   isCrossScopeSelectedOffering,
   retakeCandidates,
@@ -9,24 +10,20 @@ import {
   workflowCandidates,
 } from '@/domain/candidates';
 import {
+  buildEquivalentDupMap,
   examLabel,
   externalPlatformOf,
   GENERAL_MODULE_OPTIONS,
   isSchoolMoocCode,
   stripOnlinePlatformSuffix,
 } from '@/domain/classification';
-import {
-  DAYS,
-  DEFAULT_CREDIT_LIMIT,
-  EQUIVALENT_COURSE_PAIRS,
-  MAX_BACKUPS_PER_COURSE,
-} from '@/domain/constants';
+import { getCohortPolicy } from '@/domain/cohortPolicy';
+import { DAYS, DEFAULT_CREDIT_LIMIT, MAX_BACKUPS_PER_COURSE } from '@/domain/constants';
 import { courseIdentity } from '@/domain/courseMeta';
 import { fmtCredit } from '@/domain/format';
 import {
   backupPrimaryId,
   EMPTY_FILTERS,
-  isFreshmanRegularUndergradClass,
   keysForClass,
   parseBackupPrimaryId,
   primaryCampusForState,
@@ -44,7 +41,9 @@ import {
   type CreditFilter,
   creditMatchesFilter,
   type ExamFilter,
+  filterVisibleOfferGroups,
   formatPeriodRangeLabel,
+  groupByOffer,
   type SlotFilter,
   sessionMatchesSlot,
   slotPresetOf,
@@ -56,6 +55,7 @@ import { useCardMarks } from './catalog/useCardMarks';
 import { Button } from './ui/button';
 import { Dialog } from './ui/dialog';
 import { Input } from './ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 
 interface CourseCatalogProps {
   dataset: IndexedDataset;
@@ -78,6 +78,8 @@ interface CourseCatalogProps {
   onCancelPickBackup: () => void;
   onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   onRestoreAdminPreset: (presetOfferKey: string) => void;
+  onClearMajorOverflow: () => { readonly primary: number; readonly backups: number };
+  onUndo: () => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
 }
 
@@ -102,15 +104,14 @@ export const CourseCatalog = memo(function CourseCatalog({
   onCancelPickBackup,
   onSelectAdminPartner,
   onRestoreAdminPreset,
+  onClearMajorOverflow,
+  onUndo,
   onHoverPreview,
 }: CourseCatalogProps) {
   const [hideConflicts, setHideConflicts] = useState(false);
   const [hideEarlyEight, setHideEarlyEight] = useState(false);
   const [includeOverflow, setIncludeOverflow] = useState(false);
   const [overflowDialogOpen, setOverflowDialogOpen] = useState(false);
-  const [openTabInfo, setOpenTabInfo] = useState<'round1' | 'round2' | 'online' | 'retake' | null>(
-    null,
-  );
   const [onlineFilter, setOnlineFilter] = useState<'all' | '15' | 'erya' | 'zhihuishu'>('all');
   const [moduleFilter, setModuleFilter] = useState<string>('');
   const [creditFilter, setCreditFilter] = useState<CreditFilter>('all');
@@ -123,26 +124,8 @@ export const CourseCatalog = memo(function CourseCatalog({
 
   const cardMarks = useCardMarks();
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const tabBarRef = useRef<HTMLDivElement>(null);
+  const listScrollRef = useRef<HTMLDivElement>(null);
   const slashTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!openTabInfo) return;
-    const onOutside = (e: MouseEvent) => {
-      if (tabBarRef.current && !tabBarRef.current.contains(e.target as Node)) {
-        setOpenTabInfo(null);
-      }
-    };
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenTabInfo(null);
-    };
-    document.addEventListener('mousedown', onOutside);
-    document.addEventListener('keydown', onEsc);
-    return () => {
-      document.removeEventListener('mousedown', onOutside);
-      document.removeEventListener('keydown', onEsc);
-    };
-  }, [openTabInfo]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -189,23 +172,10 @@ export const CourseCatalog = memo(function CourseCatalog({
   const selectedKeySet = useMemo(() => new Set(state.selectedKeys), [state.selectedKeys]);
   const selectedMoocSet = useMemo(() => new Set(state.selectedMooc), [state.selectedMooc]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
-  const equivalentDupMap = useMemo(() => {
-    const map = new Map<string, string>();
-    const pickedOffers = selectedOfferings(dataset, state);
-    if (!pickedOffers.length) return map;
-    const byCode = new Map<string, string>();
-    for (const o of pickedOffers) {
-      const c = o.code.trim();
-      if (c && !byCode.has(c)) byCode.set(c, o.name);
-    }
-    for (const [a, b] of EQUIVALENT_COURSE_PAIRS) {
-      const nameA = byCode.get(a);
-      const nameB = byCode.get(b);
-      if (nameA && !map.has(b)) map.set(b, nameA);
-      if (nameB && !map.has(a)) map.set(a, nameB);
-    }
-    return map;
-  }, [dataset, state.selectedKeys]);
+  const equivalentDupMap = useMemo(
+    () => buildEquivalentDupMap(selectedOfferings(dataset, state), false),
+    [dataset, state.selectedKeys],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const mainCampus = useMemo(
     () => primaryCampusForState(dataset, state),
@@ -246,11 +216,27 @@ export const CourseCatalog = memo(function CourseCatalog({
           onRemoveBackup(backupTargetPrimary, target);
         } else {
           onAddBackup(backupTargetPrimary, target);
+          if (existingList.length + 1 >= MAX_BACKUPS_PER_COURSE) {
+            const pName = offer ? offer.name : (general?.name ?? '');
+            toast(`《${pName}》已选满 ${MAX_BACKUPS_PER_COURSE} 个备选`, {
+              action: {
+                label: '完成退出',
+                onClick: () => onCancelPickBackup(),
+              },
+            });
+          }
         }
       },
     };
     return { ctx, count: existingList.length, primarySlot };
-  }, [backupTargetPrimary, dataset, onAddBackup, onRemoveBackup, state.backups]);
+  }, [
+    backupTargetPrimary,
+    dataset,
+    onAddBackup,
+    onCancelPickBackup,
+    onRemoveBackup,
+    state.backups,
+  ]);
 
   const effectivePickedRows = useMemo(() => {
     const excludeKey = backupContext?.ctx.primaryOfferKey;
@@ -286,7 +272,23 @@ export const CourseCatalog = memo(function CourseCatalog({
     () => selectedSchoolMoocCredits(dataset, state),
     [dataset, state.selectedKeys, state.selectedMooc],
   );
-  const isFreshman = isFreshmanRegularUndergradClass(state.currentClass);
+  const cohortPolicy = getCohortPolicy(state.currentClass);
+  const isFreshman = cohortPolicy.kind === 'regular_freshman';
+
+  useEffect(() => {
+    if (
+      (activeTab === 'round2' && !cohortPolicy.allowRound2) ||
+      (activeTab === 'online' && !cohortPolicy.allowOnline)
+    ) {
+      onTabChange(cohortPolicy.defaultTab);
+    }
+  }, [
+    activeTab,
+    cohortPolicy.allowOnline,
+    cohortPolicy.allowRound2,
+    cohortPolicy.defaultTab,
+    onTabChange,
+  ]);
 
   const adminPresetOfferings = useMemo(() => {
     const presetKeys = keysForClass(dataset, state.currentClass);
@@ -349,7 +351,7 @@ export const CourseCatalog = memo(function CourseCatalog({
       activeTab,
       searchQuery,
       EMPTY_FILTERS,
-      activeTab === 'round1' && includeOverflow,
+      activeTab === 'round1' && cohortPolicy.allowOverflow && includeOverflow,
     );
     if (activeTab === 'online' && onlineFilter !== 'all') {
       return list.filter((item) => {
@@ -360,6 +362,7 @@ export const CourseCatalog = memo(function CourseCatalog({
     return list;
   }, [
     activeTab,
+    cohortPolicy.allowOverflow,
     dataset,
     includeOverflow,
     onlineFilter,
@@ -427,11 +430,88 @@ export const CourseCatalog = memo(function CourseCatalog({
     rawTabCandidates,
   ]);
 
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() ||
+      hideConflicts ||
+      hideEarlyEight ||
+      activeSlotFilter ||
+      creditFilter !== 'all' ||
+      effectiveExamFilter !== 'all' ||
+      effectiveModuleFilter ||
+      (activeTab === 'online' && onlineFilter !== 'all'),
+  );
+
+  const handleResetFilters = () => {
+    setHideConflicts(false);
+    setHideEarlyEight(false);
+    setCreditFilter('all');
+    setExamFilter('all');
+    setModuleFilter('');
+    if (activeTab === 'online') setOnlineFilter('all');
+    if (activeSlotFilter) onSlotFilterChange(null);
+    if (searchQuery) onSearchChange('');
+  };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset scroll position when list scope changes
+  useEffect(() => {
+    if (listScrollRef.current) {
+      listScrollRef.current.scrollTop = 0;
+    }
+  }, [
+    activeTab,
+    onlineFilter,
+    effectiveModuleFilter,
+    creditFilter,
+    effectiveExamFilter,
+    hideConflicts,
+    hideEarlyEight,
+    activeSlotFilter,
+    searchQuery,
+  ]);
+
+  const visibleEntries = useMemo(() => {
+    const strictConflict = Boolean(backupContext);
+    const out: Array<{
+      item: (typeof candidates)[number];
+      visibleGroups: ReturnType<typeof groupByOffer>;
+    }> = [];
+    for (const item of candidates) {
+      const allGroups = groupByOffer(
+        item,
+        effectivePickedRows,
+        mainCampus,
+        lockedSet,
+        strictConflict,
+      );
+      const visibleGroups = filterVisibleOfferGroups(allGroups, {
+        activeTab,
+        selectedKeySet,
+        hideConflicts,
+        hideEarlyEight,
+        slotFilter: activeSlotFilter,
+      });
+      if (allGroups.length > 0 && visibleGroups.length === 0) continue;
+      out.push({ item, visibleGroups });
+    }
+    return out;
+  }, [
+    activeSlotFilter,
+    activeTab,
+    backupContext,
+    candidates,
+    effectivePickedRows,
+    hideConflicts,
+    hideEarlyEight,
+    lockedSet,
+    mainCampus,
+    selectedKeySet,
+  ]);
+
   const dupOnlineNames = useMemo(() => {
     const dups = new Set<string>();
     if (activeTab !== 'online') return dups;
     const seen = new Set<string>();
-    for (const c of candidates) {
+    for (const { item: c } of visibleEntries) {
       const display = externalPlatformOf(c.code, c.name)
         ? stripOnlinePlatformSuffix(c.name)
         : c.name;
@@ -439,7 +519,7 @@ export const CourseCatalog = memo(function CourseCatalog({
       else seen.add(display);
     }
     return dups;
-  }, [activeTab, candidates]);
+  }, [activeTab, visibleEntries]);
 
   const handleToggleExpand = (key: string) => {
     setExpandedKey((prev) => (prev === key ? null : key));
@@ -461,18 +541,26 @@ export const CourseCatalog = memo(function CourseCatalog({
       meta: String(tabCounts.round1),
       infoKey: 'round1',
     },
-    {
-      id: 'round2',
-      label: '通识选修课',
-      meta: String(tabCounts.round2),
-      infoKey: 'round2',
-    },
-    {
-      id: 'online',
-      label: '网课 · 慕课/外校',
-      meta: String(tabCounts.online),
-      infoKey: 'online',
-    },
+    ...(cohortPolicy.allowRound2
+      ? [
+          {
+            id: 'round2' as const,
+            label: '通识选修课',
+            meta: String(tabCounts.round2),
+            infoKey: 'round2' as const,
+          },
+        ]
+      : []),
+    ...(cohortPolicy.allowOnline
+      ? [
+          {
+            id: 'online' as const,
+            label: '网课 · 慕课/外校',
+            meta: String(tabCounts.online),
+            infoKey: 'online' as const,
+          },
+        ]
+      : []),
     {
       id: 'retake',
       label: '重修 / 跨专业 / 辅修',
@@ -481,7 +569,8 @@ export const CourseCatalog = memo(function CourseCatalog({
     },
   ];
 
-  const renderCourseItem = (item: (typeof candidates)[number], allowCrossScope = false) => {
+  const renderCourseItem = (entry: (typeof visibleEntries)[number], allowCrossScope = false) => {
+    const { item, visibleGroups } = entry;
     const extPlatform = externalPlatformOf(item.code, item.name);
     const displayName =
       activeTab === 'online' && extPlatform ? stripOnlinePlatformSuffix(item.name) : item.name;
@@ -489,18 +578,14 @@ export const CourseCatalog = memo(function CourseCatalog({
       <CourseRow
         key={`${item.kind}-${item.key}`}
         item={item}
+        visibleGroups={visibleGroups}
         activeTab={activeTab}
         allowCrossScope={allowCrossScope}
-        pickedRows={effectivePickedRows}
-        mainCampus={mainCampus}
         lockedSet={lockedSet}
         selectedKeySet={selectedKeySet}
         selectedMoocSet={selectedMoocSet}
         dupEquivalent={equivalentDupMap.get(item.code.trim()) ?? null}
         isDupOnlineName={dupOnlineNames.has(displayName)}
-        hideConflicts={hideConflicts}
-        hideEarlyEight={hideEarlyEight}
-        slotFilter={activeSlotFilter}
         remainingCredits={effectiveRemainingCredits}
         backupMode={backupContext?.ctx ?? null}
         isExpanded={expandedKey === `${item.kind}-${item.key}`}
@@ -543,7 +628,7 @@ export const CourseCatalog = memo(function CourseCatalog({
         />
         不看早八
       </label>
-      {activeTab === 'round1' && !isFreshman ? (
+      {activeTab === 'round1' && cohortPolicy.allowOverflow ? (
         <label
           title="显示同年级同专业其他行政班的专业选修班次，供第二轮选课捡漏"
           className="inline-flex items-center gap-1.5 text-ink cursor-pointer select-none"
@@ -556,6 +641,24 @@ export const CourseCatalog = memo(function CourseCatalog({
                 setOverflowDialogOpen(true);
               } else {
                 setIncludeOverflow(false);
+                const { primary, backups } = onClearMajorOverflow();
+                if (primary > 0 || backups > 0) {
+                  const msg =
+                    primary > 0 && backups > 0
+                      ? `已移除 ${primary} 门捡漏班次（含 ${backups} 个备选）`
+                      : primary > 0
+                        ? `已移除 ${primary} 门捡漏班次`
+                        : `已移除 ${backups} 个捡漏备选`;
+                  toast(msg, {
+                    action: {
+                      label: '撤销',
+                      onClick: () => {
+                        onUndo();
+                        setIncludeOverflow(true);
+                      },
+                    },
+                  });
+                }
               }
             }}
             className="accent-brand"
@@ -567,17 +670,13 @@ export const CourseCatalog = memo(function CourseCatalog({
   );
 
   return (
-    <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xs xl:h-[calc(100vh-64px)]">
+    <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xs min-[1180px]:h-full min-[1180px]:min-h-0">
       {/* Official Workflow Tabs */}
-      <div
-        ref={tabBarRef}
-        className="relative flex flex-wrap items-center gap-1.5 border-b border-line bg-subtle/60 px-3 py-2"
-      >
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-subtle/60 px-3 py-2">
         {tabs.map((t) => {
           const active = activeTab === t.id;
-          const infoOpen = Boolean(t.infoKey && openTabInfo === t.infoKey);
           return (
-            <div key={t.id} className="relative flex shrink-0 items-center gap-1.5">
+            <div key={t.id} className="flex shrink-0 items-center gap-1.5">
               {t.id === 'retake' ? (
                 <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-line-strong/80" />
               ) : null}
@@ -597,7 +696,6 @@ export const CourseCatalog = memo(function CourseCatalog({
                     setModuleFilter('');
                     setTeacherDayFilter(0);
                     setListLimit(150);
-                    setOpenTabInfo(null);
                     onHoverPreview(null);
                     if (searchQuery) onSearchChange('');
                     onTabChange(t.id);
@@ -616,142 +714,143 @@ export const CourseCatalog = memo(function CourseCatalog({
                   ) : null}
                 </button>
                 {t.infoKey ? (
-                  <button
-                    type="button"
-                    aria-label={`${t.label}说明`}
-                    aria-expanded={infoOpen}
-                    title={`查看${t.label}选课说明`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setOpenTabInfo((prev) => (prev === t.infoKey ? null : (t.infoKey ?? null)));
-                    }}
-                    className={`mr-1 grid h-5 w-5 place-items-center rounded transition cursor-pointer ${
-                      active
-                        ? infoOpen
-                          ? 'bg-white/25 text-white'
-                          : 'text-white/80 hover:bg-white/15 hover:text-white'
-                        : infoOpen
-                          ? 'bg-brand-soft text-brand'
-                          : 'text-muted hover:bg-subtle hover:text-ink'
-                    }`}
-                  >
-                    <Info className="h-3.5 w-3.5" />
-                  </button>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`${t.label}说明`}
+                        title={`查看${t.label}选课说明`}
+                        onClick={(e) => e.stopPropagation()}
+                        className={`mr-1 grid h-5 w-5 place-items-center rounded transition cursor-pointer ${
+                          active
+                            ? 'text-white/80 hover:bg-white/15 hover:text-white data-[state=open]:bg-white/25 data-[state=open]:text-white'
+                            : 'text-muted hover:bg-subtle hover:text-ink data-[state=open]:bg-brand-soft data-[state=open]:text-brand'
+                        }`}
+                      >
+                        <Info className="h-3.5 w-3.5" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      align="start"
+                      className="w-80 max-w-[calc(100vw-24px)] p-3 leading-relaxed"
+                    >
+                      {t.infoKey === 'round1' ? (
+                        <div className="space-y-1.5">
+                          <div className="font-semibold text-ink">
+                            {isFreshman
+                              ? `${SEMESTER_CONFIG.freshman.grade} 级大一选课：《国家安全教育》二选一`
+                              : '第一轮：选「培养方案课」'}
+                          </div>
+                          {isFreshman ? (
+                            <>
+                              <p className="text-[11px] text-muted">
+                                <strong className="text-ink">时间：</strong>
+                                {SEMESTER_CONFIG.schedule.freshman}（不分校区）
+                              </p>
+                              <p className="text-[11px] text-muted">
+                                <strong className="text-ink">说明：</strong>
+                                在线下《国家安全教育》（
+                                {SEMESTER_CONFIG.freshman.nationalSecurityOfflineCode}
+                                ）和线上《当代大学生国家安全教育》（
+                                {SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode}
+                                ）里选一门就行（点另一个会自动换掉）。《体育2》（1
+                                学分）教务已经按人分好班，不用再选，但会占{' '}
+                                {SEMESTER_CONFIG.defaultCreditLimit}{' '}
+                                分上限；通识和网课这轮不对大一开。
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="text-[11px] text-muted">
+                                <strong className="text-ink">时间：</strong>
+                                麦庐 / 枫林 {SEMESTER_CONFIG.schedule.round1.mailuFenglin}（蛟桥{' '}
+                                {SEMESTER_CONFIG.schedule.round1.jiaoqiao}）
+                              </p>
+                              <p className="text-[11px] text-muted">
+                                <strong className="text-ink">入口：</strong>
+                                <strong className="text-ink">网上选课 → 选课(按开课计划)</strong>
+                              </p>
+                              <p className="text-[11px] text-muted">
+                                <strong className="text-ink">选什么：</strong>
+                                系统会自动列出来本班的体育、专业方向选修、学科开放选修、公共外语选修和必修课，直接点对应教学班提交就行。
+                              </p>
+                            </>
+                          )}
+                        </div>
+                      ) : t.infoKey === 'round2' ? (
+                        <div className="space-y-1.5">
+                          <div className="font-semibold text-ink">
+                            第二轮：选「通识选修 / 外专业课」
+                          </div>
+                          <p className="text-[11px] text-muted">
+                            <strong className="text-ink">时间：</strong>
+                            麦庐 / 枫林 {SEMESTER_CONFIG.schedule.round2.mailuFenglin}（蛟桥{' '}
+                            {SEMESTER_CONFIG.schedule.round2.jiaoqiao}）
+                          </p>
+                          <p className="text-[11px] text-muted">
+                            <strong className="text-ink">入口：</strong>
+                            <strong className="text-ink">网上选课 → 选课(外年级/专业)</strong>
+                          </p>
+                          <p className="text-[11px] text-muted">
+                            <strong className="text-ink">怎么搜：</strong>
+                            复制右侧清单的课程代码或课名去搜（
+                            <strong className="text-danger">
+                              别选年级和专业下拉框，选了反而搜不到
+                            </strong>
+                            ）。四大通识模块（历史政治 / 哲学语言 / 科学技术 / 美育）一般各修满 2
+                            分就行。
+                          </p>
+                        </div>
+                      ) : t.infoKey === 'online' ? (
+                        <div className="space-y-1.5">
+                          <div className="font-semibold text-ink">
+                            网课：校级慕课（15）与外校网课（16）
+                          </div>
+                          <p className="text-[11px] text-muted">
+                            <strong className="text-ink">怎么选：</strong>
+                            网课也在<strong className="text-ink">第二轮</strong>进教务系统「
+                            <strong className="text-ink">选课(外年级/专业)</strong>」输 15/16
+                            课程代码选（<strong className="text-danger">不是</strong>
+                            直接去学习通或智慧树里选）。
+                          </p>
+                          <p className="text-[11px] text-muted">
+                            <strong className="text-ink">开学后：</strong>
+                            15 校级慕课去「中国大学MOOC」认证进慕课堂（别用 163 邮箱，≥
+                            {SEMESTER_CONFIG.schoolMoocOfflineExamCredit} 分的一般要线下期末考）；16
+                            外校网课用<strong className="text-ink">10 位一卡通号</strong>
+                            绑学习通/知到，按时间把网课和线上考试做完（没补考）。
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          <div className="font-semibold text-ink">重修 / 跨专业 / 辅修全校搜索</div>
+                          <p className="text-[11px] text-muted">
+                            <strong className="text-ink">重修 / 外专业：</strong>
+                            重修先在「<strong className="text-ink">网上选课 → 重修选课</strong>
+                            」里搜；搜不到就改去「
+                            <strong className="text-ink">选课(外年级/专业)</strong>」，
+                            <strong className="text-ink">只输课名或代码</strong>
+                            就能跨年级插班搜到。
+                          </p>
+                          <p className="text-[11px] text-muted">
+                            <strong className="text-ink">辅修选课：</strong>
+                            辅修和主修打通，先在教务「培养方案」看好这学期要修的辅修课（包括周末「辅修班」和插班主修课），把顶栏学分上限调成扩分额度后在这里搜课排表；正选在
+                            <strong className="text-ink">第一轮</strong>进「
+                            <strong className="text-ink">网上选课 → 选课(按开课计划)</strong>
+                            」，把上面的范围从「主修」切成
+                            <strong className="text-ink">「辅修」</strong>再选。
+                          </p>
+                          <p className="text-[11px] text-muted">
+                            <strong className="text-ink">提醒：</strong>
+                            这些课都算进本学期学分上限（常规 {SEMESTER_CONFIG.defaultCreditLimit}{' '}
+                            分，辅修由系统自动扩分），线下课不能跨校区选。
+                          </p>
+                        </div>
+                      )}
+                    </PopoverContent>
+                  </Popover>
                 ) : null}
               </div>
-
-              {infoOpen ? (
-                <div className="absolute left-0 top-full z-40 mt-1.5 w-80 rounded-xl border border-line bg-surface p-3 text-xs leading-relaxed text-ink shadow-xl">
-                  {t.infoKey === 'round1' ? (
-                    <div className="space-y-1.5">
-                      <div className="font-semibold text-ink">
-                        {isFreshman
-                          ? `${SEMESTER_CONFIG.freshman.grade} 级大一选课：《国家安全教育》二选一`
-                          : '第一轮：选「培养方案课」'}
-                      </div>
-                      {isFreshman ? (
-                        <>
-                          <p className="text-[11px] text-muted">
-                            <strong className="text-ink">时间：</strong>
-                            {SEMESTER_CONFIG.schedule.freshman}（不分校区）
-                          </p>
-                          <p className="text-[11px] text-muted">
-                            <strong className="text-ink">规则：</strong>
-                            仅需在线下《国家安全教育》（
-                            {SEMESTER_CONFIG.freshman.nationalSecurityOfflineCode}
-                            ）与线上《当代大学生国家安全教育》（
-                            {SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode}
-                            ）中二选一（互斥单选，点选其一自动替换另一门）；《体育2》已由教务预置分班。
-                          </p>
-                        </>
-                      ) : (
-                        <>
-                          <p className="text-[11px] text-muted">
-                            <strong className="text-ink">时间：</strong>
-                            麦庐 / 枫林 {SEMESTER_CONFIG.schedule.round1.mailuFenglin}（蛟桥{' '}
-                            {SEMESTER_CONFIG.schedule.round1.jiaoqiao}）
-                          </p>
-                          <p className="text-[11px] text-muted">
-                            <strong className="text-ink">教务入口：</strong>
-                            <strong className="text-ink">网上选课 → 选课(按开课计划)</strong>
-                          </p>
-                          <p className="text-[11px] text-muted">
-                            <strong className="text-ink">选什么：</strong>
-                            系统会自动列出本班体育、专业方向选修、学科开放选修、公共外语选修及必修课，直接点选对应教学班提交即可。
-                          </p>
-                        </>
-                      )}
-                    </div>
-                  ) : t.infoKey === 'round2' ? (
-                    <div className="space-y-1.5">
-                      <div className="font-semibold text-ink">
-                        第二轮：选「通识选修 / 外专业课」
-                      </div>
-                      <p className="text-[11px] text-muted">
-                        <strong className="text-ink">时间：</strong>
-                        麦庐 / 枫林 {SEMESTER_CONFIG.schedule.round2.mailuFenglin}（蛟桥{' '}
-                        {SEMESTER_CONFIG.schedule.round2.jiaoqiao}）
-                      </p>
-                      <p className="text-[11px] text-muted">
-                        <strong className="text-ink">教务入口：</strong>
-                        <strong className="text-ink">网上选课 → 选课(外年级/专业)</strong>
-                      </p>
-                      <p className="text-[11px] text-muted">
-                        <strong className="text-ink">怎么搜：</strong>
-                        复制右侧清单的课程代码或课程名搜索（
-                        <strong className="text-danger">不要选年级/专业下拉框，否则搜不到</strong>
-                        ）；四大通识模块（历史政治 / 哲学语言 / 科学技术 / 美育）一般各修满 2
-                        分即可。
-                      </p>
-                    </div>
-                  ) : t.infoKey === 'online' ? (
-                    <div className="space-y-1.5">
-                      <div className="font-semibold text-ink">
-                        网课：校级慕课（15）与外校网课（16）
-                      </div>
-                      <p className="text-[11px] text-muted">
-                        <strong className="text-ink">怎么选：</strong>
-                        网课同样在<strong className="text-ink">第二轮</strong>进教务系统「
-                        <strong className="text-ink">选课(外年级/专业)</strong>」输入 15/16
-                        课程代码选课（<strong className="text-danger">不是</strong>
-                        直接在学习通/智慧树里选）。
-                      </p>
-                      <p className="text-[11px] text-muted">
-                        <strong className="text-ink">开学绑定：</strong>
-                        15 校级慕课去「中国大学MOOC」认证进慕课堂（勿用 163 邮箱，≥
-                        {SEMESTER_CONFIG.schoolMoocOfflineExamCredit} 分常需线下期末考）；16
-                        外校网课用<strong className="text-ink">10 位一卡通号</strong>
-                        绑学习通/知到，按期完成线上学习与考试（无补考）。
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      <div className="font-semibold text-ink">重修 / 跨专业 / 辅修全校搜索</div>
-                      <p className="text-[11px] text-muted">
-                        <strong className="text-ink">重修 / 外专业：</strong>
-                        重修先试「<strong className="text-ink">网上选课 → 重修选课</strong>
-                        」；若搜不到，改用「
-                        <strong className="text-ink">选课(外年级/专业)</strong>」
-                        <strong className="text-ink">仅输入课程名或课程代码</strong>
-                        即可跨年级插班检索。
-                      </p>
-                      <p className="text-[11px] text-muted">
-                        <strong className="text-ink">辅修选课：</strong>
-                        辅修与主修打通，请先在教务「培养方案」查清本学期应修辅修课（含周末「辅修班」及打通插班主修课），把顶栏学分上限调为系统扩分额度后在此搜课排表；正式选课在
-                        <strong className="text-ink">第一轮</strong>进「
-                        <strong className="text-ink">网上选课 → 选课(按开课计划)</strong>
-                        」，将上方范围下拉框从「主修」切换为
-                        <strong className="text-ink">「辅修」</strong>选定。
-                      </p>
-                      <p className="text-[11px] text-muted">
-                        <strong className="text-ink">注意：</strong>
-                        均计入本学期学分上限（常规 {SEMESTER_CONFIG.defaultCreditLimit}{' '}
-                        分，辅修由系统自动扩分），且严禁跨校区选线下课。
-                      </p>
-                    </div>
-                  )}
-                </div>
-              ) : null}
             </div>
           );
         })}
@@ -815,16 +914,15 @@ export const CourseCatalog = memo(function CourseCatalog({
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <div className="relative w-44 max-w-full sm:w-52">
+            <div className="relative w-52 max-w-full sm:w-64">
               <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted" />
               <Input
                 ref={searchInputRef}
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
+                title="随时按键盘上的斜杠键 / 可直接跳转到搜索框"
                 placeholder={
-                  activeTab === 'retake'
-                    ? '搜全校课程名 / 代码 / 老师（/）'
-                    : '搜课程 / 老师（按 / 聚焦）'
+                  activeTab === 'retake' ? '搜重修/跨专业/辅修（/）' : '搜课程/老师（按 / 搜索）'
                 }
                 className={searchQuery ? 'pl-8 pr-7' : 'pl-8'}
               />
@@ -1081,7 +1179,7 @@ export const CourseCatalog = memo(function CourseCatalog({
       </div>
 
       {/* Scrollable List */}
-      <div className="flex-1 divide-y divide-line/70 overflow-y-auto">
+      <div ref={listScrollRef} className="flex-1 divide-y divide-line/70 overflow-y-auto">
         {activeTab === 'locked' ? (
           <AdminPresetList
             dataset={dataset}
@@ -1108,17 +1206,17 @@ export const CourseCatalog = memo(function CourseCatalog({
             onRestoreAdminPreset={onRestoreAdminPreset}
             onHoverPreview={onHoverPreview}
           />
-        ) : candidates.length > 0 ? (
+        ) : visibleEntries.length > 0 ? (
           <>
-            {candidates.slice(0, listLimit).map((item) => renderCourseItem(item))}
-            {candidates.length > listLimit ? (
+            {visibleEntries.slice(0, listLimit).map((entry) => renderCourseItem(entry))}
+            {visibleEntries.length > listLimit ? (
               <div className="px-4 py-2.5 text-center">
                 <button
                   type="button"
                   onClick={() => setListLimit((n) => n + 100)}
                   className="rounded-lg border border-line bg-subtle px-3 py-1.5 text-xs font-medium text-ink transition hover:border-brand hover:text-brand cursor-pointer"
                 >
-                  加载更多（剩余 {candidates.length - listLimit} 门）
+                  加载更多（剩余 {visibleEntries.length - listLimit} 门）
                 </button>
               </div>
             ) : null}
@@ -1126,6 +1224,17 @@ export const CourseCatalog = memo(function CourseCatalog({
         ) : activeTab === 'retake' && !searchQuery.trim() ? (
           <div className="py-12 text-center text-xs text-muted">
             输入课程名、代码或「辅修」搜索全校重修 / 外专业 / 辅修课程
+          </div>
+        ) : hasActiveFilters ? (
+          <div className="flex flex-col items-center justify-center gap-2.5 py-12 text-center text-xs text-muted">
+            <span>当前筛选条件下无匹配课程</span>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-brand hover:text-brand cursor-pointer"
+            >
+              重置筛选条件
+            </button>
           </div>
         ) : (
           <div className="py-12 text-center text-xs text-muted">本阶段无匹配课程</div>
@@ -1150,7 +1259,7 @@ export const CourseCatalog = memo(function CourseCatalog({
             <span className="mx-1 inline-flex rounded border border-orange-400 bg-orange-50 px-1.5 py-px font-semibold text-orange-800">
               捡漏
             </span>
-            橙色按钮单独区分。
+            橙色标签单独区分。
           </p>
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="default" size="sm" onClick={() => setOverflowDialogOpen(false)}>

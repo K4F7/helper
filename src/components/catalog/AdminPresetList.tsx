@@ -189,7 +189,7 @@ export function AdminPresetList({
           : `${siblingGroups.length} 个同类班可选`;
 
         return (
-          <div key={o.offerKey} className={isSwapped ? 'bg-brand-soft/30' : ''}>
+          <div key={o.offerKey} className={`scroll-mt-16 ${isSwapped ? 'bg-brand-soft/30' : ''}`}>
             <div
               className={`grid min-h-[48px] ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-xs`}
             >
@@ -339,9 +339,10 @@ export function AdminPresetList({
 
                 <button
                   type="button"
-                  onClick={() =>
-                    onSelectAdminPartner(syncTargetOffer.offerKey, syncTargetOffer.rows[0]?.id)
-                  }
+                  onClick={() => {
+                    onHoverPreview(null);
+                    onSelectAdminPartner(syncTargetOffer.offerKey, syncTargetOffer.rows[0]?.id);
+                  }}
                   className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-brand px-2.5 text-xs font-semibold text-white transition hover:bg-brand-hover cursor-pointer"
                 >
                   {currentOffer ? '切换同班' : '选同班'}

@@ -5,22 +5,22 @@ import {
   externalPlatformOf,
   generalModuleShortLabel,
   isExternalOnlineCode,
+  isFreshmanNationalSecurityCode,
   isSchoolMoocCode,
   stripOnlinePlatformSuffix,
 } from '@/domain/classification';
-import { SCHOOL_MOOC_OFFLINE_EXAM_CREDIT } from '@/domain/constants';
+import { MAX_BACKUPS_PER_COURSE, SCHOOL_MOOC_OFFLINE_EXAM_CREDIT } from '@/domain/constants';
 import { fmtCredit } from '@/domain/format';
 import { backupPrimaryId } from '@/domain/selector';
-import type { CandidateItem, IndexedScheduleRow } from '@/domain/types';
+import type { CandidateItem } from '@/domain/types';
+import { QuickTip } from '../ui/tooltip';
 import {
   type BackupPickingContext,
   compactPeriodText,
-  groupByOffer,
+  type GroupedOfferRow,
   groupOffersByTeacher,
   ROW_ACTION_BTN,
   renderExamTag,
-  type SlotFilter,
-  sessionMatchesSlot,
   sharedTimeLabelOf,
   TABLE_GRID_COLS,
   type TimetablePreview,
@@ -30,18 +30,14 @@ import type { useCardMarks } from './useCardMarks';
 
 interface CourseRowProps {
   item: CandidateItem;
+  visibleGroups: GroupedOfferRow[];
   activeTab: WorkflowTab;
   allowCrossScope: boolean;
-  pickedRows: readonly IndexedScheduleRow[];
-  mainCampus: string;
   lockedSet: ReadonlySet<string>;
   selectedKeySet: ReadonlySet<string>;
   selectedMoocSet: ReadonlySet<string>;
   dupEquivalent: string | null;
   isDupOnlineName: boolean;
-  hideConflicts: boolean;
-  hideEarlyEight: boolean;
-  slotFilter: SlotFilter | null;
   remainingCredits: number;
   backupMode: BackupPickingContext | null;
   isExpanded: boolean;
@@ -64,18 +60,14 @@ interface CourseRowProps {
 
 export function CourseRow({
   item,
+  visibleGroups,
   activeTab,
   allowCrossScope,
-  pickedRows,
-  mainCampus,
   lockedSet,
   selectedKeySet,
   selectedMoocSet,
   dupEquivalent,
   isDupOnlineName,
-  hideConflicts,
-  hideEarlyEight,
-  slotFilter,
   remainingCredits,
   backupMode,
   isExpanded,
@@ -101,6 +93,7 @@ export function CourseRow({
   const exam = examLabel(item);
   const isExt = isExternalOnlineCode(item.code);
   const isMooc = isSchoolMoocCode(item.code);
+  const isFreshmanGuoan = isFreshmanNationalSecurityCode(item.code);
   const isOfflineExamRisk = isMooc && item.credit >= SCHOOL_MOOC_OFFLINE_EXAM_CREDIT;
   const extPlatform = externalPlatformOf(item.code, item.name);
   const displayName =
@@ -108,38 +101,35 @@ export function CourseRow({
   const moduleShort =
     activeTab === 'round2' || activeTab === 'online' ? generalModuleShortLabel(item.block) : '';
   const offlineExamBadge = isOfflineExamRisk ? (
-    <span
-      title={`${SCHOOL_MOOC_OFFLINE_EXAM_CREDIT} 学分及以上校级慕课通常需线下期末考`}
-      className="shrink-0 rounded bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold text-warn"
-    >
-      常线下考
-    </span>
+    <QuickTip content={`${SCHOOL_MOOC_OFFLINE_EXAM_CREDIT} 学分及以上校级慕课通常需线下期末考`}>
+      <span className="shrink-0 rounded bg-warn-soft px-1.5 py-0.5 text-[10px] font-semibold text-warn">
+        常线下考
+      </span>
+    </QuickTip>
   ) : null;
 
-  const allGroups = groupByOffer(item, [...pickedRows], mainCampus, lockedSet, Boolean(backupMode));
-  const visibleGroups = allGroups.filter((g) => {
-    const isPicked = selectedKeySet.has(g.offerKey);
-    if (isPicked) return true;
-    if (hideConflicts && g.conflicts.length > 0) return false;
-    if (hideEarlyEight && activeTab !== 'online' && g.isEarlyEight) return false;
-    if (activeTab !== 'online' && g.isCrossCampus) return false;
-    if (
-      slotFilter &&
-      activeTab !== 'online' &&
-      !g.sessions.some((s) => sessionMatchesSlot(s, slotFilter))
-    ) {
-      return false;
-    }
-    return true;
-  });
-
-  if (allGroups.length > 0 && visibleGroups.length === 0) return null;
+  const dupBadge = dupEquivalent ? (
+    isFreshmanGuoan ? (
+      <QuickTip content={`与已选《${dupEquivalent}》二选一，点选后将自动替换`}>
+        <span className="text-[11px] font-medium text-brand">二选一</span>
+      </QuickTip>
+    ) : (
+      <QuickTip content={`与已选《${dupEquivalent}》互斥，不可重复选修`}>
+        <span className="text-[11px] font-semibold text-danger">重复课</span>
+      </QuickTip>
+    )
+  ) : null;
 
   const pickedGroup = visibleGroups.find((g) => selectedKeySet.has(g.offerKey));
   const isDirectSelected = isDirect && selectedKeySet.has(item.key);
   const isGeneralAdded = item.kind === 'general' && selectedMoocSet.has(item.key);
   const alreadySelected = Boolean(pickedGroup || isDirectSelected || isGeneralAdded);
   const exceedsCap = !alreadySelected && item.credit > remainingCredits;
+  const overCapBadge = exceedsCap ? (
+    <QuickTip content="选修此课将超过本学期可修学分上限">
+      <span className="whitespace-nowrap text-[11px] font-medium text-danger">超可修学分上限</span>
+    </QuickTip>
+  ) : null;
 
   if (item.kind === 'general' || isDirect || visibleGroups.length <= 1) {
     const single = visibleGroups[0];
@@ -160,6 +150,15 @@ export function CourseRow({
             : '线上';
     const placeTooltip = single
       ? [...new Set(single.sessions.map((s) => s.place).filter(Boolean))].join('；')
+      : '';
+    const shortPlace = single
+      ? [
+          ...new Set(
+            single.sessions
+              .map((s) => s.place.replace(/[（(]\d+[)）]\s*$/, '').trim())
+              .filter(Boolean),
+          ),
+        ].join(' / ')
       : '';
 
     const singleTarget =
@@ -261,39 +260,29 @@ export function CourseRow({
             ) : (
               <span className="text-muted">线上</span>
             )
+          ) : shortPlace ? (
+            <QuickTip content={placeTooltip || shortPlace}>
+              <div className="min-w-0">
+                <div className="truncate text-brand">{timeText}</div>
+                <div className="truncate text-[10px] text-muted">{shortPlace}</div>
+              </div>
+            </QuickTip>
           ) : (
             <span className="text-brand">{timeText}</span>
           )}
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-2">
-          {dupEquivalent ? (
-            <span
-              title={`与已选《${dupEquivalent}》互斥，不可重复选修`}
-              className="text-[11px] font-semibold text-danger"
-            >
-              重复课
-            </span>
-          ) : null}
+          {dupBadge}
           {single?.isCrossCampus && activeTab !== 'online' ? (
             <span className="text-[11px] font-medium text-warn">跨校区</span>
           ) : null}
           {hasConflict ? (
-            <span
-              title={`与 ${single?.conflicts.join('、')} 冲突`}
-              className="text-[11px] font-semibold text-danger"
-            >
-              撞课
-            </span>
+            <QuickTip content={`与《${single?.conflicts.join('》《')}》时间冲突`}>
+              <span className="text-[11px] font-semibold text-danger">撞课</span>
+            </QuickTip>
           ) : null}
-          {exceedsCap ? (
-            <span
-              title="选修此课将超过本学期可修学分上限"
-              className="whitespace-nowrap text-[11px] font-medium text-danger"
-            >
-              超可修学分上限
-            </span>
-          ) : null}
+          {overCapBadge}
 
           {isLocked ? (
             <span className={`${ROW_ACTION_BTN} border-line bg-subtle font-medium text-muted`}>
@@ -321,10 +310,13 @@ export function CourseRow({
                   !isBackedUp && hasConflict
                     ? `与课表内其他主选课冲突：${single?.conflicts.join('、')}`
                     : !isBackedUp && backupMode.isFull
-                      ? '每门课最多设 3 个备选'
+                      ? `每门课最多设 ${MAX_BACKUPS_PER_COURSE} 个备选`
                       : undefined
                 }
-                onClick={() => backupMode.onToggleBackup(singleTarget)}
+                onClick={() => {
+                  onHoverPreview(null);
+                  backupMode.onToggleBackup(singleTarget);
+                }}
                 className={`${ROW_ACTION_BTN} ${
                   !isBackedUp && (backupMode.isFull || hasConflict)
                     ? 'cursor-not-allowed border-line bg-subtle text-muted/60'
@@ -333,7 +325,11 @@ export function CourseRow({
                       : 'cursor-pointer border-amber-400/80 bg-surface text-amber-800 hover:border-amber-500 hover:bg-amber-50'
                 }`}
               >
-                {isBackedUp ? '已备选' : '设备选'}
+                {isBackedUp
+                  ? '已备选'
+                  : backupMode.isFull
+                    ? `已满${MAX_BACKUPS_PER_COURSE}`
+                    : '设备选'}
               </button>
             )
           ) : (
@@ -345,6 +341,7 @@ export function CourseRow({
                   : undefined
               }
               onClick={() => {
+                onHoverPreview(null);
                 const canCross = allowCross || Boolean(single?.isOverflow);
                 if (item.kind === 'general') {
                   if (isGeneralAdded) onRemoveMooc(item.key);
@@ -432,11 +429,16 @@ export function CourseRow({
             </span>
           ) : teacherBuckets.length === 1 ? (
             <span className="font-medium text-ink">
-              {teacherBuckets[0].teacher}
+              {teacherBuckets[0].option
+                ? `${teacherBuckets[0].teacher} · ${teacherBuckets[0].option}`
+                : teacherBuckets[0].teacher}
               <span className="ml-1 font-normal text-muted">({visibleGroups.length}班)</span>
             </span>
           ) : (
-            <span className="text-muted">{teacherBuckets.length} 位老师</span>
+            <span className="text-muted">
+              {teacherBuckets.length} 位老师
+              {visibleGroups.every((g) => g.isMinor) ? ' · 辅修班' : ''}
+            </span>
           )}
         </div>
 
@@ -457,26 +459,11 @@ export function CourseRow({
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-2">
-          {dupEquivalent ? (
-            <span
-              title={`与已选《${dupEquivalent}》互斥`}
-              className="text-[11px] font-semibold text-danger"
-            >
-              重复课
-            </span>
-          ) : null}
-          {exceedsCap ? (
-            <span
-              title="选修此课将超过本学期可修学分上限"
-              className="whitespace-nowrap text-[11px] font-medium text-danger"
-            >
-              超可修学分上限
-            </span>
-          ) : null}
+          {dupBadge}
+          {overCapBadge}
           {backedUpGroupCount > 0 ? (
             <span className={`${ROW_ACTION_BTN} gap-1 border-amber-500 bg-amber-500 text-white`}>
-              <Check className="h-3 w-3" />
-              已备选
+              <Check className="h-3 w-3" />含{backedUpGroupCount}备
             </span>
           ) : pickedGroup ? (
             <span

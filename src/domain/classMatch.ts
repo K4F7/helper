@@ -1,6 +1,83 @@
 import { norm, queryTokens } from './format';
 import type { ScheduleRow } from './types';
 
+export const PHANTOM_DASH_ZERO_CLASS_RE = /^(.+\d{2,4})[-－]0$/;
+export const PHANTOM_DASH_DIGIT_CLASS_RE = /^(.+\d{2,4})[-－]\d+$/;
+
+/** 提取排课表占位班号尾部误带的 `-0`（如 `会计学(国际会计)241-0` -> `会计学(国际会计)241`） */
+export function phantomDashZeroBase(className: string | undefined): string | null {
+  const trimmed = String(className || '').trim();
+  const match = trimmed.match(PHANTOM_DASH_ZERO_CLASS_RE);
+  return match ? match[1].trim() : null;
+}
+
+/** 提取排课表占位班号尾部带 `-数字` 的基班名（如 `网络空间安全231-1` -> `网络空间安全231`） */
+export function phantomDashDigitBase(className: string | undefined): string | null {
+  const trimmed = String(className || '').trim();
+  const match = trimmed.match(PHANTOM_DASH_DIGIT_CLASS_RE);
+  return match ? match[1].trim() : null;
+}
+
+/**
+ * 动态识别占位班号映射（phantom norm -> base class name）：
+ * - `-0` 尾缀：只要基班存在即视为占位班；
+ * - 其余 `-数字` 尾缀（如 `网络空间安全231-1`）：仅当基班存在且该 token 在课表中无任何非通识
+ *   （必修/选修/限选/产教融合）排课行时视为占位班，避免误伤未来学期真实拆分行政班。
+ */
+export function collectPhantomClassMap(
+  schedule: readonly Pick<ScheduleRow, 'adminClass' | 'classText' | 'category'>[],
+  rawClassNames: Iterable<string>,
+): Map<string, string> {
+  const byNorm = new Map<string, string>();
+  for (const name of rawClassNames) {
+    const key = norm(name);
+    if (key && !byNorm.has(key)) byNorm.set(key, name);
+  }
+
+  const candidateBases = new Map<string, string>();
+  const nonZeroCandidates = new Set<string>();
+  for (const [key, name] of byNorm) {
+    const base = phantomDashDigitBase(name);
+    if (!base) continue;
+    const baseKey = norm(base);
+    if (!baseKey || !byNorm.has(baseKey)) continue;
+    const baseName = byNorm.get(baseKey) ?? base;
+    if (phantomDashZeroBase(name)) {
+      candidateBases.set(key, baseName);
+    } else {
+      nonZeroCandidates.add(key);
+      candidateBases.set(key, baseName);
+    }
+  }
+
+  if (nonZeroCandidates.size > 0) {
+    const hasNonGeneral = new Set<string>();
+    for (const row of schedule) {
+      const cat = String(row.category || '');
+      if (
+        !cat.includes('必修') &&
+        !cat.includes('选修') &&
+        !cat.includes('限选') &&
+        !cat.includes('产教融合')
+      ) {
+        continue;
+      }
+      const tokens = splitClassTokens(row.adminClass || row.classText);
+      for (const tok of tokens) {
+        const key = norm(tok);
+        if (nonZeroCandidates.has(key)) {
+          hasNonGeneral.add(key);
+        }
+      }
+    }
+    for (const key of hasNonGeneral) {
+      candidateBases.delete(key);
+    }
+  }
+
+  return candidateBases;
+}
+
 export function classFieldMatches(text: string | undefined, query: string): boolean {
   const target = norm(query);
   if (!target) return false;
@@ -121,15 +198,39 @@ export function rowClassBlob(row: ScheduleRow): string {
     .join(' ');
 }
 
-export function rowMatchesClassQuery(row: ScheduleRow, query: string): boolean {
-  return [
+const rowClassTokenSetCache = new WeakMap<ScheduleRow, ReadonlySet<string>>();
+
+export function getRowClassTokenSet(row: ScheduleRow): ReadonlySet<string> {
+  const cached = rowClassTokenSetCache.get(row);
+  if (cached) return cached;
+
+  const set = new Set<string>();
+  const fields = [
     row.classText,
     row.adminClass,
     row.groupName,
     row.mainClass,
     row.className,
     row.classGroup,
-  ].some((field) => classFieldMatches(field, query));
+  ];
+  for (const field of fields) {
+    const raw = String(field || '');
+    const full = norm(raw);
+    if (!full) continue;
+    set.add(full);
+    for (const part of raw.split(/[,;\s，；、/]+/)) {
+      const tok = norm(part);
+      if (tok) set.add(tok);
+    }
+  }
+  rowClassTokenSetCache.set(row, set);
+  return set;
+}
+
+export function rowMatchesClassQuery(row: ScheduleRow, query: string): boolean {
+  const target = norm(query);
+  if (!target) return false;
+  return getRowClassTokenSet(row).has(target);
 }
 
 export function rowMatchesGradeMajorQuery(row: ScheduleRow, major: string, grade: string): boolean {

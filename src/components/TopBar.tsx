@@ -1,11 +1,12 @@
 import { Bug, ChevronDown, ExternalLink, Info, Mail } from 'lucide-react';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { parseClassMeta } from '@/domain/classMatch';
 import { DEFAULT_CREDIT_LIMIT } from '@/domain/constants';
 import { fmtCredit } from '@/domain/format';
-import { selectedStats } from '@/domain/selector';
+import { isFreshmanRegularUndergradClass, selectedStats } from '@/domain/selector';
 import { SEMESTER_CONFIG } from '@/domain/semesterConfig';
 import type { IndexedDataset, UserState } from '@/domain/types';
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from './ui/popover';
 
 interface TopBarProps {
   dataset: IndexedDataset;
@@ -20,35 +21,8 @@ export const TopBar = memo(function TopBar({
   onOpenSetup,
   onSetCreditLimit,
 }: TopBarProps) {
-  const [showRules, setShowRules] = useState(false);
-  const [showFeedback, setShowFeedback] = useState(false);
-  const rulesRef = useRef<HTMLDivElement>(null);
-  const feedbackRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (rulesRef.current && !rulesRef.current.contains(e.target as Node)) {
-        setShowRules(false);
-      }
-      if (feedbackRef.current && !feedbackRef.current.contains(e.target as Node)) {
-        setShowFeedback(false);
-      }
-    };
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setShowRules(false);
-        setShowFeedback(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleEsc);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEsc);
-    };
-  }, []);
-
   const classMeta = useMemo(() => parseClassMeta(state.currentClass), [state.currentClass]);
+  const isFreshman = isFreshmanRegularUndergradClass(state.currentClass);
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional narrow deps for render perf
   const stats = useMemo(
     () => selectedStats(dataset, state),
@@ -161,176 +135,179 @@ export const TopBar = memo(function TopBar({
           </span>
         </div>
 
-        {/* Right group: Info + Feedback + Week Stepper */}
+        {/* Right group: Info + Feedback */}
         <div className="flex shrink-0 items-center gap-2">
-          {/* Tiny collapsible factual rules dropdown */}
-          <div ref={rulesRef} className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setShowRules((v) => !v);
-                setShowFeedback(false);
-              }}
-              title="选课规则与数据说明"
-              aria-label="选课规则与数据说明"
-              aria-expanded={showRules}
-              aria-haspopup="menu"
-              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] transition cursor-pointer ${
-                showRules
-                  ? 'border-brand bg-brand-soft text-brand'
-                  : 'border-line bg-surface text-muted hover:text-ink'
-              }`}
+          {/* Collapsible factual rules popover */}
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                title="选课规则与数据说明"
+                aria-label="选课规则与数据说明"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-surface px-2 text-[11px] text-muted transition hover:text-ink data-[state=open]:border-brand data-[state=open]:bg-brand-soft data-[state=open]:text-brand cursor-pointer"
+              >
+                <Info className="h-3.5 w-3.5" />
+                <ChevronDown className="h-3 w-3" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              className="max-h-[78vh] w-[420px] max-w-[calc(100vw-24px)] space-y-2.5 overflow-y-auto p-3.5"
             >
-              <Info className="h-3.5 w-3.5" />
-              <ChevronDown className="h-3 w-3" />
-            </button>
-
-            {showRules ? (
-              <div className="absolute right-0 top-9 z-50 max-h-[75vh] w-96 max-w-[calc(100vw-24px)] space-y-2.5 overflow-y-auto rounded-xl border border-line bg-surface p-3.5 text-xs shadow-xl">
-                <div className="font-semibold text-ink">
-                  {SEMESTER_CONFIG.term} 选课三步走与核心红线
+              {isFreshman ? (
+                <div className="rounded-lg border border-brand-border bg-brand-soft/60 p-2.5 text-[11px] leading-relaxed text-ink">
+                  <div className="font-semibold text-brand">
+                    {SEMESTER_CONFIG.freshman.grade} 级大一选课提醒（普通本科，不含专升本 S/UC 班）
+                  </div>
+                  <p className="mt-1 text-muted">
+                    大一不参加 {SEMESTER_CONFIG.schedule.selectionDate} 的一二轮选课，只在{' '}
+                    <strong className="text-ink">{SEMESTER_CONFIG.schedule.freshman}</strong>{' '}
+                    进教务系统，在《国家安全教育》（线下{' '}
+                    {SEMESTER_CONFIG.freshman.nationalSecurityOfflineCode}
+                    ）和《当代大学生国家安全教育》（线上{' '}
+                    {SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode}
+                    ）里二选一。《体育2》教务处已经按人分好班了（具体项目看教务课表，占 1 学分、计入{' '}
+                    {SEMESTER_CONFIG.defaultCreditLimit} 分上限，这里没列进预选）。
+                  </p>
                 </div>
-                <ol className="m-0 list-decimal space-y-1.5 pl-4 text-[11px] leading-relaxed text-muted">
-                  <li>
-                    <strong className="text-ink">选前必做：</strong>
-                    先在教务系统完成<strong className="text-ink">评教</strong>
-                    并缴清学费（未评教无选课权限）；选课入口{' '}
-                    <span className="font-mono text-ink">{SEMESTER_CONFIG.portalUrl}</span>，用{' '}
-                    <strong className="text-ink">10 位一卡通号</strong>
-                    登录（选课期间勿改密码，系统有缓存）。
-                  </li>
-                  <li>
-                    <strong className="text-ink">
-                      在本工具排好无冲突课表（总分 ≤ {SEMESTER_CONFIG.defaultCreditLimit} 分）：
-                    </strong>
-                    先核对「行政预选」（教务预置必修一般不动；换班需在系统先退原班再抢新班，有掉课风险）→
-                    去「培养方案课」（第一轮）选 <strong className="text-ink">1 门体育</strong> +
-                    本班开放的
-                    <strong className="text-ink">专业选修 / 学科开放 / 公共外语选修</strong>
-                    （有重修先预留学分）→ 用余分去「通识选修课 /
-                    网课」（第二轮）补齐四大通识模块（历史政治、哲学语言、科学技术、美育，一般各 2
-                    分）。
-                  </li>
-                  <li>
-                    <strong className="text-ink">
-                      {SEMESTER_CONFIG.schedule.selectionDate} 按校区时间去教务系统提交：
-                    </strong>
-                    <div className="mt-1 space-y-1">
-                      <div>
-                        <strong className="text-ink">第一轮</strong>（蛟桥{' '}
-                        {SEMESTER_CONFIG.schedule.round1.jiaoqiao} ｜ 麦庐/枫林{' '}
-                        {SEMESTER_CONFIG.schedule.round1.mailuFenglin}）：进 「
-                        <strong className="text-ink">网上选课 → 选课(按开课计划)</strong>
-                        」，清单自动列出课程，点「选课 → 选择标记 → 提交」。
-                      </div>
-                      <div>
-                        <strong className="text-ink">第二轮</strong>（蛟桥{' '}
-                        {SEMESTER_CONFIG.schedule.round2.jiaoqiao} ｜ 麦庐/枫林{' '}
-                        {SEMESTER_CONFIG.schedule.round2.mailuFenglin}）：进 「
-                        <strong className="text-ink">网上选课 → 选课(外年级/专业)</strong>
-                        」，复制右侧清单的
-                        <strong className="text-ink">课程代码或课程名</strong>检索（
-                        <strong className="text-danger">切勿选年级/专业下拉框，否则搜不到</strong>
-                        ），核对班号点「选择」（无退课池，余位实时释放）。
-                      </div>
-                    </div>
-                  </li>
-                </ol>
-
-                <div className="border-t border-line/70 pt-2">
-                  <div className="mb-1 text-[11px] font-semibold text-ink">核心红线与补救</div>
-                  <ul className="m-0 list-disc space-y-1.5 pl-4 text-[11px] leading-relaxed text-muted">
-                    <li>
-                      <strong className="text-ink">
-                        {SEMESTER_CONFIG.defaultCreditLimit} 学分上限：
-                      </strong>
-                      含预选、选修与重修（辅修 / 转专业 / 上学期挂科 ≥5 分 /
-                      大四系统自动扩分）；严禁跨校区选线下课；严禁重复选附件 5
-                      对应慕课（工具已标「重复课」）。
-                    </li>
-                    <li>
-                      <strong className="text-ink">网课双平台必做（15 / 16 开头）：</strong>
-                      均须先在<strong className="text-ink">第二轮</strong>教务系统选上。开学后：
-                      <strong className="text-ink">15 校级慕课</strong>
-                      去「中国大学MOOC」认证进慕课堂（勿用 163 邮箱；≥
-                      {SEMESTER_CONFIG.schoolMoocOfflineExamCredit} 分常有线下期末考；四年最高{' '}
-                      {SEMESTER_CONFIG.schoolMoocCreditLimit} 分计课程加权、
-                      {SEMESTER_CONFIG.schoolMoocPostgradCreditLimit} 分计推免加权）；
-                      <strong className="text-ink">16 外校网课</strong>用{' '}
-                      <strong className="text-ink">10 位一卡通号</strong>（非 7
-                      位学号）绑学习通/知到，在 {SEMESTER_CONFIG.schedule.externalOnlineStudy}{' '}
-                      学习、{SEMESTER_CONFIG.schedule.externalOnlineExam} 线上考试，否则记 0
-                      分且无补考（附件 3 写明通识认定与加权上限均为{' '}
-                      {SEMESTER_CONFIG.externalOnlineCreditLimit} 学分，稳妥起见四年累计建议不超{' '}
-                      {SEMESTER_CONFIG.externalOnlineCreditLimit} 分）。
-                    </li>
-                    <li>
-                      <strong className="text-ink">辅修选课：</strong>
-                      辅修与主修打通，先在教务「培养方案」查清本学期辅修课，将顶栏学分上限调为扩分额度后在「重修
-                      / 跨专业 / 辅修」搜课排表（周末班已标「辅修班」）；正选于
-                      <strong className="text-ink">第一轮</strong>进「
+              ) : null}
+              <div className="font-semibold text-ink">{SEMESTER_CONFIG.term} 选课怎么选</div>
+              <ol className="m-0 list-decimal space-y-1.5 pl-4 text-[11px] leading-relaxed text-muted">
+                <li>
+                  <strong className="text-ink">选课前：</strong>
+                  记得先把<strong className="text-ink">评教</strong>
+                  做了、学费缴清（没评教进不去选课）。入口是{' '}
+                  <span className="font-mono text-ink">{SEMESTER_CONFIG.portalUrl}</span>，用{' '}
+                  <strong className="text-ink">10 位一卡通号</strong>
+                  登录；选课期间别改密码，系统有缓存容易登不上。
+                </li>
+                <li>
+                  <strong className="text-ink">
+                    先在这里排好表（总分不超过 {SEMESTER_CONFIG.defaultCreditLimit} 分）：
+                  </strong>
+                  先看一眼「行政预选」（教务排好的必修课一般不用动；真要换班得先退原班再抢新班，手慢容易掉课）→
+                  去「培养方案课」（第一轮）选好 <strong className="text-ink">1 门体育</strong>{' '}
+                  和本班开放的
+                  <strong className="text-ink">专业选修 / 学科开放 / 公共外语选修</strong>
+                  （有重修的话先留出学分）→ 剩下的学分去「通识选修课 /
+                  网课」（第二轮）凑齐四大通识模块（历史政治、哲学语言、科学技术、美育，一般各修 2
+                  分）。
+                </li>
+                <li>
+                  <strong className="text-ink">
+                    {SEMESTER_CONFIG.schedule.selectionDate} 按校区时间进教务系统抢课：
+                  </strong>
+                  <div className="mt-1 space-y-1">
+                    <div>
+                      <strong className="text-ink">第一轮</strong>（蛟桥{' '}
+                      {SEMESTER_CONFIG.schedule.round1.jiaoqiao} ｜ 麦庐/枫林{' '}
+                      {SEMESTER_CONFIG.schedule.round1.mailuFenglin}）：进「
                       <strong className="text-ink">网上选课 → 选课(按开课计划)</strong>
-                      」，把上方范围下拉框切为<strong className="text-ink">「辅修」</strong>选定。
-                    </li>
-                    <li>
-                      <strong className="text-ink">退改选与扩容：</strong>
-                      开学初 {SEMESTER_CONFIG.schedule.dropAdd} 退改选；
-                      {SEMESTER_CONFIG.schedule.capacityExpansion} 可在「网上选课 →
-                      申请扩容」对未满上限、无冲突的本校区课程申请扩容。
-                    </li>
+                      」，课程都在列表里，点「选课 → 选择标记 → 提交」就行。
+                    </div>
+                    <div>
+                      <strong className="text-ink">第二轮</strong>（蛟桥{' '}
+                      {SEMESTER_CONFIG.schedule.round2.jiaoqiao} ｜ 麦庐/枫林{' '}
+                      {SEMESTER_CONFIG.schedule.round2.mailuFenglin}）：进「
+                      <strong className="text-ink">网上选课 → 选课(外年级/专业)</strong>
+                      」，复制右侧清单的
+                      <strong className="text-ink">课程代码或课名</strong>去搜（
+                      <strong className="text-danger">别选年级和专业下拉框，选了反而搜不到</strong>
+                      ），核对好班号再点「选择」（没有退课池，别人退了余位会立刻放出来）。
+                    </div>
+                  </div>
+                </li>
+              </ol>
+
+              <div className="border-t border-line/70 pt-2">
+                <div className="mb-1 text-[11px] font-semibold text-ink">注意事项与补救</div>
+                <ul className="m-0 list-disc space-y-1.5 pl-4 text-[11px] leading-relaxed text-muted">
+                  <li>
+                    <strong className="text-ink">
+                      {SEMESTER_CONFIG.defaultCreditLimit} 学分上限与选课限制：
+                    </strong>
+                    预选、选修和重修全算在内（辅修 / 转专业 / 上学期挂科 ≥5 分 /
+                    大四系统会自动扩分）。不能跨校区选线下课；附件 5
+                    里和线下课对应的慕课别重复选（工具已经标了「重复课」）。
+                  </li>
+                  <li>
+                    <strong className="text-ink">网课（15 / 16 开头）：</strong>
+                    都要先在<strong className="text-ink">第二轮</strong>
+                    教务系统里选上，不是直接去网课平台选。开学后：
+                    <strong className="text-ink">15 校级慕课</strong>
+                    去「中国大学MOOC」认证进慕课堂（别用 163 邮箱；≥
+                    {SEMESTER_CONFIG.schoolMoocOfflineExamCredit} 分的一般要线下期末考；四年最多{' '}
+                    {SEMESTER_CONFIG.schoolMoocCreditLimit} 分计入课程加权、
+                    {SEMESTER_CONFIG.schoolMoocPostgradCreditLimit} 分计入推免加权）；
+                    <strong className="text-ink">16 外校网课</strong>用{' '}
+                    <strong className="text-ink">10 位一卡通号</strong>（不是 7
+                    位学号）绑定学习通或知到，在 {SEMESTER_CONFIG.schedule.externalOnlineStudy}{' '}
+                    学习、{SEMESTER_CONFIG.schedule.externalOnlineExam} 线上考试，错过直接 0
+                    分且没补考（附件 3 写明通识认定和加权上限都是{' '}
+                    {SEMESTER_CONFIG.externalOnlineCreditLimit} 分，四年累计别超{' '}
+                    {SEMESTER_CONFIG.externalOnlineCreditLimit} 分）。
+                  </li>
+                  <li>
+                    <strong className="text-ink">辅修选课：</strong>
+                    辅修和主修打通，先在教务「培养方案」看好这学期要修的辅修课，把顶栏学分上限调成扩分额度，再在「重修
+                    / 跨专业 / 辅修」搜课排表（周末班已经标了「辅修班」）；正选在
+                    <strong className="text-ink">第一轮</strong>进「
+                    <strong className="text-ink">网上选课 → 选课(按开课计划)</strong>
+                    」，把上面的范围从「主修」切成<strong className="text-ink">「辅修」</strong>
+                    就能选。
+                  </li>
+                  <li>
+                    <strong className="text-ink">没抢到怎么办：</strong>
+                    开学初 {SEMESTER_CONFIG.schedule.dropAdd} 可以退改选；
+                    {SEMESTER_CONFIG.schedule.capacityExpansion} 可以在「网上选课 →
+                    申请扩容」给没满上限、不撞课的本校区课程申扩容。
+                  </li>
+                  {!isFreshman ? (
                     <li>
                       <strong className="text-ink">
-                        {SEMESTER_CONFIG.freshman.grade} 级大一：
+                        {SEMESTER_CONFIG.freshman.grade} 级大一（普通本科，不含专升本 S/UC 班）：
                       </strong>
-                      不参加 {SEMESTER_CONFIG.schedule.selectionDate} 正选，仅在{' '}
-                      {SEMESTER_CONFIG.schedule.freshman} 登录系统完成《国家安全教育》线下（
+                      不参加 {SEMESTER_CONFIG.schedule.selectionDate} 正选，只在{' '}
+                      {SEMESTER_CONFIG.schedule.freshman} 进系统做《国家安全教育》线下（
                       {SEMESTER_CONFIG.freshman.nationalSecurityOfflineCode}）/ 线上（
-                      {SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode}）二选一。
+                      {SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode}
+                      ）二选一；《体育2》已按人分好班（占 1 学分）。
                     </li>
-                  </ul>
-                </div>
+                  ) : null}
+                </ul>
               </div>
-            ) : null}
-          </div>
+            </PopoverContent>
+          </Popover>
 
-          {/* Feedback button (GitHub Issue + Email) */}
-          <div ref={feedbackRef} className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setShowFeedback((v) => !v);
-                setShowRules(false);
-              }}
-              title="问题反馈"
-              aria-label="问题反馈"
-              aria-expanded={showFeedback}
-              aria-haspopup="menu"
-              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] transition cursor-pointer ${
-                showFeedback
-                  ? 'border-brand bg-brand-soft text-brand'
-                  : 'border-line bg-surface text-muted hover:text-ink'
-              }`}
-            >
-              <Bug className="h-3.5 w-3.5" />
-              <span>反馈</span>
-            </button>
-
-            {showFeedback ? (
-              <div className="absolute right-0 top-9 z-50 w-56 space-y-1.5 rounded-xl border border-line bg-surface p-2 text-xs shadow-xl">
+          {/* Feedback popover (GitHub Issue + Email) */}
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                title="问题反馈"
+                aria-label="问题反馈"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-surface px-2 text-[11px] text-muted transition hover:text-ink data-[state=open]:border-brand data-[state=open]:bg-brand-soft data-[state=open]:text-brand cursor-pointer"
+              >
+                <Bug className="h-3.5 w-3.5" />
+                <span>反馈</span>
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-56 space-y-1.5 p-2">
+              <PopoverClose asChild>
                 <a
                   href="https://github.com/K4F7/helper/issues/new"
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => setShowFeedback(false)}
                   className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-ink transition hover:bg-subtle"
                 >
                   <span className="inline-flex items-center gap-2 font-medium">
                     <ExternalLink className="h-3.5 w-3.5 text-brand" />提 GitHub Issue
                   </span>
                 </a>
+              </PopoverClose>
+              <PopoverClose asChild>
                 <a
                   href="mailto:1901603866@qq.com?subject=课表助手问题反馈"
-                  onClick={() => setShowFeedback(false)}
                   className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-ink transition hover:bg-subtle"
                 >
                   <span className="inline-flex items-center gap-2 font-medium">
@@ -338,12 +315,12 @@ export const TopBar = memo(function TopBar({
                     发邮件反馈
                   </span>
                 </a>
-                <div className="border-t border-line/70 px-2.5 pt-1.5 text-[10px] text-muted">
-                  1901603866@qq.com
-                </div>
+              </PopoverClose>
+              <div className="border-t border-line/70 px-2.5 pt-1.5 text-[10px] text-muted">
+                1901603866@qq.com
               </div>
-            ) : null}
-          </div>
+            </PopoverContent>
+          </Popover>
         </div>
       </div>
     </header>

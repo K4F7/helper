@@ -1,5 +1,6 @@
 import { Check, Copy, Download, Share2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { fmtCredit } from '@/domain/format';
 import {
   buildSelectionSummary,
@@ -7,7 +8,8 @@ import {
   type SelfPickedEntry,
   type SwappedAdminEntry,
 } from '@/domain/selectionSummary';
-import { selectedStats } from '@/domain/selector';
+import { isFreshmanRegularUndergradClass, selectedStats } from '@/domain/selector';
+import { SEMESTER_CONFIG } from '@/domain/semesterConfig';
 import type { IndexedDataset, UserState } from '@/domain/types';
 import { Button } from './ui/button';
 import { Dialog } from './ui/dialog';
@@ -114,13 +116,20 @@ function renderShareCanvas(
   const maxHeaderTextW = width - padX * 2 - 14;
   ctx.fillStyle = '#1c1917';
   ctx.font = `700 19px ${fontStack}`;
-  const headerTitle = state.currentClass ? `选课清单 · ${state.currentClass}` : '选课清单';
+  const isFreshman = isFreshmanRegularUndergradClass(state.currentClass);
+  const headerTitle = state.currentClass
+    ? isFreshman
+      ? `选课清单 · ${state.currentClass}（大一 ${SEMESTER_CONFIG.schedule.freshman}）`
+      : `选课清单 · ${state.currentClass}`
+    : '选课清单';
   ctx.fillText(truncateText(ctx, headerTitle, maxHeaderTextW), padX + 14, 45);
 
-  // Credit summary
-  ctx.fillStyle = '#57534e';
-  ctx.font = `500 12px ${fontStack}`;
-  const creditSummary = `总学分 ${fmtCredit(stats.credits)} / ${state.creditLimit} 分  ·  预选 ${fmtCredit(stats.lockedCredits)} 分 + 自选 ${fmtCredit(stats.electiveCredits)} 分`;
+  // Credit summary (red highlight when exceeding cap)
+  const overCap = state.creditLimit > 0 && stats.credits > state.creditLimit;
+  ctx.fillStyle = overCap ? '#be123c' : '#57534e';
+  ctx.font = `${overCap ? '700' : '500'} 12px ${fontStack}`;
+  const overText = overCap ? `（超上限 ${fmtCredit(stats.credits - state.creditLimit)} 分）` : '';
+  const creditSummary = `总学分 ${fmtCredit(stats.credits)} / ${state.creditLimit} 分${overText}  ·  预选 ${fmtCredit(stats.lockedCredits)} 分 + 自选 ${fmtCredit(stats.electiveCredits)} 分`;
   ctx.fillText(truncateText(ctx, creditSummary, maxHeaderTextW), padX + 14, 66);
 
   // Divider
@@ -226,23 +235,37 @@ function renderShareCanvas(
       ctx.fillText(creditLabel, width - padX - cardPad + 4 - creditW, y + 23);
 
       let titleX = padX + cardPad - 4;
-      let overflowBadgeW = 0;
-      if (item.isOverflow) {
-        const badgeW = 54;
-        roundRect(ctx, titleX, y + 10, badgeW, 18, 4);
-        ctx.fillStyle = '#ffedd5';
-        ctx.fill();
-        ctx.fillStyle = '#9a3412';
+      let prefixBadgesW = 0;
+      const drawPill = (labelText: string, bg: string, fg: string) => {
         ctx.font = `700 10.5px ${fontStack}`;
-        ctx.fillText('二轮捡漏', titleX + 6, y + 23);
-        titleX += badgeW + 8;
-        overflowBadgeW = badgeW + 8;
+        const pillW = Math.ceil(ctx.measureText(labelText).width) + 12;
+        roundRect(ctx, titleX, y + 10, pillW, 18, 4);
+        ctx.fillStyle = bg;
+        ctx.fill();
+        ctx.fillStyle = fg;
+        ctx.fillText(labelText, titleX + 6, y + 23);
+        titleX += pillW + 6;
+        prefixBadgesW += pillW + 6;
+      };
+      if (item.isOverflow) {
+        drawPill('二轮捡漏', '#ffedd5', '#9a3412');
+      } else if (item.roundTag) {
+        const tagPalette =
+          item.roundTag === '一轮' || item.roundTag === '大一'
+            ? { bg: '#eff6ff', fg: '#1d4ed8' }
+            : item.roundTag === '辅修'
+              ? { bg: '#f5f3ff', fg: '#6d28d9' }
+              : { bg: '#e7e5e4', fg: '#44403c' };
+        drawPill(item.roundTag, tagPalette.bg, tagPalette.fg);
+      }
+      if (item.dupEquivalent) {
+        drawPill('重复课', '#fff1f2', '#be123c');
       }
 
       const title = item.option ? `${item.name}（${item.option}）` : item.name;
       ctx.fillStyle = '#1c1917';
       ctx.font = `700 14px ${fontStack}`;
-      const maxTitleW = width - padX * 2 - (cardPad - 4) * 2 - creditW - 14 - overflowBadgeW;
+      const maxTitleW = width - padX * 2 - (cardPad - 4) * 2 - creditW - 14 - prefixBadgesW;
       ctx.fillText(truncateText(ctx, title, maxTitleW), titleX, y + 23);
 
       const codeStr = formatCourseCode(item.code, item.classCode);
@@ -360,10 +383,12 @@ export function ShareDialog({ open, dataset, state, onClose }: ShareDialogProps)
       );
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
       setCopiedImage(true);
+      toast.success('已复制选课清单图片');
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => setCopiedImage(false), 2000);
     } catch {
       setCopyError('复制图片失败，请点击「下载图片」保存');
+      toast.error('复制图片失败，请点击「下载图片」保存');
     }
   };
 
@@ -379,6 +404,7 @@ export function ShareDialog({ open, dataset, state, onClose }: ShareDialogProps)
     link.download = `选课清单-${safeClass}.png`;
     link.click();
     setSavedImage(true);
+    toast.success('已下载选课清单图片');
     if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = window.setTimeout(() => setSavedImage(false), 2000);
   };

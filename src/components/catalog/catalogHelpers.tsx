@@ -32,6 +32,7 @@ export interface GroupedOfferRow {
   readonly isCrossCampus: boolean;
   readonly isEarlyEight: boolean;
   readonly isOverflow: boolean;
+  readonly isMinor: boolean;
   readonly partnerConflicts?: string[];
   readonly partnerLabel?: string;
   readonly partnerTime?: string;
@@ -150,8 +151,36 @@ export function groupByOffer(
       isCrossCampus: Boolean(mainCampus && g.campus && g.campus !== mainCampus),
       isEarlyEight: g.sessions.some((s) => s.weekday > 0 && s.start === 1),
       isOverflow: g.sessions.some((s) => Boolean(s.isOverflow)),
+      isMinor: g.sessions.length > 0 && g.sessions.every((s) => Boolean(s.isMinor)),
     }))
     .sort((a, b) => Number(a.isOverflow) - Number(b.isOverflow));
+}
+
+export function filterVisibleOfferGroups(
+  allGroups: readonly GroupedOfferRow[],
+  options: {
+    activeTab: string;
+    selectedKeySet: ReadonlySet<string>;
+    hideConflicts: boolean;
+    hideEarlyEight: boolean;
+    slotFilter: SlotFilter | null;
+  },
+): GroupedOfferRow[] {
+  const { activeTab, selectedKeySet, hideConflicts, hideEarlyEight, slotFilter } = options;
+  return allGroups.filter((g) => {
+    if (selectedKeySet.has(g.offerKey)) return true;
+    if (hideConflicts && g.conflicts.length > 0) return false;
+    if (hideEarlyEight && activeTab !== 'online' && g.isEarlyEight) return false;
+    if (activeTab !== 'online' && g.isCrossCampus) return false;
+    if (
+      slotFilter &&
+      activeTab !== 'online' &&
+      !g.sessions.some((s) => sessionMatchesSlot(s, slotFilter))
+    ) {
+      return false;
+    }
+    return true;
+  });
 }
 
 export function compactPeriodText(sessions: readonly SessionPart[]): string {

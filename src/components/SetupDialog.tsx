@@ -11,6 +11,7 @@ import {
 import { useMemo, useRef, useState } from 'react';
 import { parseClassMeta } from '@/domain/classMatch';
 import { classHits } from '@/domain/selector';
+import { SEMESTER_CONFIG } from '@/domain/semesterConfig';
 import type { IndexedDataset } from '@/domain/types';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -62,6 +63,7 @@ export function SetupDialog({
   const [selectedMajor, setSelectedMajor] = useState('');
   const [query, setQuery] = useState('');
   const [dragging, setDragging] = useState(false);
+  const [busyAction, setBusyAction] = useState<'file' | 'remote' | null>(null);
   const [pendingClass, setPendingClass] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -140,8 +142,23 @@ export function SetupDialog({
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
-    const ok = await onImportFile(file);
-    if (ok) setTab('class');
+    setBusyAction('file');
+    try {
+      const ok = await onImportFile(file);
+      if (ok) setTab('class');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleLoadRemote = async () => {
+    setBusyAction('remote');
+    try {
+      const ok = await onLoadRemote();
+      if (ok) onClose();
+    } finally {
+      setBusyAction(null);
+    }
   };
 
   return (
@@ -364,7 +381,7 @@ export function SetupDialog({
           >
             <FileSpreadsheet className="h-6 w-6 text-brand" />
             <span className="block font-semibold text-ink">
-              {importing ? '解析中...' : '拖拽或选择新的课表文件'}
+              {busyAction === 'file' ? '解析中...' : '拖拽或选择新的课表文件'}
             </span>
             <span className="block font-mono text-[11px] text-muted">
               .xls / .xlsx / .csv / .json
@@ -404,13 +421,11 @@ export function SetupDialog({
                   size="sm"
                   disabled={importing}
                   onClick={() => {
-                    void onLoadRemote().then((ok) => {
-                      if (ok) onClose();
-                    });
+                    void handleLoadRemote();
                   }}
                 >
                   <CloudDownload className="h-3.5 w-3.5" />
-                  262预排表
+                  {busyAction === 'remote' ? '加载中...' : `${SEMESTER_CONFIG.term}预排表`}
                 </Button>
               ) : null}
 

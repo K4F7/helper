@@ -137,4 +137,48 @@ describe('SheetJS 0.20.x BIFF8 .xls & Zod schema validation', () => {
     if (errResult.ok) return;
     expect(errResult.error.kind).toBe('ExcelParseError');
   });
+
+  it('excludes phantom -0 class tokens when their real base class exists while keeping -1 classes', () => {
+    const sheet = XLSX.utils.aoa_to_sheet([
+      [
+        '课程',
+        '学分',
+        '课程类别一',
+        '课程类别二',
+        '上课班号',
+        '任课教师',
+        '合班信息',
+        '上课时间地点',
+      ],
+      [
+        '[1004002834]高级财务会计',
+        4,
+        '必修课',
+        '2024专业教育课',
+        '001',
+        '张老师',
+        '会计学(国际会计)241',
+        '1-16周 一[1-2] 教室101',
+      ],
+      [
+        '[1004900001]通识公选课',
+        2,
+        '任选课',
+        '公共课',
+        '001',
+        '李老师',
+        '会计学(国际会计)241-0,网络空间安全231-1',
+        '1-16周 二[3-4] 教室102',
+      ],
+    ]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, sheet, '课表');
+    const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+
+    const dataset = parseWorkbookToDataset(XLSX, buf, 'phantom-dash-zero.xlsx');
+    const names = dataset.classes.map((c) => c.name);
+    expect(names).toContain('会计学(国际会计)241');
+    expect(names).not.toContain('会计学(国际会计)241-0');
+    expect(names).toContain('网络空间安全231-1');
+  });
 });

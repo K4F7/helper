@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { DEFAULT_CREDIT_LIMIT, MAX_BACKUPS_PER_COURSE, STORAGE_KEY } from '@/domain/constants';
+import { useEffect } from 'react';
+import { toast } from 'sonner';
+import { create } from 'zustand';
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import { isFreshmanNationalSecurityCode, rowOptionLabel } from '@/domain/classification';
+import {
+  DEFAULT_CREDIT_LIMIT,
+  MAX_BACKUPS_PER_COURSE,
+  MAX_PRIOR_CREDITS,
+  STORAGE_KEY,
+} from '@/domain/constants';
 import {
   applyAddKeyWithPair,
   applyRestoreAdminPreset,
@@ -8,15 +17,20 @@ import {
 } from '@/domain/pairing';
 import {
   applyAddBackup,
+  applyClearMajorOverflowSelections,
   applyLoadClass,
   applyRemoveBackup,
   applyRemoveKey,
   applyRemoveSelectedRow,
   applyUndo,
+  backupPrimaryId,
   buildIndexedDataset,
   createDefaultState,
   createEmptyDataset,
+  findScheduleRowById,
+  isFreshmanRegularUndergradClass,
   keysForClass,
+  normalizePhantomClassName,
   pruneOrphanBackups,
   pruneStaleMajorElectiveSelections,
   pushUndo,
@@ -33,52 +47,103 @@ import {
   runLoadRemoteDataset,
 } from '@/services/runtime';
 
-const CAP26_MIGRATED_KEY = `${STORAGE_KEY}:cap26-migrated`;
-const STRICT_CLASS_SCOPE_MIGRATED_KEY = `${STORAGE_KEY}:strict-class-scope-v1`;
-const PRIOR_PROGRESS_KEY = `${STORAGE_KEY}:prior-progress`;
-const MAX_PRIOR_CREDITS = 30;
+const LEGACY_CAP26_KEY = `${STORAGE_KEY}:cap26-migrated`;
+const LEGACY_STRICT_SCOPE_KEY = `${STORAGE_KEY}:strict-class-scope-v1`;
+const LEGACY_PRIOR_PROGRESS_KEY = `${STORAGE_KEY}:prior-progress`;
+const STORE_VERSION = 2;
+
+function clearLegacyStorageKeys() {
+  try {
+    localStorage.removeItem(LEGACY_CAP26_KEY);
+    localStorage.removeItem(LEGACY_STRICT_SCOPE_KEY);
+    localStorage.removeItem(LEGACY_PRIOR_PROGRESS_KEY);
+  } catch {
+    // Ignore cleanup errors
+  }
+}
 
 function clampPriorCredits(value: unknown): number {
   const num = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(num) ? Math.max(0, Math.min(MAX_PRIOR_CREDITS, num)) : 0;
 }
 
-function loadPriorProgress(): {
-  priorExternalOnlineCredits: number;
-  priorSchoolMoocCredits: number;
-  completedModules: string[];
-} {
-  const strArr = (v: unknown): string[] =>
-    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-  try {
-    const raw = localStorage.getItem(PRIOR_PROGRESS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as PriorProgressPatch;
-      return {
-        priorExternalOnlineCredits: clampPriorCredits(parsed.priorExternalOnlineCredits),
-        priorSchoolMoocCredits: clampPriorCredits(parsed.priorSchoolMoocCredits),
-        completedModules: [...new Set(strArr(parsed.completedModules))],
-      };
-    }
-  } catch {
-    // Fall back to empty defaults
-  }
-  return { priorExternalOnlineCredits: 0, priorSchoolMoocCredits: 0, completedModules: [] };
+function strArr(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
-function savePriorProgress(state: UserState) {
-  try {
-    localStorage.setItem(
-      PRIOR_PROGRESS_KEY,
-      JSON.stringify({
-        priorExternalOnlineCredits: state.priorExternalOnlineCredits,
-        priorSchoolMoocCredits: state.priorSchoolMoocCredits,
-        completedModules: [...state.completedModules],
-      }),
-    );
-  } catch {
-    // Ignore storage quota errors
+function parseBackups(v: unknown): Record<string, BackupTarget[]> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const out: Record<string, BackupTarget[]> = {};
+  for (const [k, rawList] of Object.entries(v as Record<string, unknown>)) {
+    if (!Array.isArray(rawList)) continue;
+    const items: BackupTarget[] = [];
+    for (const entry of rawList) {
+      if (
+        entry &&
+        typeof entry === 'object' &&
+        ((entry as { kind?: unknown }).kind === 'course' ||
+          (entry as { kind?: unknown }).kind === 'general') &&
+        typeof (entry as { key?: unknown }).key === 'string' &&
+        (entry as { key: string }).key.trim()
+      ) {
+        items.push({
+          kind: (entry as { kind: 'course' | 'general' }).kind,
+          key: (entry as { key: string }).key,
+        });
+        if (items.length >= MAX_BACKUPS_PER_COURSE) break;
+      }
+    }
+    if (items.length > 0) out[k] = items;
   }
+  return out;
+}
+
+function readLegacyPriorProgress(): PriorProgressPatch {
+  try {
+    const raw = localStorage.getItem(LEGACY_PRIOR_PROGRESS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as PriorProgressPatch;
+    return {
+      priorExternalOnlineCredits: clampPriorCredits(parsed.priorExternalOnlineCredits),
+      priorSchoolMoocCredits: clampPriorCredits(parsed.priorSchoolMoocCredits),
+      completedModules: [...new Set(strArr(parsed.completedModules))],
+    };
+  } catch {
+    return {};
+  }
+}
+
+function sanitizeUserState(raw: Partial<UserState> | undefined): UserState {
+  if (!raw || typeof raw !== 'object') return createDefaultState();
+  const safeWeek =
+    typeof raw.week === 'number' && Number.isFinite(raw.week)
+      ? Math.max(1, Math.min(20, Math.round(raw.week)))
+      : 1;
+  const creditLimit =
+    typeof raw.creditLimit === 'number' && Number.isFinite(raw.creditLimit)
+      ? Math.max(0, Math.min(60, raw.creditLimit))
+      : DEFAULT_CREDIT_LIMIT;
+  const selectedKeys = strArr(raw.selectedKeys);
+  const selectedMooc = strArr(raw.selectedMooc);
+  return {
+    ...createDefaultState(),
+    ...raw,
+    week: safeWeek,
+    creditLimit,
+    currentClass: typeof raw.currentClass === 'string' ? raw.currentClass : '',
+    requiredSeededClass: typeof raw.requiredSeededClass === 'string' ? raw.requiredSeededClass : '',
+    lockedKeys: strArr(raw.lockedKeys),
+    selectedKeys,
+    selectedRowIds: strArr(raw.selectedRowIds),
+    hiddenPendingRowIds: strArr(raw.hiddenPendingRowIds),
+    pendingKeys: strArr(raw.pendingKeys),
+    selectedMooc,
+    backups: pruneOrphanBackups(parseBackups(raw.backups), selectedKeys, selectedMooc),
+    priorExternalOnlineCredits: clampPriorCredits(raw.priorExternalOnlineCredits),
+    priorSchoolMoocCredits: clampPriorCredits(raw.priorSchoolMoocCredits),
+    completedModules: [...new Set(strArr(raw.completedModules))],
+    history: [],
+  };
 }
 
 function resetKeepPrior(prev: UserState): UserState {
@@ -90,369 +155,525 @@ function resetKeepPrior(prev: UserState): UserState {
   };
 }
 
-function loadPersistedUserState(): { state: UserState; needsLockedHydration: boolean } {
-  const prior = loadPriorProgress();
-  const fallback = (): { state: UserState; needsLockedHydration: boolean } => ({
-    state: {
-      ...createDefaultState(),
-      ...prior,
-    },
-    needsLockedHydration: false,
-  });
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return fallback();
-    const parsed = JSON.parse(raw) as Partial<UserState>;
-    const strArr = (v: unknown): string[] =>
-      Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-    const parseBackups = (v: unknown): Record<string, BackupTarget[]> => {
-      if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
-      const out: Record<string, BackupTarget[]> = {};
-      for (const [k, rawList] of Object.entries(v as Record<string, unknown>)) {
-        if (!Array.isArray(rawList)) continue;
-        const items: BackupTarget[] = [];
-        for (const entry of rawList) {
-          if (
-            entry &&
-            typeof entry === 'object' &&
-            ((entry as { kind?: unknown }).kind === 'course' ||
-              (entry as { kind?: unknown }).kind === 'general') &&
-            typeof (entry as { key?: unknown }).key === 'string' &&
-            (entry as { key: string }).key.trim()
-          ) {
-            items.push({
-              kind: (entry as { kind: 'course' | 'general' }).kind,
-              key: (entry as { key: string }).key,
-            });
-            if (items.length >= MAX_BACKUPS_PER_COURSE) break;
-          }
+/**
+ * 兼容旧版未包 `{ state, version }` 的裸 localStorage 快照，使其平滑进入 Zustand `migrate` 管线。
+ */
+const legacyCompatStateStorage: StateStorage = {
+  getItem: (name) => {
+    try {
+      const raw = localStorage.getItem(name);
+      if (!raw) {
+        const legacyPrior = readLegacyPriorProgress();
+        if (
+          legacyPrior.priorExternalOnlineCredits ||
+          legacyPrior.priorSchoolMoocCredits ||
+          legacyPrior.completedModules?.length
+        ) {
+          return JSON.stringify({
+            state: {
+              state: { ...createDefaultState(), ...legacyPrior },
+              strictScopePruned: false,
+            },
+            version: 0,
+          });
         }
-        if (items.length > 0) out[k] = items;
+        return null;
       }
-      return out;
-    };
-    const safeWeek =
-      typeof parsed.week === 'number' && Number.isFinite(parsed.week)
-        ? Math.max(1, Math.min(20, Math.round(parsed.week)))
-        : 1;
-    let creditLimit =
-      typeof parsed.creditLimit === 'number' && Number.isFinite(parsed.creditLimit)
-        ? Math.max(0, Math.min(60, parsed.creditLimit))
-        : DEFAULT_CREDIT_LIMIT;
-    if (!localStorage.getItem(CAP26_MIGRATED_KEY)) {
-      if (creditLimit === 30) {
-        creditLimit = DEFAULT_CREDIT_LIMIT;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (parsed && typeof parsed === 'object' && 'state' in parsed && 'version' in parsed) {
+        return raw;
       }
-      try {
-        localStorage.setItem(CAP26_MIGRATED_KEY, '1');
-      } catch {
-        // Ignore storage quota errors so persisted state still loads
-      }
+      // Legacy v0 raw UserStateSnapshot
+      return JSON.stringify({
+        state: {
+          legacySnapshot: parsed,
+          strictScopePruned: Boolean(localStorage.getItem(LEGACY_STRICT_SCOPE_KEY)),
+        },
+        version: 0,
+      });
+    } catch {
+      return null;
     }
-    return {
-      state: {
-        ...createDefaultState(),
-        ...parsed,
-        week: safeWeek,
-        creditLimit,
-        currentClass: typeof parsed.currentClass === 'string' ? parsed.currentClass : '',
-        requiredSeededClass:
-          typeof parsed.requiredSeededClass === 'string' ? parsed.requiredSeededClass : '',
-        lockedKeys: strArr(parsed.lockedKeys),
-        selectedKeys: strArr(parsed.selectedKeys),
-        selectedRowIds: strArr(parsed.selectedRowIds),
-        hiddenPendingRowIds: strArr(parsed.hiddenPendingRowIds),
-        pendingKeys: strArr(parsed.pendingKeys),
-        selectedMooc: strArr(parsed.selectedMooc),
-        backups: pruneOrphanBackups(
-          parseBackups(parsed.backups),
-          strArr(parsed.selectedKeys),
-          strArr(parsed.selectedMooc),
-        ),
-        ...prior,
-        history: [],
-      },
-      needsLockedHydration: parsed.lockedKeys === undefined,
-    };
-  } catch {
-    return fallback();
+  },
+  setItem: (name, value) => {
+    try {
+      localStorage.setItem(name, value);
+    } catch {
+      // Ignore storage quota errors
+    }
+  },
+  removeItem: (name) => {
+    try {
+      localStorage.removeItem(name);
+    } catch {
+      // Ignore storage errors
+    }
+  },
+};
+
+interface PersistedSlice {
+  state: UserState;
+  strictScopePruned: boolean;
+  needsLockedHydration?: boolean;
+}
+
+interface CourseStore {
+  dataset: IndexedDataset;
+  datasetLoading: boolean;
+  importing: boolean;
+  importError: string | null;
+  searchQuery: string;
+  remoteUrl: string;
+  state: UserState;
+  strictScopePruned: boolean;
+  needsLockedHydration: boolean;
+  _initialized: boolean;
+  setImportError: (err: string | null) => void;
+  setSearchQuery: (q: string) => void;
+  initDataset: () => void;
+  importFile: (file: File) => Promise<boolean>;
+  loadRemote: (url?: string) => Promise<boolean>;
+  clearDataset: () => Promise<void>;
+  exportJson: () => void;
+  setWeek: (week: number) => void;
+  setCreditLimit: (limit: number) => void;
+  setPriorProgress: (patch: PriorProgressPatch) => void;
+  loadClassByInput: (input: string, append: boolean) => string | null;
+  selectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
+  selectAdminPartner: (offerKey: string, rowId?: string | number) => void;
+  restoreAdminPreset: (presetOfferKey: string) => void;
+  clearMajorOverflow: () => { readonly primary: number; readonly backups: number };
+  addKey: (offerKey: string, allowCrossScope?: boolean) => void;
+  removeKey: (offerKey: string) => void;
+  removeSelectedRow: (rowId: string | number) => void;
+  addMooc: (gid: string) => void;
+  removeMooc: (gid: string) => void;
+  addBackup: (primaryId: string, target: BackupTarget) => void;
+  removeBackup: (primaryId: string, target: BackupTarget) => void;
+  undo: () => void;
+}
+
+function notifySelectionDelta(
+  dataset: IndexedDataset,
+  prev: UserState,
+  next: UserState,
+  primaryOfferKey: string,
+  undo: () => void,
+  mode: 'pick' | 'partner',
+) {
+  if (next === prev) return;
+  const prevSet = new Set(prev.selectedKeys);
+  const nextSet = new Set(next.selectedKeys);
+  const added = next.selectedKeys.filter((k) => !prevSet.has(k));
+  const dropped = prev.selectedKeys.filter((k) => !nextSet.has(k));
+
+  const primary = dataset.offerMap.get(primaryOfferKey);
+  const extraPartnerKey = added.find((k) => k !== primaryOfferKey);
+  const extraPartner = extraPartnerKey ? dataset.offerMap.get(extraPartnerKey) : undefined;
+
+  if (
+    mode === 'pick' &&
+    primary &&
+    isFreshmanRegularUndergradClass(next.currentClass) &&
+    !isFreshmanNationalSecurityCode(primary.code) &&
+    !prev.lockedKeys.includes(primary.offerKey) &&
+    !keysForClass(dataset, next.currentClass).some(
+      (k) => dataset.offerMap.get(k)?.code === primary.code,
+    )
+  ) {
+    toast.warning('大一普通本科本轮仅开放《国家安全教育》二选一，正选通识/网课暂不开放', {
+      action: { label: '撤销', onClick: undo },
+    });
+    return;
+  }
+
+  if (extraPartner) {
+    toast(`已同步${mode === 'partner' ? '切换' : '选入'}配套《${extraPartner.name}》`, {
+      action: { label: '撤销', onClick: undo },
+    });
+    return;
+  }
+
+  if (dropped.length > 0 && primary) {
+    const oldOffer = dataset.offerMap.get(dropped[0]);
+    if (oldOffer) {
+      const opt = primary.rows[0] ? rowOptionLabel(primary.rows[0]) : '';
+      const targetLabel =
+        oldOffer.name !== primary.name
+          ? `《${primary.name}》`
+          : opt
+            ? `${primary.teacher} · ${opt}`
+            : primary.teacher;
+      toast(`已将《${oldOffer.name}》替换为 ${targetLabel}`, {
+        action: { label: '撤销', onClick: undo },
+      });
+    }
   }
 }
 
-function savePersistedUserState(state: UserState) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(takeSnapshot(state)));
-  } catch {
-    // Ignore storage quota errors
-  }
+function notifyRemovedCourse(name: string, backupCount: number, undo: () => void) {
+  toast(backupCount > 0 ? `已退选《${name}》（含 ${backupCount} 个备选）` : `已退选《${name}》`, {
+    action: { label: '撤销', onClick: undo },
+  });
 }
+
+function countBackupEntries(backups: UserState['backups']): number {
+  let total = 0;
+  for (const list of Object.values(backups)) total += list.length;
+  return total;
+}
+
+const useCourseZustandStore = create<CourseStore>()(
+  persist(
+    (set, get) => ({
+      dataset: buildIndexedDataset(createEmptyDataset()),
+      datasetLoading: true,
+      importing: false,
+      importError: null,
+      searchQuery: '',
+      remoteUrl: REMOTE_DATASET_URL,
+      state: createDefaultState(),
+      strictScopePruned: true,
+      needsLockedHydration: false,
+      _initialized: false,
+
+      setImportError: (importError) => set({ importError }),
+      setSearchQuery: (searchQuery) => set({ searchQuery }),
+
+      initDataset: () => {
+        if (get()._initialized) return;
+        set({ _initialized: true });
+        runLoadInitialDataset()
+          .then((loaded) => {
+            const indexed = buildIndexedDataset(loaded);
+            set((store) => {
+              let nextUserState = store.state;
+              if (nextUserState.currentClass && indexed.schedule.length > 0) {
+                const normalizedClass = normalizePhantomClassName(
+                  indexed,
+                  nextUserState.currentClass,
+                );
+                if (normalizedClass !== nextUserState.currentClass) {
+                  const rehydrated = applyLoadClass(
+                    indexed,
+                    nextUserState,
+                    normalizedClass,
+                    nextUserState.selectedKeys.length > 0 || nextUserState.selectedMooc.length > 0,
+                  );
+                  nextUserState = { ...rehydrated, history: nextUserState.history };
+                }
+              }
+              if (
+                store.needsLockedHydration &&
+                nextUserState.currentClass &&
+                nextUserState.lockedKeys.length === 0 &&
+                indexed.schedule.length > 0
+              ) {
+                const fixed = keysForClass(indexed, nextUserState.currentClass);
+                if (fixed.length > 0) {
+                  nextUserState = { ...nextUserState, lockedKeys: fixed };
+                }
+              }
+              const shouldPrune = !store.strictScopePruned && indexed.schedule.length > 0;
+              if (shouldPrune) {
+                nextUserState = pruneStaleMajorElectiveSelections(indexed, nextUserState);
+              }
+              return {
+                dataset: indexed,
+                state: nextUserState,
+                needsLockedHydration: false,
+                strictScopePruned: store.strictScopePruned || shouldPrune,
+              };
+            });
+          })
+          .finally(() => {
+            set({ datasetLoading: false });
+          });
+      },
+
+      importFile: async (file) => {
+        set({ importing: true, importError: null });
+        try {
+          const result = await runImportAndSaveFile(file);
+          if (!result.ok) {
+            set({ importError: result.error.message || '导入失败，请检查文件格式' });
+            return false;
+          }
+          set((store) => ({
+            dataset: buildIndexedDataset(result.data),
+            state: resetKeepPrior(store.state),
+            strictScopePruned: true,
+          }));
+          const isExcel = /\.(xlsx?|csv)$/i.test(file.name);
+          toast.success(
+            `已导入 ${file.name}（${result.data.schedule.length} 条排课）`,
+            isExcel
+              ? { description: '原版教务预排表不含通识模块与考核列，如需模块筛选可用内置 JSON' }
+              : undefined,
+          );
+          return true;
+        } finally {
+          set({ importing: false });
+        }
+      },
+
+      loadRemote: async (url = REMOTE_DATASET_URL) => {
+        if (!url) return false;
+        set({ importing: true, importError: null });
+        try {
+          const result = await runLoadRemoteDataset(url);
+          if (!result.ok) {
+            set({ importError: result.error.message || '拉取云端课表失败' });
+            return false;
+          }
+          set((store) => ({
+            dataset: buildIndexedDataset(result.data),
+            state: resetKeepPrior(store.state),
+            strictScopePruned: true,
+          }));
+          toast.success(`已加载内置预排课表（${result.data.schedule.length} 条排课）`);
+          return true;
+        } finally {
+          set({ importing: false });
+        }
+      },
+
+      clearDataset: async () => {
+        await runClearLocalDataset();
+        set((store) => ({
+          dataset: buildIndexedDataset(createEmptyDataset()),
+          state: resetKeepPrior(store.state),
+        }));
+      },
+
+      exportJson: () => {
+        exportDatasetToJsonFile(get().dataset.raw);
+      },
+
+      setWeek: (week) => {
+        const clamped = Math.max(1, Math.min(20, week));
+        set((store) => ({ state: { ...store.state, week: clamped } }));
+      },
+
+      setCreditLimit: (limit) => {
+        const clamped = Math.max(
+          0,
+          Math.min(60, Number.isFinite(limit) ? limit : DEFAULT_CREDIT_LIMIT),
+        );
+        set((store) => ({ state: { ...store.state, creditLimit: clamped } }));
+      },
+
+      setPriorProgress: (patch) => {
+        set((store) => ({
+          state: {
+            ...store.state,
+            priorExternalOnlineCredits:
+              patch.priorExternalOnlineCredits !== undefined
+                ? clampPriorCredits(patch.priorExternalOnlineCredits)
+                : store.state.priorExternalOnlineCredits,
+            priorSchoolMoocCredits:
+              patch.priorSchoolMoocCredits !== undefined
+                ? clampPriorCredits(patch.priorSchoolMoocCredits)
+                : store.state.priorSchoolMoocCredits,
+            completedModules:
+              patch.completedModules !== undefined
+                ? [...new Set(patch.completedModules)]
+                : store.state.completedModules,
+          },
+        }));
+      },
+
+      loadClassByInput: (input, append) => {
+        const trimmed = input.trim();
+        if (!trimmed) return null;
+        const { dataset } = get();
+        const { resolved, ambiguous } = resolveClassInput(dataset, trimmed);
+        if (ambiguous?.length || !resolved) return null;
+        set((store) => ({
+          state: applyLoadClass(dataset, store.state, resolved, append),
+        }));
+        return resolved;
+      },
+
+      selectKey: (offerKey, rowId, allowCrossScope = false) => {
+        const { dataset, state: prev } = get();
+        const next = applySelectKeyWithPair(dataset, prev, offerKey, rowId, allowCrossScope);
+        if (next === prev) return;
+        set({ state: next });
+        notifySelectionDelta(dataset, prev, next, offerKey, () => get().undo(), 'pick');
+      },
+
+      selectAdminPartner: (offerKey, rowId) => {
+        const { dataset, state: prev } = get();
+        const next = applySelectAdminPartner(dataset, prev, offerKey, rowId);
+        if (next === prev) return;
+        set({ state: next });
+        notifySelectionDelta(dataset, prev, next, offerKey, () => get().undo(), 'partner');
+      },
+
+      restoreAdminPreset: (presetOfferKey) => {
+        set((store) => ({
+          state: applyRestoreAdminPreset(store.dataset, store.state, presetOfferKey),
+        }));
+      },
+
+      clearMajorOverflow: () => {
+        const { dataset, state } = get();
+        const next = applyClearMajorOverflowSelections(dataset, state);
+        if (next === state) return { primary: 0, backups: 0 };
+        const primary = Math.max(0, state.selectedKeys.length - next.selectedKeys.length);
+        const backups = Math.max(
+          0,
+          countBackupEntries(state.backups) - countBackupEntries(next.backups),
+        );
+        set({ state: next });
+        return { primary, backups };
+      },
+
+      addKey: (offerKey, allowCrossScope = false) => {
+        const { dataset, state: prev } = get();
+        const next = applyAddKeyWithPair(dataset, prev, offerKey, allowCrossScope);
+        if (next === prev) return;
+        set({ state: next });
+        notifySelectionDelta(dataset, prev, next, offerKey, () => get().undo(), 'pick');
+      },
+
+      removeKey: (offerKey) => {
+        const { dataset, state: prev } = get();
+        const next = applyRemoveKey(dataset, prev, offerKey);
+        if (next === prev) return;
+        const offer = dataset.offerMap.get(offerKey);
+        const backupCount = prev.backups[backupPrimaryId('course', offerKey)]?.length ?? 0;
+        set({ state: next });
+        if (offer) notifyRemovedCourse(offer.name, backupCount, () => get().undo());
+      },
+
+      removeSelectedRow: (rowId) => {
+        const { dataset, state: prev } = get();
+        const row = findScheduleRowById(dataset, rowId);
+        const next = applyRemoveSelectedRow(dataset, prev, rowId);
+        if (next === prev) return;
+        const offer = row ? dataset.offerMap.get(row.offerKey) : undefined;
+        const backupCount = offer
+          ? (prev.backups[backupPrimaryId('course', offer.offerKey)]?.length ?? 0)
+          : 0;
+        set({ state: next });
+        if (offer) notifyRemovedCourse(offer.name, backupCount, () => get().undo());
+      },
+
+      addMooc: (gid) => {
+        set((store) => {
+          if (store.state.selectedMooc.includes(gid)) return store;
+          return {
+            state: {
+              ...store.state,
+              history: pushUndo(store.state),
+              selectedMooc: [...store.state.selectedMooc, gid],
+            },
+          };
+        });
+      },
+
+      removeMooc: (gid) => {
+        const { dataset, state: prev } = get();
+        if (!prev.selectedMooc.includes(gid)) return;
+        const general = dataset.general.find((g) => g.gid === gid);
+        const backupCount = prev.backups[backupPrimaryId('general', gid)]?.length ?? 0;
+        const nextMooc = prev.selectedMooc.filter((x) => x !== gid);
+        set({
+          state: {
+            ...prev,
+            history: pushUndo(prev),
+            selectedMooc: nextMooc,
+            backups: pruneOrphanBackups(prev.backups, prev.selectedKeys, nextMooc),
+          },
+        });
+        if (general) notifyRemovedCourse(general.name, backupCount, () => get().undo());
+      },
+
+      addBackup: (primaryId, target) => {
+        set((store) => ({
+          state: applyAddBackup(store.state, primaryId, target),
+        }));
+      },
+
+      removeBackup: (primaryId, target) => {
+        set((store) => ({
+          state: applyRemoveBackup(store.state, primaryId, target),
+        }));
+      },
+
+      undo: () => {
+        set((store) => ({
+          state: applyUndo(store.state),
+        }));
+      },
+    }),
+    {
+      name: STORAGE_KEY,
+      version: STORE_VERSION,
+      storage: createJSONStorage(() => legacyCompatStateStorage),
+      partialize: (store): PersistedSlice => ({
+        state: {
+          ...createDefaultState(),
+          ...takeSnapshot(store.state),
+          priorExternalOnlineCredits: store.state.priorExternalOnlineCredits,
+          priorSchoolMoocCredits: store.state.priorSchoolMoocCredits,
+          completedModules: [...store.state.completedModules],
+          history: [],
+        },
+        strictScopePruned: store.strictScopePruned,
+      }),
+      migrate: (persisted, version): PersistedSlice => {
+        const data = (persisted ?? {}) as {
+          state?: Partial<UserState>;
+          legacySnapshot?: Partial<UserState>;
+          strictScopePruned?: boolean;
+        };
+        if (version === 0 && data.legacySnapshot) {
+          const legacy = data.legacySnapshot;
+          const legacyPrior = readLegacyPriorProgress();
+          const alreadyCap26 = Boolean(localStorage.getItem(LEGACY_CAP26_KEY));
+          const sanitized = sanitizeUserState({ ...legacy, ...legacyPrior });
+          const creditLimit =
+            !alreadyCap26 && sanitized.creditLimit === 30
+              ? DEFAULT_CREDIT_LIMIT
+              : sanitized.creditLimit;
+          clearLegacyStorageKeys();
+          return {
+            state: { ...sanitized, creditLimit },
+            strictScopePruned: Boolean(data.strictScopePruned),
+            needsLockedHydration: legacy.lockedKeys === undefined,
+          };
+        }
+        if (version < STORE_VERSION) {
+          clearLegacyStorageKeys();
+        }
+        return {
+          state: sanitizeUserState(data.state),
+          strictScopePruned: version >= STORE_VERSION ? Boolean(data.strictScopePruned) : false,
+        };
+      },
+      merge: (persisted, current) => {
+        const slice = (persisted ?? {}) as Partial<PersistedSlice>;
+        return {
+          ...current,
+          state: slice.state ? sanitizeUserState(slice.state) : current.state,
+          strictScopePruned:
+            slice.strictScopePruned !== undefined
+              ? Boolean(slice.strictScopePruned)
+              : current.strictScopePruned,
+          needsLockedHydration: Boolean(slice.needsLockedHydration),
+        };
+      },
+    },
+  ),
+);
 
 export function useCourseStore() {
-  const [dataset, setDataset] = useState<IndexedDataset>(() =>
-    buildIndexedDataset(createEmptyDataset()),
-  );
-  const [datasetLoading, setDatasetLoading] = useState(true);
-  const [importing, setImporting] = useState(false);
-  const [importError, setImportError] = useState<string | null>(null);
-
-  const initialLoaded = useRef<ReturnType<typeof loadPersistedUserState> | null>(null);
-  if (initialLoaded.current === null) {
-    initialLoaded.current = loadPersistedUserState();
-  }
-  const initialState = initialLoaded.current.state;
-  const [state, setState] = useState<UserState>(initialState);
-  const [searchQuery, setSearchQuery] = useState('');
-
-  const didMountRef = useRef(false);
+  const store = useCourseZustandStore();
   useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
-      return;
-    }
-    savePersistedUserState(state);
-    savePriorProgress(state);
-  }, [state]);
-
-  useEffect(() => {
-    let active = true;
-    runLoadInitialDataset()
-      .then((loaded) => {
-        if (!active) return;
-        const indexed = buildIndexedDataset(loaded);
-        setDataset(indexed);
-        const needsLockedHydration = Boolean(initialLoaded.current?.needsLockedHydration);
-        if (needsLockedHydration && initialLoaded.current) {
-          initialLoaded.current.needsLockedHydration = false;
-        }
-        let needsStrictScopeMigration = false;
-        try {
-          needsStrictScopeMigration =
-            indexed.schedule.length > 0 && !localStorage.getItem(STRICT_CLASS_SCOPE_MIGRATED_KEY);
-        } catch {
-          needsStrictScopeMigration = false;
-        }
-
-        if (needsLockedHydration || needsStrictScopeMigration) {
-          setState((prev) => {
-            let next = prev;
-            if (
-              needsLockedHydration &&
-              next.currentClass &&
-              next.lockedKeys.length === 0 &&
-              indexed.schedule.length > 0
-            ) {
-              const fixed = keysForClass(indexed, next.currentClass);
-              if (fixed.length > 0) {
-                next = { ...next, lockedKeys: fixed };
-              }
-            }
-            if (needsStrictScopeMigration) {
-              next = pruneStaleMajorElectiveSelections(indexed, next);
-            }
-            return next;
-          });
-          if (needsStrictScopeMigration) {
-            try {
-              localStorage.setItem(STRICT_CLASS_SCOPE_MIGRATED_KEY, '1');
-            } catch {
-              // Ignore storage quota errors
-            }
-          }
-        }
-      })
-      .finally(() => {
-        if (active) setDatasetLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const importFile = useCallback(async (file: File): Promise<boolean> => {
-    setImporting(true);
-    setImportError(null);
-    try {
-      const result = await runImportAndSaveFile(file);
-      if (!result.ok) {
-        setImportError(result.error.message || '导入失败，请检查文件格式');
-        return false;
-      }
-      setDataset(buildIndexedDataset(result.data));
-      setState((prev) => resetKeepPrior(prev));
-      return true;
-    } finally {
-      setImporting(false);
-    }
-  }, []);
-
-  const loadRemote = useCallback(async (url = REMOTE_DATASET_URL) => {
-    if (!url) return false;
-    setImporting(true);
-    setImportError(null);
-    try {
-      const result = await runLoadRemoteDataset(url);
-      if (!result.ok) {
-        setImportError(result.error.message || '拉取云端课表失败');
-        return false;
-      }
-      setDataset(buildIndexedDataset(result.data));
-      setState((prev) => resetKeepPrior(prev));
-      return true;
-    } finally {
-      setImporting(false);
-    }
-  }, []);
-
-  const clearDataset = useCallback(async () => {
-    await runClearLocalDataset();
-    setDataset(buildIndexedDataset(createEmptyDataset()));
-    setState((prev) => resetKeepPrior(prev));
-  }, []);
-
-  const exportJson = useCallback(() => {
-    exportDatasetToJsonFile(dataset.raw);
-  }, [dataset.raw]);
-
-  const setWeek = useCallback((week: number) => {
-    const clamped = Math.max(1, Math.min(20, week));
-    setState((prev) => ({ ...prev, week: clamped }));
-  }, []);
-
-  const setCreditLimit = useCallback((limit: number) => {
-    const clamped = Math.max(
-      0,
-      Math.min(60, Number.isFinite(limit) ? limit : DEFAULT_CREDIT_LIMIT),
-    );
-    setState((prev) => ({ ...prev, creditLimit: clamped }));
-  }, []);
-
-  const setPriorProgress = useCallback((patch: PriorProgressPatch) => {
-    setState((prev) => ({
-      ...prev,
-      priorExternalOnlineCredits:
-        patch.priorExternalOnlineCredits !== undefined
-          ? clampPriorCredits(patch.priorExternalOnlineCredits)
-          : prev.priorExternalOnlineCredits,
-      priorSchoolMoocCredits:
-        patch.priorSchoolMoocCredits !== undefined
-          ? clampPriorCredits(patch.priorSchoolMoocCredits)
-          : prev.priorSchoolMoocCredits,
-      completedModules:
-        patch.completedModules !== undefined
-          ? [...new Set(patch.completedModules)]
-          : prev.completedModules,
-    }));
-  }, []);
-
-  const loadClassByInput = useCallback(
-    (input: string, append: boolean): string | null => {
-      const trimmed = input.trim();
-      if (!trimmed) return null;
-      const { resolved, ambiguous } = resolveClassInput(dataset, trimmed);
-      if (ambiguous?.length || !resolved) return null;
-      setState((prev) => applyLoadClass(dataset, prev, resolved, append));
-      return resolved;
-    },
-    [dataset],
-  );
-
-  const selectKey = useCallback(
-    (offerKey: string, rowId?: string | number, allowCrossScope = false) =>
-      setState((prev) => applySelectKeyWithPair(dataset, prev, offerKey, rowId, allowCrossScope)),
-    [dataset],
-  );
-
-  const addKey = useCallback(
-    (offerKey: string, allowCrossScope = false) =>
-      setState((prev) => applyAddKeyWithPair(dataset, prev, offerKey, allowCrossScope)),
-    [dataset],
-  );
-
-  const removeKey = useCallback(
-    (offerKey: string) => setState((prev) => applyRemoveKey(dataset, prev, offerKey)),
-    [dataset],
-  );
-
-  const removeSelectedRow = useCallback(
-    (rowId: string | number) => setState((prev) => applyRemoveSelectedRow(dataset, prev, rowId)),
-    [dataset],
-  );
-
-  const selectAdminPartner = useCallback(
-    (offerKey: string, rowId?: string | number) =>
-      setState((prev) => applySelectAdminPartner(dataset, prev, offerKey, rowId)),
-    [dataset],
-  );
-
-  const restoreAdminPreset = useCallback(
-    (presetOfferKey: string) =>
-      setState((prev) => applyRestoreAdminPreset(dataset, prev, presetOfferKey)),
-    [dataset],
-  );
-
-  const addMooc = useCallback((gid: string) => {
-    setState((prev) => {
-      if (prev.selectedMooc.includes(gid)) return prev;
-      return {
-        ...prev,
-        history: pushUndo(prev),
-        selectedMooc: [...prev.selectedMooc, gid],
-      };
-    });
-  }, []);
-
-  const removeMooc = useCallback((gid: string) => {
-    setState((prev) => {
-      const nextMooc = prev.selectedMooc.filter((x) => x !== gid);
-      return {
-        ...prev,
-        history: pushUndo(prev),
-        selectedMooc: nextMooc,
-        backups: pruneOrphanBackups(prev.backups, prev.selectedKeys, nextMooc),
-      };
-    });
-  }, []);
-
-  const addBackup = useCallback((primaryId: string, target: BackupTarget) => {
-    setState((prev) => applyAddBackup(prev, primaryId, target));
-  }, []);
-
-  const removeBackup = useCallback((primaryId: string, target: BackupTarget) => {
-    setState((prev) => applyRemoveBackup(prev, primaryId, target));
-  }, []);
-
-  const undo = useCallback(() => {
-    setState((prev) => applyUndo(prev));
-  }, []);
-
-  return {
-    dataset,
-    datasetLoading,
-    importing,
-    importError,
-    setImportError,
-    state,
-    searchQuery,
-    setSearchQuery,
-    remoteUrl: REMOTE_DATASET_URL,
-    importFile,
-    loadRemote,
-    clearDataset,
-    exportJson,
-    setWeek,
-    setCreditLimit,
-    setPriorProgress,
-    loadClassByInput,
-    selectKey,
-    selectAdminPartner,
-    restoreAdminPreset,
-    addKey,
-    removeKey,
-    removeSelectedRow,
-    addMooc,
-    removeMooc,
-    addBackup,
-    removeBackup,
-    undo,
-  };
+    store.initDataset();
+  }, [store.initDataset]);
+  return store;
 }

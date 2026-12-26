@@ -13,15 +13,17 @@ import {
   optionLabel,
   rowOptionLabel,
 } from './classification';
+import { getCohortPolicy } from './cohortPolicy';
 import { compactCandidateRows, courseIdentity, sessionParts } from './courseMeta';
 import { hasAllQ, norm, uniq } from './format';
 import {
+  activeClassQuery,
   adminPresetCourseIds,
   EMPTY_FILTERS,
   getOffersByCourseIdMap,
-  isFreshmanRegularUndergradClass,
   offerAllowedForActiveClass,
   pendingOfferKeys,
+  primaryCampusForState,
   rowsForOfferingMajorOverflow,
   rowsForOfferingScoped,
   selectedGeneral,
@@ -47,13 +49,11 @@ export function directSelectCandidate(item: CandidateItem): boolean {
   );
 }
 
-function offeringWorkflowTab(
-  offering: CourseOffering,
-  lockedSet: ReadonlySet<string>,
-  isFreshman = false,
-): WorkflowTab {
-  if (lockedSet.has(offering.offerKey)) return 'locked';
-  if (isFreshman && isFreshmanNationalSecurityCode(offering.code)) return 'round1';
+const ZH_COLLATOR = new Intl.Collator('zh-Hans-CN');
+
+type BaseOfferTab = Exclude<WorkflowTab, 'locked' | 'retake'>;
+
+function computeBaseOfferTab(offering: CourseOffering): BaseOfferTab {
   if (isSchoolMoocCode(offering.code) || isExternalOnlineCode(offering.code)) return 'online';
   const rows = offering.rows;
   if (rows.some((r) => isOnlineRows([r]) && !hasTimedRows([r]))) return 'online';
@@ -66,6 +66,37 @@ function offeringWorkflowTab(
     return 'round1';
   }
   return 'round2';
+}
+
+const offerTabBucketsCache = new WeakMap<
+  IndexedDataset,
+  {
+    round1: CourseOffering[];
+    round2: CourseOffering[];
+    online: CourseOffering[];
+    freshmanRound1: CourseOffering[];
+  }
+>();
+
+function getOfferTabBuckets(dataset: IndexedDataset) {
+  let cached = offerTabBucketsCache.get(dataset);
+  if (cached) return cached;
+  const round1: CourseOffering[] = [];
+  const round2: CourseOffering[] = [];
+  const online: CourseOffering[] = [];
+  const freshmanRound1: CourseOffering[] = [];
+  for (const offer of dataset.offerings) {
+    const baseTab = computeBaseOfferTab(offer);
+    if (baseTab === 'round1') round1.push(offer);
+    else if (baseTab === 'round2') round2.push(offer);
+    else online.push(offer);
+    if (baseTab === 'round1' || isFreshmanNationalSecurityCode(offer.code)) {
+      freshmanRound1.push(offer);
+    }
+  }
+  cached = { round1, round2, online, freshmanRound1 };
+  offerTabBucketsCache.set(dataset, cached);
+  return cached;
 }
 
 /** 判断某门已选课程是否属于重修/跨年级选课（不在本班正常作用域内） */
@@ -212,7 +243,7 @@ export function retakeCandidates(
       const aSel = a.selected ? 0 : 1;
       const bSel = b.selected ? 0 : 1;
       if (aSel !== bSel) return aSel - bSel;
-      return a.name.localeCompare(b.name, 'zh-Hans-CN');
+      return ZH_COLLATOR.compare(a.name, b.name);
     });
 }
 
@@ -224,14 +255,32 @@ export function workflowCandidates(
   filters: CandidateFilters = EMPTY_FILTERS,
   includeMajorOverflow = false,
 ): CandidateItem[] {
+  const policy = getCohortPolicy(state.currentClass);
+  if ((tab === 'round2' && !policy.allowRound2) || (tab === 'online' && !policy.allowOnline)) {
+    return [];
+  }
+  const isFreshman = policy.kind === 'regular_freshman';
   const lockedSet = new Set(state.lockedKeys);
+  const presetIds = adminPresetCourseIds(dataset, state);
   const unlockedIds = unlockedAdminCourseIds(dataset, state);
-  const isFreshman = isFreshmanRegularUndergradClass(state.currentClass);
+  const userCampus = primaryCampusForState(dataset, state);
+  const activeClassNorm = norm(activeClassQuery(state, dataset));
+  const hasQuery = Boolean(norm(query));
+  const buckets = getOfferTabBuckets(dataset);
+  const candidateOffers = isFreshman && tab === 'round1' ? buckets.freshmanRound1 : buckets[tab];
   const grouped = new Map<string, GroupedCourse>();
 
-  for (const offer of dataset.offerings) {
+  for (const offer of candidateOffers) {
     if (lockedSet.has(offer.offerKey)) continue;
-    if (offeringWorkflowTab(offer, lockedSet, isFreshman) !== tab) continue;
+    const isFreshmanNs = isFreshman && isFreshmanNationalSecurityCode(offer.code);
+    if (isFreshmanNs && tab !== 'round1') continue;
+    if (
+      tab === 'round1' &&
+      !isFreshmanNationalSecurityCode(offer.code) &&
+      presetIds.has(courseIdentity(offer))
+    ) {
+      continue;
+    }
     if (
       isFreshman &&
       tab === 'round1' &&
@@ -240,16 +289,29 @@ export function workflowCandidates(
     ) {
       continue;
     }
-    const directRows = rowsForOfferingScoped(dataset, offer, state, filters, false, unlockedIds);
+    const directRows = rowsForOfferingScoped(
+      dataset,
+      offer,
+      state,
+      filters,
+      false,
+      unlockedIds,
+      userCampus,
+      activeClassNorm,
+    );
     const overflowRows =
-      tab === 'round1' && includeMajorOverflow && !isFreshman
+      tab === 'round1' && includeMajorOverflow && policy.allowOverflow
         ? rowsForOfferingMajorOverflow(dataset, offer, state, filters, unlockedIds)
         : [];
     const rows = overflowRows.length > 0 ? [...directRows, ...overflowRows] : directRows;
-    if (
-      !(
-        rows.length &&
-        hasAllQ(
+    if (!rows.length) continue;
+    if (hasQuery) {
+      const searchableRowFields =
+        tab === 'round2'
+          ? rows.flatMap((r) => [r.place, r.unit, r.campus])
+          : rows.flatMap((r) => [r.classText, r.className, r.place, r.unit, r.campus]);
+      if (
+        !hasAllQ(
           [
             offer.name,
             offer.code,
@@ -257,13 +319,13 @@ export function workflowCandidates(
             offer.category,
             offer.block,
             offer.exam,
-            ...rows.flatMap((r) => [r.classText, r.className, r.place, r.unit, r.campus]),
+            ...searchableRowFields,
           ],
           query,
         )
-      )
-    ) {
-      continue;
+      ) {
+        continue;
+      }
     }
 
     const id = courseIdentity(offer);
@@ -302,7 +364,7 @@ export function workflowCandidates(
       const aPe = a.block === '体育' ? 0 : 1;
       const bPe = b.block === '体育' ? 0 : 1;
       if (aPe !== bPe) return aPe - bPe;
-      return a.name.localeCompare(b.name, 'zh-Hans-CN');
+      return ZH_COLLATOR.compare(a.name, b.name);
     });
 }
 

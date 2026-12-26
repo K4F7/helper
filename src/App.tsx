@@ -1,5 +1,6 @@
 import { Monitor } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { Toaster } from 'sonner';
 import { CourseCatalog } from '@/components/CourseCatalog';
 import type { SlotFilter, TimetablePreview } from '@/components/catalog/catalogHelpers';
 import { type DetailDrawerState, DetailSheet } from '@/components/DetailSheet';
@@ -7,8 +8,10 @@ import { MiniTimetable } from '@/components/MiniTimetable';
 import { OnboardingFlow } from '@/components/OnboardingFlow';
 import { SetupDialog } from '@/components/SetupDialog';
 import { TopBar } from '@/components/TopBar';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import type { WorkflowTab } from '@/domain/candidates';
-import { backupPrimaryId, parseBackupPrimaryId } from '@/domain/selector';
+import { getCohortPolicy } from '@/domain/cohortPolicy';
+import { backupPrimaryId, keysForClass, parseBackupPrimaryId } from '@/domain/selector';
 import { useCourseStore } from '@/store/useCourseStore';
 
 export function App() {
@@ -36,6 +39,8 @@ export function App() {
     }
   }, [activeBackupPrimary, backupTargetPrimary]);
 
+  const cohortPolicy = getCohortPolicy(store.state.currentClass);
+
   const handleTogglePickBackup = useCallback(
     (primaryId: string) => {
       const next = activeBackupPrimary === primaryId ? null : primaryId;
@@ -44,11 +49,12 @@ export function App() {
         const parsed = parseBackupPrimaryId(next);
         setActiveTab((tab) => {
           if (tab !== 'locked') return tab;
-          return parsed?.kind === 'general' ? 'online' : 'round2';
+          if (parsed?.kind === 'general' && cohortPolicy.allowOnline) return 'online';
+          return cohortPolicy.allowRound2 ? 'round2' : 'round1';
         });
       }
     },
-    [activeBackupPrimary],
+    [activeBackupPrimary, cohortPolicy.allowOnline, cohortPolicy.allowRound2],
   );
 
   const handleCancelPickBackup = useCallback(() => {
@@ -58,12 +64,21 @@ export function App() {
     store.setImportError(null);
     setSetupOpen(true);
   }, [store.setImportError]);
-  const handleSelectSlotFilter = useCallback((slot: SlotFilter | null) => {
-    setSlotFilter(slot);
-    if (slot) {
-      setActiveTab((prev) => (prev === 'locked' || prev === 'online' ? 'round2' : prev));
-    }
-  }, []);
+  const handleSelectSlotFilter = useCallback(
+    (slot: SlotFilter | null) => {
+      setSlotFilter(slot);
+      if (slot) {
+        setActiveTab((prev) =>
+          prev === 'locked' || prev === 'online'
+            ? cohortPolicy.allowRound2
+              ? 'round2'
+              : 'round1'
+            : prev,
+        );
+      }
+    },
+    [cohortPolicy.allowRound2],
+  );
 
   const hasDataset = store.dataset.schedule.length > 0;
   const needsOnboarding = !hasDataset || !store.state.currentClass;
@@ -122,107 +137,126 @@ export function App() {
     </div>
   ) : null;
 
-  if (needsOnboarding) {
-    return (
-      <>
-        {mobileGate}
-        <OnboardingFlow
-          dataset={store.dataset}
-          importing={store.importing}
-          importError={store.importError}
-          remoteUrl={store.remoteUrl}
-          onImportFile={store.importFile}
-          onLoadRemote={store.loadRemote}
-          onSelectClass={(className) => {
-            store.loadClassByInput(className, false);
-          }}
-        />
-      </>
-    );
-  }
-
   const effectiveSlotFilter = activeTab !== 'online' && activeTab !== 'locked' ? slotFilter : null;
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      {mobileGate}
-      <TopBar
-        dataset={store.dataset}
-        state={store.state}
-        onOpenSetup={handleOpenSetup}
-        onSetCreditLimit={store.setCreditLimit}
-      />
+    <TooltipProvider delayDuration={150}>
+      {needsOnboarding ? (
+        <>
+          {mobileGate}
+          <OnboardingFlow
+            dataset={store.dataset}
+            importing={store.importing}
+            importError={store.importError}
+            remoteUrl={store.remoteUrl}
+            onImportFile={store.importFile}
+            onLoadRemote={store.loadRemote}
+            onSelectClass={(className) => {
+              store.loadClassByInput(className, false);
+            }}
+          />
+        </>
+      ) : (
+        <div className="min-h-screen bg-canvas text-ink min-[1180px]:flex min-[1180px]:h-dvh min-[1180px]:flex-col min-[1180px]:overflow-hidden">
+          {mobileGate}
+          <TopBar
+            dataset={store.dataset}
+            state={store.state}
+            onOpenSetup={handleOpenSetup}
+            onSetCreditLimit={store.setCreditLimit}
+          />
 
-      <main className="mx-auto grid max-w-[1680px] grid-cols-1 gap-3 px-4 py-3 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <CourseCatalog
-          dataset={store.dataset}
-          state={store.state}
-          activeTab={activeTab}
-          searchQuery={store.searchQuery}
-          slotFilter={slotFilter}
-          backupTargetPrimary={activeBackupPrimary}
-          onTabChange={setActiveTab}
-          onSearchChange={store.setSearchQuery}
-          onSlotFilterChange={setSlotFilter}
-          onSetPriorProgress={store.setPriorProgress}
-          onSelectKey={store.selectKey}
-          onAddKey={store.addKey}
-          onRemoveKey={store.removeKey}
-          onAddMooc={store.addMooc}
-          onRemoveMooc={store.removeMooc}
-          onAddBackup={store.addBackup}
-          onRemoveBackup={store.removeBackup}
-          onCancelPickBackup={handleCancelPickBackup}
-          onSelectAdminPartner={store.selectAdminPartner}
-          onRestoreAdminPreset={store.restoreAdminPreset}
-          onHoverPreview={setHoveredPreview}
-        />
+          <main className="mx-auto grid w-full max-w-[1680px] grid-cols-1 gap-3 px-4 py-3 min-[1180px]:min-h-0 min-[1180px]:flex-1 min-[1180px]:grid-cols-[minmax(0,1fr)_356px] xl:grid-cols-[minmax(0,1fr)_380px]">
+            <CourseCatalog
+              dataset={store.dataset}
+              state={store.state}
+              activeTab={activeTab}
+              searchQuery={store.searchQuery}
+              slotFilter={slotFilter}
+              backupTargetPrimary={activeBackupPrimary}
+              onTabChange={setActiveTab}
+              onSearchChange={store.setSearchQuery}
+              onSlotFilterChange={setSlotFilter}
+              onSetPriorProgress={store.setPriorProgress}
+              onSelectKey={store.selectKey}
+              onAddKey={store.addKey}
+              onRemoveKey={store.removeKey}
+              onAddMooc={store.addMooc}
+              onRemoveMooc={store.removeMooc}
+              onAddBackup={store.addBackup}
+              onRemoveBackup={store.removeBackup}
+              onCancelPickBackup={handleCancelPickBackup}
+              onSelectAdminPartner={store.selectAdminPartner}
+              onRestoreAdminPreset={store.restoreAdminPreset}
+              onClearMajorOverflow={store.clearMajorOverflow}
+              onUndo={store.undo}
+              onHoverPreview={setHoveredPreview}
+            />
 
-        <MiniTimetable
-          dataset={store.dataset}
-          state={store.state}
-          preview={hoveredPreview}
-          slotFilter={effectiveSlotFilter}
-          backupTargetPrimary={activeBackupPrimary}
-          onSetWeek={store.setWeek}
-          onSelectSlotFilter={handleSelectSlotFilter}
-          onOpenRow={(rowId) => setDrawer({ kind: 'row', rowId })}
-          onRemoveKey={store.removeKey}
-          onRemoveMooc={store.removeMooc}
-          onRemoveBackup={store.removeBackup}
-          onTogglePickBackup={handleTogglePickBackup}
-          onRestoreAdminPreset={store.restoreAdminPreset}
-          onHoverPreview={setHoveredPreview}
-        />
-      </main>
+            <MiniTimetable
+              dataset={store.dataset}
+              state={store.state}
+              preview={hoveredPreview}
+              slotFilter={effectiveSlotFilter}
+              backupTargetPrimary={activeBackupPrimary}
+              onSetWeek={store.setWeek}
+              onUndo={store.undo}
+              onSelectSlotFilter={handleSelectSlotFilter}
+              onOpenRow={(rowId) => setDrawer({ kind: 'row', rowId })}
+              onRemoveKey={store.removeKey}
+              onRemoveMooc={store.removeMooc}
+              onRemoveBackup={store.removeBackup}
+              onTogglePickBackup={handleTogglePickBackup}
+              onRestoreAdminPreset={store.restoreAdminPreset}
+              onHoverPreview={setHoveredPreview}
+            />
+          </main>
 
-      <DetailSheet
-        drawer={drawer}
-        dataset={store.dataset}
-        state={store.state}
-        onClose={() => setDrawer({ kind: 'closed' })}
-        onRemoveSelectedRow={store.removeSelectedRow}
-      />
+          <DetailSheet
+            drawer={drawer}
+            dataset={store.dataset}
+            state={store.state}
+            onClose={() => setDrawer({ kind: 'closed' })}
+            onRemoveSelectedRow={store.removeSelectedRow}
+          />
 
-      <SetupDialog
-        open={setupOpen}
-        currentClass={store.state.currentClass}
-        hasSelectedCourses={
-          store.state.selectedKeys.length > 0 || store.state.selectedMooc.length > 0
-        }
-        dataset={store.dataset}
-        importing={store.importing}
-        error={store.importError}
-        remoteUrl={store.remoteUrl}
-        onClose={() => setSetupOpen(false)}
-        onSelectClass={(className, append) => {
-          store.loadClassByInput(className, append);
+          <SetupDialog
+            open={setupOpen}
+            currentClass={store.state.currentClass}
+            hasSelectedCourses={(() => {
+              if (store.state.selectedMooc.length > 0) return true;
+              const presetSet = new Set(keysForClass(store.dataset, store.state.currentClass));
+              return (
+                store.state.selectedKeys.some((k) => !presetSet.has(k)) ||
+                store.state.lockedKeys.length !== presetSet.size
+              );
+            })()}
+            dataset={store.dataset}
+            importing={store.importing}
+            error={store.importError}
+            remoteUrl={store.remoteUrl}
+            onClose={() => setSetupOpen(false)}
+            onSelectClass={(className, append) => {
+              store.loadClassByInput(className, append);
+            }}
+            onImportFile={store.importFile}
+            onLoadRemote={store.loadRemote}
+            onExportJson={store.exportJson}
+            onClearDataset={store.clearDataset}
+          />
+        </div>
+      )}
+      <Toaster
+        theme="light"
+        position="bottom-center"
+        duration={2600}
+        toastOptions={{
+          classNames: {
+            toast: '!border-line !bg-surface !text-ink !shadow-lg !text-xs',
+            actionButton: '!bg-brand !text-white !text-xs !font-semibold',
+          },
         }}
-        onImportFile={store.importFile}
-        onLoadRemote={store.loadRemote}
-        onExportJson={store.exportJson}
-        onClearDataset={store.clearDataset}
       />
-    </div>
+    </TooltipProvider>
   );
 }

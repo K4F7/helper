@@ -2,6 +2,7 @@ import { ArrowLeft, Check, CloudDownload, FileSpreadsheet, Search, Upload, X } f
 import { useMemo, useRef, useState } from 'react';
 import { parseClassMeta } from '@/domain/classMatch';
 import { classHits } from '@/domain/selector';
+import { SEMESTER_CONFIG } from '@/domain/semesterConfig';
 import type { IndexedDataset } from '@/domain/types';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -28,6 +29,7 @@ export function OnboardingFlow({
   const hasDataset = dataset.schedule.length > 0;
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [busyAction, setBusyAction] = useState<'file' | 'remote' | null>(null);
 
   const [selectedGrade, setSelectedGrade] = useState('');
   const [selectedMajor, setSelectedMajor] = useState('');
@@ -97,7 +99,21 @@ export function OnboardingFlow({
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
-    await onImportFile(file);
+    setBusyAction('file');
+    try {
+      await onImportFile(file);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleLoadRemote = async () => {
+    setBusyAction('remote');
+    try {
+      await onLoadRemote();
+    } finally {
+      setBusyAction(null);
+    }
   };
 
   return (
@@ -178,7 +194,7 @@ export function OnboardingFlow({
                   <FileSpreadsheet className="h-5 w-5" />
                 </span>
                 <span className="block text-sm font-semibold text-ink">
-                  {importing ? '解析中...' : '拖拽或点击选择课表文件'}
+                  {busyAction === 'file' ? '解析中...' : '拖拽或点击选择课表文件'}
                 </span>
                 <span className="block font-mono text-[11px] text-muted">
                   .xls / .xlsx / .csv / .json
@@ -200,11 +216,13 @@ export function OnboardingFlow({
                     className="w-full"
                     disabled={importing}
                     onClick={() => {
-                      void onLoadRemote();
+                      void handleLoadRemote();
                     }}
                   >
                     <CloudDownload className="h-3.5 w-3.5" />
-                    {importing ? '加载中...' : '使用本版预排课表（262学期 JSON）'}
+                    {busyAction === 'remote'
+                      ? '加载中...'
+                      : `使用内置预排课表（${SEMESTER_CONFIG.termLabel} · ${SEMESTER_CONFIG.term}）`}
                   </Button>
                 </div>
               ) : null}

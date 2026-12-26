@@ -5,6 +5,7 @@ import {
   selectedSchoolMoocCredits,
   workflowCandidates,
 } from '@/domain/candidates';
+import { assignBlockStacks } from '@/domain/courseMeta';
 import {
   applyRestoreAdminPreset,
   applySelectAdminPartner,
@@ -16,6 +17,7 @@ import { conflictWarnings, crossCampusWarnings, currentConflictKeys } from '@/do
 import { buildSelectionSummary } from '@/domain/selectionSummary';
 import {
   applyAddBackup,
+  applyClearMajorOverflowSelections,
   applyLoadClass,
   applyRemoveBackup,
   applyRemoveKey,
@@ -23,8 +25,12 @@ import {
   applyUndo,
   backupPrimaryId,
   buildIndexedDataset,
+  classifyClassCohort,
   createDefaultState,
+  getCohortPolicy,
   inferMoocRowCampus,
+  isFreshmanRegularUndergradClass,
+  isYukeClass,
   pruneStaleMajorElectiveSelections,
   selectedRows,
   selectedStats,
@@ -807,6 +813,16 @@ describe('strict class scope for round1 major electives', () => {
     expect(sessions.map((s) => s.offerKey).sort()).toEqual(['ai-251', 'ai-257']);
     expect(sessions.find((s) => s.offerKey === 'ai-257')?.isOverflow).toBeFalsy();
     expect(sessions.find((s) => s.offerKey === 'ai-251')?.isOverflow).toBe(true);
+
+    // Selecting an overflow class then turning off 捡漏 clears overflow picks & backups (undoable)
+    // while keeping own-class picks and other-grade/major courses untouched
+    let picked = applySelectKey(dataset, state, 'ai-251', undefined, true);
+    picked = applySelectKey(dataset, picked, 'other-major', undefined, true);
+    expect(picked.selectedKeys).toEqual(['ai-251', 'other-major']);
+
+    const cleared = applyClearMajorOverflowSelections(dataset, picked);
+    expect(cleared.selectedKeys).toEqual(['other-major']);
+    expect(applyUndo(cleared).selectedKeys).toEqual(['ai-251', 'other-major']);
   });
 });
 
@@ -921,6 +937,8 @@ describe('262 official course-selection rules alignment', () => {
 
     const round2 = workflowCandidates(dataset, state, 'round2', '');
     expect(round2.map((c) => c.name)).toEqual(['围棋艺术']);
+    // Searching a placeholder class name (新闻学251) in round2 must NOT match unrelated course 围棋艺术
+    expect(workflowCandidates(dataset, state, 'round2', '新闻学')).toEqual([]);
 
     expect(inferMoocRowCampus(dataset, dataset.schedule[5])).toBe('蛟桥校区');
     expect(inferMoocRowCampus(dataset, dataset.schedule[6])).toBe('麦庐校区');
@@ -1069,6 +1087,8 @@ describe('262 official course-selection rules alignment', () => {
 
     const round1 = workflowCandidates(dataset, state, 'round1', '');
     expect(round1.map((c) => c.code).sort()).toEqual(['1002300011', '1006001621']);
+    expect(workflowCandidates(dataset, state, 'round2', '')).toEqual([]);
+    expect(workflowCandidates(dataset, state, 'online', '')).toEqual([]);
 
     // Selecting offline replaces online (mutually exclusive)
     const afterOnline = applySelectKey(dataset, state, 'ns-online');
@@ -1150,5 +1170,97 @@ describe('262 official course-selection rules alignment', () => {
     expect(warns.length).toBeGreaterThan(0);
     expect(warns[0]).toContain('财务管理');
     expect(warns[0]).toContain('学科竞赛指导');
+
+    // Staggered overlapping blocks (2-5 vs 4-5 on Saturday) must split into 2 side-by-side columns
+    const stacked = assignBlockStacks(
+      selectedRows(dataset, withSatBoth).map((r) => ({ ...r, _pending: false })),
+    );
+    expect(stacked).toHaveLength(2);
+    expect(stacked.every((b) => b._stackTotal === 2)).toBe(true);
+    expect(new Set(stacked.map((b) => b._stack))).toEqual(new Set([0, 1]));
+
+    // Minor class should be tagged 「辅修」 with Round 1 priority (roundOrder 1)
+    const minorSummary = buildSelectionSummary(dataset, withMinor);
+    expect(minorSummary.selfPicked[0]?.roundTag).toBe('辅修');
+    expect(minorSummary.selfPicked[0]?.roundOrder).toBe(1);
+  });
+
+  it('tags freshman national-security choice as 大一 (roundOrder 0) in selection summary', () => {
+    const dataset = buildIndexedDataset({
+      blocks: ['必修课', '公共任选课'],
+      classes: [{ name: '软件工程261', count: 1 }],
+      generalCourses: [],
+      schedule: [
+        makeRow({
+          id: 1,
+          offerKey: 'guoan-online',
+          code: '1002300011',
+          name: '当代大学生国家安全教育',
+          credit: 1,
+          category: '公共课/任选课',
+          block: '公共任选课',
+          type: 'open',
+          adminClass: '软件工程261',
+          classText: '软件工程261',
+          weekday: 0,
+          start: 0,
+          end: 0,
+          periodRaw: '',
+        }),
+      ],
+    });
+    const state = applySelectKey(
+      dataset,
+      applyLoadClass(dataset, createDefaultState(), '软件工程261', false),
+      'guoan-online',
+      1,
+      false,
+    );
+    const summary = buildSelectionSummary(dataset, state);
+    expect(summary.selfPicked[0]?.roundTag).toBe('大一');
+    expect(summary.selfPicked[0]?.roundOrder).toBe(0);
+  });
+
+  it('provides a declarative single-source CohortPolicy across all 5 cohort kinds', () => {
+    expect(classifyClassCohort('软件工程257')).toBe('regular_undergrad');
+    expect(classifyClassCohort('法学(法学和金融学双学士学位)')).toBe('regular_undergrad');
+    expect(classifyClassCohort('会计学261')).toBe('regular_freshman');
+    expect(classifyClassCohort('26工商管理(VR管理)UC1班')).toBe('zhuanshengben');
+    expect(classifyClassCohort('25会计学S1班')).toBe('zhuanshengben');
+    expect(classifyClassCohort('金融学(留)261')).toBe('international');
+    expect(classifyClassCohort('国际商务(中)261')).toBe('international');
+    expect(classifyClassCohort('预科261')).toBe('yuke');
+
+    expect(getCohortPolicy('软件工程257')).toEqual({
+      kind: 'regular_undergrad',
+      allowRound2: true,
+      allowOnline: true,
+      allowOverflow: true,
+      defaultTab: 'round1',
+    });
+    expect(getCohortPolicy('会计学261')).toEqual({
+      kind: 'regular_freshman',
+      allowRound2: false,
+      allowOnline: false,
+      allowOverflow: false,
+      defaultTab: 'round1',
+    });
+    expect(getCohortPolicy('26工商管理(VR管理)UC1班').allowRound2).toBe(true);
+    expect(getCohortPolicy('金融学(留)261').allowOnline).toBe(true);
+    expect(getCohortPolicy('预科261')).toEqual({
+      kind: 'yuke',
+      allowRound2: false,
+      allowOnline: false,
+      allowOverflow: false,
+      defaultTab: 'locked',
+    });
+
+    expect(isFreshmanRegularUndergradClass('会计学261')).toBe(true);
+    expect(isFreshmanRegularUndergradClass('金融学(留)261')).toBe(false);
+    expect(isFreshmanRegularUndergradClass('国际商务(中)261')).toBe(false);
+    expect(isFreshmanRegularUndergradClass('26应用统计学S1班')).toBe(false);
+    expect(isFreshmanRegularUndergradClass('预科261')).toBe(false);
+    expect(isYukeClass('预科261')).toBe(true);
+    expect(isYukeClass('会计学261')).toBe(false);
   });
 });

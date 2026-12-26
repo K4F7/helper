@@ -1,7 +1,19 @@
-import { rowOptionLabel } from './classification';
+import {
+  buildEquivalentDupMap,
+  isExternalOnlineCode,
+  isFreshmanNationalSecurityCode,
+  isMajorElectiveRow,
+  isMinorCourseRow,
+  isPeRow,
+  isPublicForeignLangElectiveRow,
+  isRequiredCourse,
+  isSchoolMoocCode,
+  rowOptionLabel,
+} from './classification';
 import { courseIdentity, formatPeriod } from './courseMeta';
 import {
   backupPrimaryId,
+  isFreshmanRegularUndergradClass,
   keysForClass,
   rowMatchesMajorOverflow,
   selectedGeneral,
@@ -32,6 +44,9 @@ export interface SelectionEntry {
 
 export interface SelfPickedEntry extends SelectionEntry {
   readonly primaryId: string;
+  readonly roundTag?: '大一' | '一轮' | '二轮' | '网课' | '辅修';
+  readonly roundOrder?: number;
+  readonly dupEquivalent?: string;
   readonly backups: readonly SelectionEntry[];
 }
 
@@ -121,6 +136,37 @@ function resolveBackups(
   return out;
 }
 
+function classifySelfPickedRound(
+  offering: CourseOffering,
+  isFreshman: boolean,
+  isOverflow: boolean,
+): { readonly roundTag: NonNullable<SelfPickedEntry['roundTag']>; readonly roundOrder: number } {
+  if (isFreshman && isFreshmanNationalSecurityCode(offering.code)) {
+    return { roundTag: '大一', roundOrder: 0 };
+  }
+  if (offering.rows.length > 0 && offering.rows.every((r) => isMinorCourseRow(r))) {
+    return { roundTag: '辅修', roundOrder: 1 };
+  }
+  if (isOverflow) {
+    return { roundTag: '二轮', roundOrder: 3 };
+  }
+  if (isSchoolMoocCode(offering.code) || isExternalOnlineCode(offering.code)) {
+    return { roundTag: '网课', roundOrder: 3 };
+  }
+  if (offering.rows.some(isPeRow)) {
+    return { roundTag: '一轮', roundOrder: 0 };
+  }
+  if (
+    isFreshmanNationalSecurityCode(offering.code) ||
+    offering.rows.some(isMajorElectiveRow) ||
+    offering.rows.some(isPublicForeignLangElectiveRow) ||
+    offering.rows.some((r) => isRequiredCourse(r))
+  ) {
+    return { roundTag: '一轮', roundOrder: 1 };
+  }
+  return { roundTag: '二轮', roundOrder: 2 };
+}
+
 export function buildSelectionSummary(
   dataset: IndexedDataset,
   state: UserState,
@@ -151,6 +197,9 @@ export function buildSelectionSummary(
 
   const off = selectedOfferings(dataset, state);
   const mo = selectedGeneral(dataset, state);
+  const dupByCode = buildEquivalentDupMap(off, true);
+  const isFreshman = isFreshmanRegularUndergradClass(state.currentClass);
+
   const selfPicked: SelfPickedEntry[] = [];
   const swappedAdmin: SwappedAdminEntry[] = [];
   const droppedAdmin: SelectionEntry[] = [];
@@ -182,9 +231,18 @@ export function buildSelectionSummary(
 
     if (!lockedSet.has(o.offerKey)) {
       const primaryId = backupPrimaryId('course', o.offerKey);
+      const { roundTag, roundOrder } = classifySelfPickedRound(
+        o,
+        isFreshman,
+        Boolean(base.isOverflow),
+      );
+      const dupEquivalent = dupByCode.get(o.code.trim());
       selfPicked.push({
         ...base,
         primaryId,
+        roundTag,
+        roundOrder,
+        ...(dupEquivalent ? { dupEquivalent } : {}),
         backups: resolveBackups(
           dataset,
           generalByGid,
@@ -204,9 +262,16 @@ export function buildSelectionSummary(
     selfPicked.push({
       ...generalToEntry(g),
       primaryId,
+      roundTag: '网课',
+      roundOrder: 3,
       backups: resolveBackups(dataset, generalByGid, state.backups[primaryId], state, unlockedIds),
     });
   }
+
+  selfPicked.sort(
+    (a, b) =>
+      (a.roundOrder ?? 9) - (b.roundOrder ?? 9) || a.name.localeCompare(b.name, 'zh-Hans-CN'),
+  );
 
   for (const [id, presetOffer] of presetById) {
     if (seen.has(id)) continue;

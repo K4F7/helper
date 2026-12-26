@@ -6,6 +6,8 @@ export const DEFAULT_CREDIT_LIMIT = SEMESTER_CONFIG.defaultCreditLimit;
 
 export const MAX_BACKUPS_PER_COURSE = 3;
 
+export const MAX_PRIOR_CREDITS = 30;
+
 export const EXTERNAL_ONLINE_CREDIT_LIMIT = SEMESTER_CONFIG.externalOnlineCreditLimit;
 
 export const SCHOOL_MOOC_CREDIT_LIMIT = SEMESTER_CONFIG.schoolMoocCreditLimit;

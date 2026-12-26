@@ -1,5 +1,7 @@
 import { inferRowType, normalizeBlocks, rowBlock } from '@/domain/classification';
+import { collectPhantomClassMap } from '@/domain/classMatch';
 import { DEFAULT_BLOCKS } from '@/domain/constants';
+import { norm } from '@/domain/format';
 import {
   type ClassEntry,
   type CourseDataset,
@@ -259,7 +261,10 @@ function buildClassIndex(schedule: readonly ScheduleRow[]): ClassEntry[] {
     }
   }
 
+  const phantomMap = collectPhantomClassMap(schedule, counts.keys());
+
   return [...counts.entries()]
+    .filter(([name]) => !phantomMap.has(norm(name)))
     .map(([name, count]) => ({ name, count }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-Hans-CN'));
 }

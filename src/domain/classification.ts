@@ -1,5 +1,5 @@
 import { baseMajorName, parseClassMeta, splitClassTokens } from './classMatch';
-import { MAJOR_CHOICE_BLOCKS, OPEN_CHOICE_BLOCKS } from './constants';
+import { EQUIVALENT_COURSE_PAIRS, MAJOR_CHOICE_BLOCKS, OPEN_CHOICE_BLOCKS } from './constants';
 import { SEMESTER_CONFIG } from './semesterConfig';
 import type { CandidateItem, CourseOffering, GeneralCourse, ScheduleRow } from './types';
 
@@ -73,6 +73,7 @@ export function isMajorElectiveRow(row: Pick<ScheduleRow, 'category' | 'block'>)
     cat.includes('学科开放') ||
     cat.includes('专业限选') ||
     cat.includes('专业选修') ||
+    (cat.includes('专业教育课') && cat.includes('选修')) ||
     row.block === '专业方向选修课' ||
     row.block === '学科开放选修课'
   );
@@ -96,11 +97,11 @@ export function isOpenGeneralElectiveRow(row: Pick<ScheduleRow, 'code' | 'catego
 
 /**
  * 识别原表中漏填「辅修班」的跨专业辅修必修课（如法学院周末 15~42 个跨专业合班的民法总论/刑法总论/刑事诉讼法）：
- * 属于专业教育必修课、合班跨 >12 班且涵盖 ≥3 个不同专业、且当前用户主修专业与开课单位不匹配时，视为辅修合班课排除。
+ * 属于专业教育必修课、合班跨 >12 班且涵盖 ≥3 个不同专业时，视为辅修合班课排除。
  */
 export function isCrossMajorMinorRequiredRow(
   row: Pick<ScheduleRow, 'category' | 'adminClass' | 'classText' | 'unit'>,
-  activeMajor?: string,
+  _activeMajor?: string,
 ): boolean {
   const cat = String(row.category || '');
   if (
@@ -119,16 +120,7 @@ export function isCrossMajorMinorRequiredRow(
     const base = baseMajorName(parseClassMeta(tok).major);
     if (base) majors.add(base);
   }
-  if (majors.size < 3) return false;
-
-  const userMajor = String(activeMajor || '').trim();
-  const unit = String(row.unit || '').trim();
-  if (userMajor && unit) {
-    if (unit.includes('法学院') && userMajor.includes('法学')) return false;
-    const unitStem = unit.replace(/学院$/, '').trim();
-    if (unitStem && userMajor.includes(unitStem)) return false;
-  }
-  return true;
+  return majors.size >= 3;
 }
 
 export function isPeRow(row: Pick<ScheduleRow, 'category' | 'unit' | 'name'>): boolean {
@@ -259,7 +251,19 @@ export function classTokenCount(text: string | undefined): number {
 }
 
 export function isRequiredAutoCourse(row: ScheduleRow): boolean {
-  if (!isRequiredCourse(row) || isPeRow(row) || isMinorTextRow(row)) return false;
+  const isYukePe =
+    isPeRow(row) &&
+    String(row.code || '')
+      .trim()
+      .startsWith('00');
+  if (
+    !isRequiredCourse(row) ||
+    (isPeRow(row) && !isYukePe) ||
+    isMinorTextRow(row) ||
+    isFreshmanNationalSecurityCode(row.code)
+  ) {
+    return false;
+  }
   const count = classTokenCount(row.classText);
   return count === 0 || count <= 12;
 }
@@ -288,13 +292,55 @@ export function hasTimedRows(rows: readonly ScheduleRow[]): boolean {
   return rows.some((r) => Number(r.weekday) > 0 && Number(r.start) > 0 && Number(r.end) > 0);
 }
 
+/** 判断排课行是否属于辅修班（显式标注「辅修」或漏标的大合班跨专业辅修必修课） */
+export function isMinorCourseRow(
+  row: Pick<
+    ScheduleRow,
+    'category' | 'className' | 'classText' | 'adminClass' | 'classGroup' | 'unit'
+  >,
+): boolean {
+  return isMinorTextRow(row) || isCrossMajorMinorRequiredRow(row);
+}
+
+/**
+ * 构建附件 5 等价互斥课程映射（code -> 对方课程名）。
+ * - `requireBothPicked = false`（目录预警）：只要已选 A，则给未选的 B 标记对端名 A；
+ * - `requireBothPicked = true`（已选核对）：仅当 A 与 B 同时已选时，互标为重复课。
+ */
+export function buildEquivalentDupMap(
+  offers: readonly Pick<CourseOffering, 'code' | 'name'>[],
+  requireBothPicked = false,
+): Map<string, string> {
+  const dupMap = new Map<string, string>();
+  if (!offers.length) return dupMap;
+  const byCode = new Map<string, string>();
+  for (const o of offers) {
+    const c = o.code.trim();
+    if (c && !byCode.has(c)) byCode.set(c, o.name);
+  }
+  for (const [a, b] of EQUIVALENT_COURSE_PAIRS) {
+    const nameA = byCode.get(a);
+    const nameB = byCode.get(b);
+    if (requireBothPicked) {
+      if (nameA && nameB) {
+        if (!dupMap.has(b)) dupMap.set(b, nameA);
+        if (!dupMap.has(a)) dupMap.set(a, nameB);
+      }
+    } else {
+      if (nameA && !dupMap.has(b)) dupMap.set(b, nameA);
+      if (nameB && !dupMap.has(a)) dupMap.set(a, nameB);
+    }
+  }
+  return dupMap;
+}
+
 export function rowOptionLabel(
   row: Pick<
     ScheduleRow,
     'category' | 'unit' | 'name' | 'className' | 'classText' | 'adminClass' | 'classGroup'
   >,
 ): string {
-  if (isMinorTextRow(row) || isCrossMajorMinorRequiredRow(row)) return '辅修班';
+  if (isMinorCourseRow(row)) return '辅修班';
   if (!isPeRow(row)) return '';
   const className = String(row.className || '').trim();
   if (className && !/辅修/.test(className)) return className;
@@ -307,7 +353,7 @@ export function optionLabel(
   offering: Pick<CourseOffering, 'name'>,
   rows: readonly ScheduleRow[],
 ): string {
-  if (rows.length > 0 && rows.every((r) => isMinorTextRow(r) || isCrossMajorMinorRequiredRow(r))) {
+  if (rows.length > 0 && rows.every((r) => isMinorCourseRow(r))) {
     return '辅修班';
   }
   const firstClassName = String(rows[0]?.className || '').trim();

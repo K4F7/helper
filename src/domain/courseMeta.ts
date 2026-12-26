@@ -1,7 +1,10 @@
-import { isPeRow, rowOptionLabel } from './classification';
+import { isMinorCourseRow, isPeRow, rowOptionLabel } from './classification';
 import { DAYS } from './constants';
 import { uniq } from './format';
 import type { GridScheduleRow, IndexedScheduleRow, ScheduleRow, SessionPart } from './types';
+
+const ZH_COLLATOR = new Intl.Collator('zh-Hans-CN');
+const sessionPartsCache = new WeakMap<ScheduleRow, SessionPart>();
 
 export function courseIdentity(
   course: { readonly code?: string; readonly name?: string } | undefined,
@@ -44,6 +47,7 @@ export function formatPeriod(
 }
 
 export function compactCandidateRows(rows: readonly IndexedScheduleRow[]): IndexedScheduleRow[] {
+  if (rows.length <= 1) return [...rows];
   const map = new Map<string, IndexedScheduleRow>();
   for (const row of rows) {
     const key = [
@@ -60,14 +64,15 @@ export function compactCandidateRows(rows: readonly IndexedScheduleRow[]): Index
   }
   return [...map.values()].sort(
     (a, b) =>
-      String(a.teacher || '').localeCompare(String(b.teacher || ''), 'zh-Hans-CN') ||
+      ZH_COLLATOR.compare(String(a.teacher || ''), String(b.teacher || '')) ||
       (a.weekday || 9) - (b.weekday || 9) ||
       (a.start || 99) - (b.start || 99) ||
-      String(a.place || '').localeCompare(String(b.place || ''), 'zh-Hans-CN'),
+      ZH_COLLATOR.compare(String(a.place || ''), String(b.place || '')),
   );
 }
 
 export function compactRows(rows: readonly IndexedScheduleRow[]): IndexedScheduleRow[] {
+  if (rows.length <= 1) return [...rows];
   const map = new Map<string, IndexedScheduleRow>();
   for (const row of rows) {
     map.set([row.weekday, row.periodRaw, row.weeksRaw, row.campus, row.place].join('|'), row);
@@ -76,12 +81,14 @@ export function compactRows(rows: readonly IndexedScheduleRow[]): IndexedSchedul
     (a, b) =>
       (a.weekday || 9) - (b.weekday || 9) ||
       (a.start || 99) - (b.start || 99) ||
-      String(a.name).localeCompare(String(b.name), 'zh-Hans-CN'),
+      ZH_COLLATOR.compare(String(a.name), String(b.name)),
   );
 }
 
 export function sessionParts(row: ScheduleRow): SessionPart {
-  return {
+  const cached = sessionPartsCache.get(row);
+  if (cached) return cached;
+  const part: SessionPart = {
     rowId: row.id,
     offerKey: row.offerKey,
     teacher: row.teacher || '未列教师',
@@ -94,29 +101,71 @@ export function sessionParts(row: ScheduleRow): SessionPart {
     weekday: Number(row.weekday) || 0,
     start: Number(row.start) || 0,
     end: Number(row.end) || 0,
+    ...(isMinorCourseRow(row) ? { isMinor: true } : {}),
   };
+  sessionPartsCache.set(row, part);
+  return part;
 }
 
 export function assignBlockStacks(blocks: readonly GridScheduleRow[]): GridScheduleRow[] {
-  const groups = new Map<string, GridScheduleRow[]>();
+  const byDay = new Map<number, GridScheduleRow[]>();
   for (const row of blocks) {
-    const key = [row.weekday, row.start, row.end].join('|');
-    const list = groups.get(key) ?? [];
+    const list = byDay.get(row.weekday) ?? [];
     list.push(row);
-    groups.set(key, list);
+    byDay.set(row.weekday, list);
   }
 
   const stackInfo = new Map<GridScheduleRow, { stack: number; total: number }>();
-  for (const group of groups.values()) {
-    group.sort((a, b) =>
-      String(rowOptionLabel(a) || a.name).localeCompare(
-        String(rowOptionLabel(b) || b.name),
-        'zh-Hans-CN',
-      ),
+
+  for (const dayRows of byDay.values()) {
+    const sorted = [...dayRows].sort(
+      (a, b) =>
+        (a.start || 0) - (b.start || 0) ||
+        (b.end || 0) - (a.end || 0) ||
+        String(rowOptionLabel(a) || a.name).localeCompare(
+          String(rowOptionLabel(b) || b.name),
+          'zh-Hans-CN',
+        ),
     );
-    group.forEach((row, index) => {
-      stackInfo.set(row, { stack: index, total: group.length });
-    });
+
+    // Split into connected overlap clusters so non-overlapping slots stay full-width
+    // while staggered overlapping slots (e.g. 2-5 vs 3-5) split cleanly into columns.
+    const clusters: GridScheduleRow[][] = [];
+    let currentCluster: GridScheduleRow[] = [];
+    let clusterMaxEnd = -1;
+
+    for (const row of sorted) {
+      if (currentCluster.length === 0 || row.start <= clusterMaxEnd) {
+        currentCluster.push(row);
+        clusterMaxEnd = Math.max(clusterMaxEnd, row.end);
+      } else {
+        clusters.push(currentCluster);
+        currentCluster = [row];
+        clusterMaxEnd = row.end;
+      }
+    }
+    if (currentCluster.length > 0) clusters.push(currentCluster);
+
+    for (const cluster of clusters) {
+      const colEnds: number[] = [];
+      const assignedCols = new Map<GridScheduleRow, number>();
+
+      for (const row of cluster) {
+        let col = colEnds.findIndex((end) => end < row.start);
+        if (col === -1) {
+          col = colEnds.length;
+          colEnds.push(row.end);
+        } else {
+          colEnds[col] = row.end;
+        }
+        assignedCols.set(row, col);
+      }
+
+      const total = colEnds.length;
+      for (const row of cluster) {
+        stackInfo.set(row, { stack: assignedCols.get(row) ?? 0, total });
+      }
+    }
   }
 
   return blocks.map((row) => {
