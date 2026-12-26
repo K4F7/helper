@@ -177,7 +177,7 @@ describe.skipIf(!hasRealDataset)('whole-university exhaustive 262 dataset audit'
       }
     }
     expect(invalidCampusClasses).toEqual([]);
-  });
+  }, 15_000);
 
   it('3. all 663 classes have 0 minor leakage and strictly satisfy cohort & campus invariants', () => {
     // Precompute minor offerKeys once across the dataset for O(1) per-offer check

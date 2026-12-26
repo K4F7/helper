@@ -6,9 +6,9 @@
   "description": "课表助手：React 19 + TypeScript + Zod + Tailwind v4（支持浏览器端 Excel 导入与云端 JSON 混合托管）",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "test": "vitest run",
     "lint": "biome check .",
     "deploy": "pnpm build && cf deploy --prebuilt"

@@ -9,6 +9,7 @@ import {
 } from './classification';
 import { MAJOR_CHOICE_BLOCKS } from './constants';
 import { courseIdentity } from './courseMeta';
+import { resolveCurriculumPlan } from './curriculumPlans';
 import {
   EMPTY_FILTERS,
   getOffersByCourseIdMap,
@@ -126,15 +127,20 @@ export interface CreditDimensionRow {
   readonly block: string;
   readonly short: string;
   readonly group: 'major' | 'general';
+  readonly prior: number;
   readonly current: number;
+  readonly earned: number;
   readonly toggleable: boolean;
   readonly required: number | null;
+  readonly presetRequired: number | null;
+  readonly remaining: number | null;
   readonly manualDone: boolean;
   readonly autoSatisfied: boolean;
   readonly satisfied: boolean;
 }
 
 export interface CreditDimensionLedger {
+  readonly planLabel: string | null;
   readonly rows: readonly CreditDimensionRow[];
   readonly electiveCurrentTotal: number;
   readonly requiredAndPeCredits: number;
@@ -196,22 +202,47 @@ export function computeCreditDimensionLedger(
     }
   }
 
+  const plan = resolveCurriculumPlan(state.currentClass);
   let electiveCurrentTotal = 0;
+
   const rows: CreditDimensionRow[] = ELECTIVE_DIMENSION_OPTIONS.map((opt) => {
+    const rawPrior = state.priorModuleCredits[opt.block];
+    const prior =
+      typeof rawPrior === 'number' && Number.isFinite(rawPrior) && rawPrior > 0 ? rawPrior : 0;
     const current = currentByBlock.get(opt.block) || 0;
+    const earned = prior + current;
     electiveCurrentTotal += current;
-    const required = opt.fixedTarget ?? null;
-    const toggleable = Boolean(opt.toggleable || required !== null);
+
+    const presetRequired = plan?.targets[opt.block] ?? opt.fixedTarget ?? null;
+    const rawCustom = state.req[opt.block];
+    const customRequired =
+      typeof rawCustom === 'number' && Number.isFinite(rawCustom) && rawCustom > 0
+        ? rawCustom
+        : null;
+    const required = customRequired ?? presetRequired;
+
+    const toggleable = Boolean(opt.toggleable || opt.fixedTarget !== undefined);
     const manualDone = toggleable && state.completedModules.includes(opt.block);
-    const autoSatisfied = required !== null && current + 1e-6 >= required;
+    const autoSatisfied = required !== null && earned + 1e-6 >= required;
     const satisfied = manualDone || autoSatisfied;
+    const remaining =
+      required === null
+        ? null
+        : manualDone
+          ? 0
+          : Math.max(0, Number((required - earned).toFixed(2)));
+
     return {
       block: opt.block,
       short: opt.short,
       group: opt.group,
+      prior,
       current,
+      earned,
       toggleable,
       required,
+      presetRequired,
+      remaining,
       manualDone,
       autoSatisfied,
       satisfied,
@@ -222,6 +253,7 @@ export function computeCreditDimensionLedger(
     electiveCurrentTotal + requiredAndPeCredits + openGeneralCredits + crossMajorOrMinorCredits;
 
   return {
+    planLabel: plan?.label ?? null,
     rows,
     electiveCurrentTotal,
     requiredAndPeCredits,

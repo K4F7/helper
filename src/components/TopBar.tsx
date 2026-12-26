@@ -6,12 +6,15 @@ import { fmtCredit } from '@/domain/format';
 import { isFreshmanRegularUndergradClass, selectedStats } from '@/domain/selector';
 import { SEMESTER_CONFIG } from '@/domain/semesterConfig';
 import type { IndexedDataset, UserState } from '@/domain/types';
+import type { CloudSyncController } from '@/services/cloudSync';
+import { CloudSyncPopover } from './CloudSyncPopover';
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from './ui/popover';
 import { QuickTip } from './ui/tooltip';
 
 interface TopBarProps {
   dataset: IndexedDataset;
   state: UserState;
+  cloudSync: CloudSyncController;
   hasUpdate?: boolean;
   onReloadForUpdate?: () => void;
   onOpenSetup: () => void;
@@ -21,6 +24,7 @@ interface TopBarProps {
 export const TopBar = memo(function TopBar({
   dataset,
   state,
+  cloudSync,
   hasUpdate = false,
   onReloadForUpdate,
   onOpenSetup,
@@ -155,6 +159,8 @@ export const TopBar = memo(function TopBar({
               </button>
             </QuickTip>
           ) : null}
+
+          <CloudSyncPopover sync={cloudSync} />
 
           {/* Collapsible factual rules popover */}
           <Popover>

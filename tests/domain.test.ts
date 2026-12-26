@@ -8,6 +8,7 @@ import {
 import { isMinorTextRow, rowOptionLabel } from '@/domain/classification';
 import { assignBlockStacks } from '@/domain/courseMeta';
 import { computeCreditDimensionLedger } from '@/domain/creditDimensions';
+import { resolveCurriculumPlan } from '@/domain/curriculumPlans';
 import {
   applyRestoreAdminPreset,
   applySelectAdminPartner,
@@ -1841,15 +1842,31 @@ describe('262 official course-selection rules alignment', () => {
       completedModules: [...state.completedModules, '学科开放选修课'],
     });
     expect(ledgerWithOpenDone.rows.find((r) => r.block === '学科开放选修课')?.satisfied).toBe(true);
-    // Picking a 3-credit own-class 学科开放选修课 does NOT auto-satisfy or lock at 2 credits
-    const openOnlyDataset = buildIndexedDataset({
-      blocks: ['学科开放选修课'],
-      classes: [{ name: '软件工程257', count: 1 }],
+    // 25 级软件工程 built-in curriculum plan (verified from JXUFE S20103 毕业学分要求):
+    // 专业方向选修课 21, 学科开放选修课 2, plus 5 university-wide fixed 2-credit modules = 33 total
+    expect(resolveCurriculumPlan('软件工程257')?.label).toBe('25级软件工程');
+    expect(resolveCurriculumPlan('软件工程251')?.targets).toEqual({
+      专业方向选修课: 21,
+      学科开放选修课: 2,
+    });
+    expect(resolveCurriculumPlan('会计学251')).toBeNull();
+    expect(resolveCurriculumPlan('软件工程241')).toBeNull();
+    // Specializations & non-regular cohorts must NOT falsely inherit plain 25级软件工程 preset
+    expect(resolveCurriculumPlan('软件工程(VR软件开发)251')).toBeNull();
+    expect(resolveCurriculumPlan('软件工程(中外合作办学)251')).toBeNull();
+    expect(resolveCurriculumPlan('25软件工程(VR)UC1班')).toBeNull();
+
+    const planDataset = buildIndexedDataset({
+      blocks: ['学科开放选修课', '专业方向选修课'],
+      classes: [
+        { name: '软件工程257', count: 2 },
+        { name: '会计学251', count: 1 },
+      ],
       generalCourses: [],
       schedule: [
         makeRow({
           id: 1,
-          offerKey: 'open-3cr',
+          offerKey: 'open-3cr-se',
           code: '1005401643',
           name: '互联网+创新创业方法',
           credit: 3,
@@ -1859,22 +1876,92 @@ describe('262 official course-selection rules alignment', () => {
           adminClass: '软件工程257',
           classText: '软件工程257',
         }),
+        makeRow({
+          id: 2,
+          offerKey: 'major-3cr-se',
+          code: '1005400203',
+          name: 'C++程序设计语言',
+          credit: 3,
+          category: '2024专业教育课/专业方向课/选修课',
+          block: '专业方向选修课',
+          type: 'elective',
+          adminClass: '软件工程257',
+          classText: '软件工程257',
+        }),
+        makeRow({
+          id: 3,
+          offerKey: 'open-3cr-acc',
+          code: '1004009993',
+          name: '智能会计开放课',
+          credit: 3,
+          category: '2024专业教育课/学科开放课/选修课',
+          block: '学科开放选修课',
+          type: 'elective',
+          adminClass: '会计学251',
+          classText: '会计学251',
+        }),
       ],
     });
-    const openPickedState = applySelectKey(
-      openOnlyDataset,
-      { ...createDefaultState(), currentClass: '软件工程257' },
-      'open-3cr',
-      1,
+
+    // For 25 软件工程: preset gives 专业选修=21, 学科开放=2 (total=33); prior 3 + current 3 => remaining 15
+    let seState: UserState = {
+      ...createDefaultState(),
+      currentClass: '软件工程257',
+      priorModuleCredits: { 专业方向选修课: 3 },
+    };
+    seState = applySelectKey(planDataset, seState, 'open-3cr-se', 1, false);
+    seState = applySelectKey(planDataset, seState, 'major-3cr-se', 2, false);
+    const seLedger = computeCreditDimensionLedger(planDataset, seState);
+    expect(seLedger.planLabel).toBe('25级软件工程');
+    expect(seLedger.rows.reduce((sum, r) => sum + (r.required ?? 0), 0)).toBe(33);
+    const seMajor = seLedger.rows.find((r) => r.block === '专业方向选修课');
+    expect(seMajor?.prior).toBe(3);
+    expect(seMajor?.current).toBe(3);
+    expect(seMajor?.earned).toBe(6);
+    expect(seMajor?.required).toBe(21);
+    expect(seMajor?.remaining).toBe(15);
+    expect(seMajor?.satisfied).toBe(false);
+    const seOpen = seLedger.rows.find((r) => r.block === '学科开放选修课');
+    expect(seOpen?.required).toBe(2);
+    expect(seOpen?.autoSatisfied).toBe(true);
+    expect(seOpen?.satisfied).toBe(true);
+    expect(seOpen?.remaining).toBe(0);
+
+    // For non-preset majors (会计学251): 学科开放 does NOT falsely auto-lock at 2 credits; user can self-configure req
+    const accPicked = applySelectKey(
+      planDataset,
+      { ...createDefaultState(), currentClass: '会计学251' },
+      'open-3cr-acc',
+      3,
       false,
     );
-    const openPickedRow = computeCreditDimensionLedger(openOnlyDataset, openPickedState).rows.find(
-      (r) => r.block === '学科开放选修课',
-    );
-    expect(openPickedRow?.current).toBe(3);
-    expect(openPickedRow?.required).toBeNull();
-    expect(openPickedRow?.autoSatisfied).toBe(false);
-    expect(openPickedRow?.satisfied).toBe(false);
+    const accDefaultLedger = computeCreditDimensionLedger(planDataset, accPicked);
+    expect(accDefaultLedger.planLabel).toBeNull();
+    const accOpenDefault = accDefaultLedger.rows.find((r) => r.block === '学科开放选修课');
+    expect(accOpenDefault?.current).toBe(3);
+    expect(accOpenDefault?.required).toBeNull();
+    expect(accOpenDefault?.autoSatisfied).toBe(false);
+    expect(accOpenDefault?.satisfied).toBe(false);
+
+    const accCustomLedger = computeCreditDimensionLedger(planDataset, {
+      ...accPicked,
+      req: { 专业方向选修课: 18, 学科开放选修课: 4 },
+      priorModuleCredits: { 专业方向选修课: 6 },
+    });
+    expect(accCustomLedger.rows.find((r) => r.block === '专业方向选修课')?.remaining).toBe(12);
+    const accOpenCustom = accCustomLedger.rows.find((r) => r.block === '学科开放选修课');
+    expect(accOpenCustom?.required).toBe(4);
+    expect(accOpenCustom?.remaining).toBe(1);
+    expect(accOpenCustom?.autoSatisfied).toBe(false);
+
+    // Undoing a course pick preserves user's priorModuleCredits and custom req
+    const undoneSe = applyUndo({
+      ...seState,
+      req: { 专业方向选修课: 24 },
+      priorModuleCredits: { 专业方向选修课: 5 },
+    });
+    expect(undoneSe.req).toEqual({ 专业方向选修课: 24 });
+    expect(undoneSe.priorModuleCredits).toEqual({ 专业方向选修课: 5 });
     // 公共外语选修课: fixed target 2, manually marked in completedModules => satisfied
     expect(byBlock.get('公共外语选修课')?.toggleable).toBe(true);
     expect(byBlock.get('公共外语选修课')?.required).toBe(2);

@@ -12,6 +12,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import type { WorkflowTab } from '@/domain/candidates';
 import { type CohortPolicy, getCohortPolicy } from '@/domain/cohortPolicy';
 import { backupPrimaryId, keysForClass, parseBackupPrimaryId } from '@/domain/selector';
+import { useCloudSync } from '@/services/cloudSync';
 import { useAppUpdate } from '@/services/useAppUpdate';
 import { useCourseStore } from '@/store/useCourseStore';
 
@@ -24,6 +25,7 @@ function clampTabForCohort(tab: WorkflowTab, policy: CohortPolicy): WorkflowTab 
 
 export function App() {
   const store = useCourseStore();
+  const cloudSync = useCloudSync(store.datasetLoading);
   const hasUpdate = useAppUpdate();
   const handleReloadForUpdate = useCallback(() => {
     window.location.reload();
@@ -189,6 +191,7 @@ export function App() {
           <TopBar
             dataset={store.dataset}
             state={store.state}
+            cloudSync={cloudSync}
             hasUpdate={hasUpdate}
             onReloadForUpdate={handleReloadForUpdate}
             onOpenSetup={handleOpenSetup}

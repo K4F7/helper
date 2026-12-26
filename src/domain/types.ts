@@ -91,6 +91,10 @@ export interface PriorProgressPatch {
   readonly priorExternalOnlineCredits?: number;
   readonly priorSchoolMoocCredits?: number;
   readonly completedModules?: readonly string[];
+  /** 按模块记录往期已修学分（<= 0 或 null 视为清零） */
+  readonly priorModuleCredits?: Readonly<Record<string, number | null>>;
+  /** 按模块自定义培养方案要求学分（<= 0 或 null 视为清除自定义、回退预设/未设） */
+  readonly req?: Readonly<Record<string, number | null>>;
 }
 
 export interface BackupTarget {
@@ -122,6 +126,7 @@ export interface UserState
   readonly priorExternalOnlineCredits: number;
   readonly priorSchoolMoocCredits: number;
   readonly completedModules: readonly string[];
+  readonly priorModuleCredits: Readonly<Record<string, number>>;
   readonly history: readonly UserStateSnapshot[];
 }
 

@@ -91,6 +91,7 @@ export function createDefaultState(): UserState {
     priorExternalOnlineCredits: 0,
     priorSchoolMoocCredits: 0,
     completedModules: [],
+    priorModuleCredits: {},
     history: [],
   };
 }
@@ -1796,6 +1797,8 @@ export function applyUndo(state: UserState): UserState {
     priorExternalOnlineCredits: state.priorExternalOnlineCredits,
     priorSchoolMoocCredits: state.priorSchoolMoocCredits,
     completedModules: state.completedModules,
+    priorModuleCredits: state.priorModuleCredits,
+    req: state.req,
     history: state.history.slice(0, -1),
   };
 }

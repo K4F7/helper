@@ -1,9 +1,10 @@
-import { defineConfig } from 'cf/config';
+import { bindings, defineConfig } from 'cf/config';
 
 export default defineConfig({
   worker: {
     name: 'course-schedule-helper',
-    compatibilityDate: '2026-12-24',
+    entrypoint: './worker/index.ts',
+    compatibilityDate: '2026-12-26',
     observability: {
       enabled: true,
       traces: {
@@ -12,6 +13,22 @@ export default defineConfig({
     },
     assets: {
       notFoundHandling: 'single-page-application',
+      runWorkerFirst: ['/api/*'],
+    },
+    env: {
+      SYNC_KV: bindings.kv({ id: '1fd90c8da49a420cb27dff449f045a48' }),
+      SYNC_READ_LIMITER: bindings.rateLimit({
+        namespace: '1001',
+        simple: { limit: 180, period: 60 },
+      }),
+      SYNC_WRITE_KEY_LIMITER: bindings.rateLimit({
+        namespace: '1002',
+        simple: { limit: 15, period: 60 },
+      }),
+      SYNC_WRITE_IP_LIMITER: bindings.rateLimit({
+        namespace: '1003',
+        simple: { limit: 120, period: 60 },
+      }),
     },
     domains: ['pick.sein.moe'],
   },

@@ -7,6 +7,7 @@ export const DEFAULT_CREDIT_LIMIT = SEMESTER_CONFIG.defaultCreditLimit;
 export const MAX_BACKUPS_PER_COURSE = 3;
 
 export const MAX_PRIOR_CREDITS = 30;
+export const MAX_MODULE_CREDITS = 60;
 export const FIXED_ELECTIVE_MODULE_TARGET_CREDIT = SEMESTER_CONFIG.fixedElectiveModuleTargetCredit;
 
 export const EXTERNAL_ONLINE_CREDIT_LIMIT = SEMESTER_CONFIG.externalOnlineCreditLimit;
@@ -42,4 +43,7 @@ export const OPEN_CHOICE_BLOCKS = new Set([
   '公共任选课',
 ]);
 
-export const MAJOR_CHOICE_BLOCKS = new Set(['专业方向选修课', '学科开放选修课']);
+export const MAJOR_ELECTIVE_BLOCK = '专业方向选修课';
+export const OPEN_ELECTIVE_BLOCK = '学科开放选修课';
+
+export const MAJOR_CHOICE_BLOCKS = new Set([MAJOR_ELECTIVE_BLOCK, OPEN_ELECTIVE_BLOCK]);
