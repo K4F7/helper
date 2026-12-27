@@ -36,10 +36,11 @@ docs/             规则契约与数据 Schema
 
 - **代码部署**：推送到 `master` 后，GitHub Actions（`.github/workflows/ci-deploy.yml`）自动执行 lint → test → `cf workers types` → build → `cf deploy --prebuilt`。需配置 Repository Secret `CLOUDFLARE_API_TOKEN`（多账号再加 `CLOUDFLARE_ACCOUNT_ID`）。
 - **手动部署**：先 `pnpm exec cf auth login`，再运行 `pnpm run deploy`。
-- **课表数据（不进 Git）**：线上由 R2 桶 `course-schedule-assets` 经 Worker 提供（支持 `ETag`/`304`）；更新本地 `public/courses-262.json` 后执行：
+- **课表数据（不进 Git）**：线上由 R2 桶 `course-schedule-assets` 经 Worker 提供（支持 `ETag`/`304`）；教务更新 Excel 排课表后，可直接在命令行解析、对比调课 Diff、跑全校不变量审计并上传：
 
   ```bash
-  pnpm run dataset:upload
+  pnpm run dataset:build /path/to/排课表.xls   # 生成 public/courses-262.json、输出调课 Diff 并跑审计测试
+  pnpm run dataset:upload                      # 上传至 R2 桶
   ```
 
 - **可选环境变量与遥测配置**：

@@ -14,7 +14,8 @@ export type TelemetryEventName =
   | 'undo_triggered'
   | 'feature_used'
   | 'course_code_copied'
-  | 'feedback_submitted';
+  | 'feedback_submitted'
+  | 'app_render_error';
 
 export type TelemetryFeatureName =
   | 'slot_filter'
