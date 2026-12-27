@@ -212,7 +212,13 @@ export function FeedbackPopover({
             </span>
           </label>
 
-          <Button type="submit" size="sm" disabled={!canSubmit} className="h-8 w-full text-xs">
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={!canSubmit}
+            className="h-8 w-full text-xs font-semibold"
+          >
             {submitting ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

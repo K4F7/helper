@@ -187,8 +187,8 @@ export class AppErrorBoundary extends Component<PropsWithChildren, AppErrorBound
     const rescueText = this.readRescueText();
 
     return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10 text-ink">
-        <div className="w-full max-w-[540px] space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-sm">
+      <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-6 text-ink">
+        <div className="w-full max-w-[540px] space-y-3.5 rounded-2xl border border-line bg-surface p-5 shadow-sm">
           <div className="flex items-start gap-3">
             <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-warn-soft text-warn">
               <AlertTriangle className="h-5 w-5" />
