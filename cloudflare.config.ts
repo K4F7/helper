@@ -31,6 +31,10 @@ export default defineConfig({
         namespace: '1003',
         simple: { limit: 120, period: 60 },
       }),
+      FEEDBACK_IP_LIMITER: bindings.rateLimit({
+        namespace: '1004',
+        simple: { limit: 6, period: 60 },
+      }),
     },
     domains: ['pick.sein.moe'],
   },

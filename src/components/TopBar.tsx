@@ -1,5 +1,6 @@
-import { Bug, ChevronDown, ExternalLink, Info, Mail, RefreshCw } from 'lucide-react';
+import { ChevronDown, Info, RefreshCw } from 'lucide-react';
 import { memo, useEffect, useMemo, useState } from 'react';
+import type { WorkflowTab } from '@/domain/candidates';
 import { parseClassMeta } from '@/domain/classMatch';
 import { DEFAULT_CREDIT_LIMIT } from '@/domain/constants';
 import { fmtCredit } from '@/domain/format';
@@ -8,7 +9,8 @@ import { SEMESTER_CONFIG } from '@/domain/semesterConfig';
 import type { IndexedDataset, UserState } from '@/domain/types';
 import type { CloudSyncController } from '@/services/cloudSync';
 import { CloudSyncButton } from './CloudSyncButton';
-import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from './ui/popover';
+import { FeedbackPopover } from './FeedbackPopover';
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { QuickTip } from './ui/tooltip';
 
 const TOPBAR_ACTION_BTN =
@@ -18,6 +20,8 @@ interface TopBarProps {
   dataset: IndexedDataset;
   state: UserState;
   cloudSync: CloudSyncController;
+  activeTab?: WorkflowTab;
+  includeOverflow?: boolean;
   hasUpdate?: boolean;
   onReloadForUpdate?: () => void;
   onOpenSetup: () => void;
@@ -28,6 +32,8 @@ export const TopBar = memo(function TopBar({
   dataset,
   state,
   cloudSync,
+  activeTab,
+  includeOverflow = false,
   hasUpdate = false,
   onReloadForUpdate,
   onOpenSetup,
@@ -308,48 +314,15 @@ export const TopBar = memo(function TopBar({
             </PopoverContent>
           </Popover>
 
-          {/* Feedback popover (GitHub Issue + Email) */}
-          <Popover>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                title="问题反馈"
-                aria-label="问题反馈"
-                className={TOPBAR_ACTION_BTN}
-              >
-                <Bug className="h-3.5 w-3.5" />
-                <span>反馈</span>
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-56 space-y-1.5 p-2">
-              <PopoverClose asChild>
-                <a
-                  href="https://github.com/K4F7/helper/issues/new"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-ink transition hover:bg-subtle"
-                >
-                  <span className="inline-flex items-center gap-2 font-medium">
-                    <ExternalLink className="h-3.5 w-3.5 text-brand" />提 GitHub Issue
-                  </span>
-                </a>
-              </PopoverClose>
-              <PopoverClose asChild>
-                <a
-                  href="mailto:1901603866@qq.com?subject=课表助手问题反馈"
-                  className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-ink transition hover:bg-subtle"
-                >
-                  <span className="inline-flex items-center gap-2 font-medium">
-                    <Mail className="h-3.5 w-3.5 text-brand" />
-                    发邮件反馈
-                  </span>
-                </a>
-              </PopoverClose>
-              <div className="border-t border-line/70 px-2.5 pt-1.5 text-[10px] text-muted">
-                1901603866@qq.com
-              </div>
-            </PopoverContent>
-          </Popover>
+          {/* In-app micro-feedback popover (+ GitHub Issue & Email fallback) */}
+          <FeedbackPopover
+            dataset={dataset}
+            state={state}
+            activeTab={activeTab}
+            includeOverflow={includeOverflow}
+            totalCredits={stats.credits}
+            triggerClassName={TOPBAR_ACTION_BTN}
+          />
         </div>
       </div>
     </header>

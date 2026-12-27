@@ -1,5 +1,5 @@
 import { Monitor } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Toaster } from 'sonner';
 import { CourseCatalog } from '@/components/CourseCatalog';
 import type { SlotFilter, TimetablePreview } from '@/components/catalog/catalogHelpers';
@@ -12,7 +12,14 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import type { WorkflowTab } from '@/domain/candidates';
 import { type CohortPolicy, getCohortPolicy } from '@/domain/cohortPolicy';
 import { backupPrimaryId, keysForClass, parseBackupPrimaryId } from '@/domain/selector';
+import type { PriorProgressPatch } from '@/domain/types';
 import { useCloudSync } from '@/services/cloudSync';
+import {
+  checkCourseQuickRevert,
+  noteCourseSelection,
+  trackEvent,
+  trackFeatureUsed,
+} from '@/services/telemetry';
 import { useAppUpdate } from '@/services/useAppUpdate';
 import { useCourseStore } from '@/store/useCourseStore';
 
@@ -40,6 +47,18 @@ export function App() {
   const [drawer, setDrawer] = useState<DetailDrawerState>({ kind: 'closed' });
   const [setupOpen, setSetupOpen] = useState(false);
   const [bypassMobileNotice, setBypassMobileNotice] = useState(false);
+  const mobileGateTrackedRef = useRef(false);
+
+  useEffect(() => {
+    if (store.datasetLoading || bypassMobileNotice || mobileGateTrackedRef.current) return;
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      mobileGateTrackedRef.current = true;
+      trackEvent('mobile_gate_shown', {
+        viewport_w: window.innerWidth,
+        viewport_h: window.innerHeight,
+      });
+    }
+  }, [bypassMobileNotice, store.datasetLoading]);
 
   // Reset transient UI state synchronously during render when active class changes (zero stale frame)
   if (prevClass !== store.state.currentClass) {
@@ -72,6 +91,7 @@ export function App() {
       const next = activeBackupPrimary === primaryId ? null : primaryId;
       setBackupTargetPrimary(next);
       if (next) {
+        trackFeatureUsed('backup_mode');
         const parsed = parseBackupPrimaryId(next);
         setActiveTab((tab) => {
           const current = clampTabForCohort(tab, cohortPolicy);
@@ -95,6 +115,7 @@ export function App() {
     (slot: SlotFilter | null) => {
       setSlotFilter(slot);
       if (slot) {
+        trackFeatureUsed('slot_filter', { source: 'timetable' });
         setActiveTab((prev) => {
           const current = clampTabForCohort(prev, cohortPolicy);
           return current === 'locked' || current === 'online'
@@ -107,6 +128,93 @@ export function App() {
     },
     [cohortPolicy],
   );
+  const handleCatalogSlotFilterChange = useCallback((slot: SlotFilter | null) => {
+    setSlotFilter(slot);
+    if (slot) {
+      trackFeatureUsed('slot_filter', { source: 'catalog' });
+    }
+  }, []);
+  const handleTabChange = useCallback(
+    (nextTab: WorkflowTab) => {
+      if (nextTab !== effectiveActiveTab) {
+        trackEvent('catalog_tab_changed', {
+          from_tab: effectiveActiveTab,
+          to_tab: nextTab,
+        });
+      }
+      setActiveTab(nextTab);
+    },
+    [effectiveActiveTab],
+  );
+  const handleSetCreditLimit = useCallback(
+    (limit: number) => {
+      trackFeatureUsed('credit_limit_change', { limit });
+      store.setCreditLimit(limit);
+    },
+    [store.setCreditLimit],
+  );
+  const handleSetIncludeOverflow = useCallback(
+    (enabled: boolean) => {
+      trackFeatureUsed('include_overflow', { enabled });
+      store.setIncludeOverflow(enabled);
+    },
+    [store.setIncludeOverflow],
+  );
+  const handleSetPriorProgress = useCallback(
+    (patch: PriorProgressPatch) => {
+      trackFeatureUsed('prior_progress');
+      store.setPriorProgress(patch);
+    },
+    [store.setPriorProgress],
+  );
+  const handleSelectKey = useCallback(
+    (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => {
+      noteCourseSelection(offerKey, effectiveActiveTab);
+      store.selectKey(offerKey, rowId, allowCrossScope);
+    },
+    [effectiveActiveTab, store.selectKey],
+  );
+  const handleAddKey = useCallback(
+    (offerKey: string, allowCrossScope?: boolean) => {
+      noteCourseSelection(offerKey, effectiveActiveTab);
+      store.addKey(offerKey, allowCrossScope);
+    },
+    [effectiveActiveTab, store.addKey],
+  );
+  const handleRemoveKey = useCallback(
+    (offerKey: string) => {
+      checkCourseQuickRevert('remove', { targetKey: offerKey });
+      store.removeKey(offerKey);
+    },
+    [store.removeKey],
+  );
+  const handleAddMooc = useCallback(
+    (gid: string) => {
+      noteCourseSelection(gid, effectiveActiveTab);
+      store.addMooc(gid);
+    },
+    [effectiveActiveTab, store.addMooc],
+  );
+  const handleRemoveMooc = useCallback(
+    (gid: string) => {
+      checkCourseQuickRevert('remove', { targetKey: gid });
+      store.removeMooc(gid);
+    },
+    [store.removeMooc],
+  );
+  const handleSelectAdminPartner = useCallback(
+    (offerKey: string, rowId?: string | number) => {
+      trackFeatureUsed('admin_partner_swap');
+      noteCourseSelection(offerKey, effectiveActiveTab);
+      store.selectAdminPartner(offerKey, rowId);
+    },
+    [effectiveActiveTab, store.selectAdminPartner],
+  );
+  const handleUiUndo = useCallback(() => {
+    const quickRevert = checkCourseQuickRevert('undo');
+    trackEvent('undo_triggered', { source: 'ui', quick_revert: quickRevert });
+    store.undo();
+  }, [store.undo]);
 
   const hasDataset = store.dataset.schedule.length > 0;
   const needsOnboarding = !hasDataset || !store.state.currentClass;
@@ -136,6 +244,8 @@ export function App() {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || el?.isContentEditable) return;
       if (store.state.history.length === 0) return;
       e.preventDefault();
+      const quickRevert = checkCourseQuickRevert('undo');
+      trackEvent('undo_triggered', { source: 'keyboard', quick_revert: quickRevert });
       store.undo();
     };
     window.addEventListener('keydown', onKeyDown);
@@ -157,7 +267,13 @@ export function App() {
       </div>
       <button
         type="button"
-        onClick={() => setBypassMobileNotice(true)}
+        onClick={() => {
+          trackEvent('mobile_gate_bypassed', {
+            viewport_w: window.innerWidth,
+            viewport_h: window.innerHeight,
+          });
+          setBypassMobileNotice(true);
+        }}
         className="mt-1 text-xs text-muted underline underline-offset-4 transition hover:text-ink cursor-pointer"
       >
         仍要继续
@@ -192,10 +308,12 @@ export function App() {
             dataset={store.dataset}
             state={store.state}
             cloudSync={cloudSync}
+            activeTab={effectiveActiveTab}
+            includeOverflow={store.includeOverflow}
             hasUpdate={hasUpdate}
             onReloadForUpdate={handleReloadForUpdate}
             onOpenSetup={handleOpenSetup}
-            onSetCreditLimit={store.setCreditLimit}
+            onSetCreditLimit={handleSetCreditLimit}
           />
 
           <main className="mx-auto grid w-full max-w-[1680px] grid-cols-1 gap-3 px-4 py-3 min-[1180px]:min-h-0 min-[1180px]:flex-1 min-[1180px]:grid-cols-[minmax(0,1fr)_356px] xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -208,23 +326,23 @@ export function App() {
               slotFilter={slotFilter}
               backupTargetPrimary={activeBackupPrimary}
               includeOverflow={store.includeOverflow}
-              onTabChange={setActiveTab}
+              onTabChange={handleTabChange}
               onSearchChange={store.setSearchQuery}
-              onSlotFilterChange={setSlotFilter}
-              onSetIncludeOverflow={store.setIncludeOverflow}
-              onSetPriorProgress={store.setPriorProgress}
-              onSelectKey={store.selectKey}
-              onAddKey={store.addKey}
-              onRemoveKey={store.removeKey}
-              onAddMooc={store.addMooc}
-              onRemoveMooc={store.removeMooc}
+              onSlotFilterChange={handleCatalogSlotFilterChange}
+              onSetIncludeOverflow={handleSetIncludeOverflow}
+              onSetPriorProgress={handleSetPriorProgress}
+              onSelectKey={handleSelectKey}
+              onAddKey={handleAddKey}
+              onRemoveKey={handleRemoveKey}
+              onAddMooc={handleAddMooc}
+              onRemoveMooc={handleRemoveMooc}
               onAddBackup={store.addBackup}
               onRemoveBackup={store.removeBackup}
               onCancelPickBackup={handleCancelPickBackup}
-              onSelectAdminPartner={store.selectAdminPartner}
+              onSelectAdminPartner={handleSelectAdminPartner}
               onRestoreAdminPreset={store.restoreAdminPreset}
               onClearMajorOverflow={store.clearMajorOverflow}
-              onUndo={store.undo}
+              onUndo={handleUiUndo}
               onHoverPreview={setHoveredPreview}
             />
 
@@ -235,11 +353,11 @@ export function App() {
               slotFilter={effectiveSlotFilter}
               backupTargetPrimary={activeBackupPrimary}
               onSetWeek={store.setWeek}
-              onUndo={store.undo}
+              onUndo={handleUiUndo}
               onSelectSlotFilter={handleSelectSlotFilter}
               onOpenRow={(rowId) => setDrawer({ kind: 'row', rowId })}
-              onRemoveKey={store.removeKey}
-              onRemoveMooc={store.removeMooc}
+              onRemoveKey={handleRemoveKey}
+              onRemoveMooc={handleRemoveMooc}
               onRemoveBackup={store.removeBackup}
               onTogglePickBackup={handleTogglePickBackup}
               onRestoreAdminPreset={store.restoreAdminPreset}

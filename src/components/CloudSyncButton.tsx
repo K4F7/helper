@@ -1,6 +1,7 @@
 import { Check, Cloud, CloudOff, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CloudSyncController } from '@/services/cloudSync';
+import { trackFeatureUsed } from '@/services/telemetry';
 import { QuickTip } from './ui/tooltip';
 
 interface CloudSyncButtonProps {
@@ -66,8 +67,10 @@ export function CloudSyncButton({ sync }: CloudSyncButtonProps) {
   }, []);
 
   const handleClick = async () => {
+    const wasLinked = sync.linked;
     const ok = await sync.copyOrEnableLink();
     if (!ok) return;
+    trackFeatureUsed('cloud_sync_copy', { first_enable: !wasLinked });
     setCopied(true);
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => {

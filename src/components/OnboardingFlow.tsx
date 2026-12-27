@@ -4,6 +4,7 @@ import { parseClassMeta } from '@/domain/classMatch';
 import { classHits } from '@/domain/selector';
 import { SEMESTER_CONFIG } from '@/domain/semesterConfig';
 import type { IndexedDataset } from '@/domain/types';
+import { trackEvent } from '@/services/telemetry';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 
@@ -28,6 +29,7 @@ export function OnboardingFlow({
 }: OnboardingFlowProps) {
   const hasDataset = dataset.schedule.length > 0;
   const inputRef = useRef<HTMLInputElement>(null);
+  const mountedAtRef = useRef<number>(Date.now());
   const [dragging, setDragging] = useState(false);
   const [busyAction, setBusyAction] = useState<'file' | 'remote' | null>(null);
 
@@ -101,7 +103,8 @@ export function OnboardingFlow({
     if (!file) return;
     setBusyAction('file');
     try {
-      await onImportFile(file);
+      const ok = await onImportFile(file);
+      trackEvent('dataset_import_result', { source: 'excel_upload', success: ok });
     } finally {
       setBusyAction(null);
     }
@@ -110,10 +113,24 @@ export function OnboardingFlow({
   const handleLoadRemote = async () => {
     setBusyAction('remote');
     try {
-      await onLoadRemote();
+      const ok = await onLoadRemote();
+      trackEvent('dataset_import_result', { source: 'remote', success: ok });
     } finally {
       setBusyAction(null);
     }
+  };
+
+  const handlePickClass = (
+    className: string,
+    method: 'direct_search' | 'major_drilldown' | 'single_class_major',
+  ) => {
+    const meta = parseClassMeta(className);
+    trackEvent('onboarding_completed', {
+      method,
+      grade: meta.grade || 'unknown',
+      duration_ms: Math.max(0, Date.now() - mountedAtRef.current),
+    });
+    onSelectClass(className);
   };
 
   return (
@@ -337,7 +354,7 @@ export function OnboardingFlow({
                       <button
                         key={cls.name}
                         type="button"
-                        onClick={() => onSelectClass(cls.name)}
+                        onClick={() => handlePickClass(cls.name, 'major_drilldown')}
                         className="flex flex-col items-start rounded-xl border border-line bg-surface px-3 py-2.5 text-left transition hover:border-brand hover:bg-brand-soft/60 cursor-pointer"
                       >
                         <span className="text-xs font-semibold text-ink">{cls.name}</span>
@@ -355,7 +372,7 @@ export function OnboardingFlow({
                           <button
                             key={cls.name}
                             type="button"
-                            onClick={() => onSelectClass(cls.name)}
+                            onClick={() => handlePickClass(cls.name, 'direct_search')}
                             className="rounded-lg border border-brand-border bg-brand-soft/70 px-2.5 py-1.5 text-xs font-medium text-brand transition hover:bg-brand hover:text-white cursor-pointer"
                           >
                             {cls.name}
@@ -371,7 +388,7 @@ export function OnboardingFlow({
                           type="button"
                           onClick={() => {
                             if (group.classes.length === 1) {
-                              onSelectClass(group.classes[0].name);
+                              handlePickClass(group.classes[0].name, 'single_class_major');
                             } else {
                               setSelectedMajor(group.major);
                             }

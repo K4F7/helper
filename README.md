@@ -24,10 +24,10 @@ pnpm run build    # tsc（前端 + worker）&& vite build -> .cloudflare/output/
 
 ```text
 src/domain/       纯业务规则与状态机（semesterConfig.ts 集中维护学期差异参数）
-src/services/     数据拉取、IndexedDB 缓存、Excel/CSV 解析（xlsx 懒加载）、云同步
+src/services/     数据拉取、IndexedDB 缓存、Excel/CSV 解析（xlsx 懒加载）、云同步、遥测与反馈 Schema
 src/store/        Zustand store 与持久化迁移（storePersistence.ts）
-src/components/   工作台与 catalog/ 子模块
-worker/           Cloudflare Worker（/api/sync/* 走 KV；/courses-*.json 走 R2）
+src/components/   工作台、站内微反馈（FeedbackPopover）与 catalog/ 子模块
+worker/           Cloudflare Worker（/api/sync/* 走 KV；/api/feedback 走 KV+Webhook；/api/s/* 同源反代 PostHog；/courses-*.json 走 R2）
 tests/            Vitest 单元测试与数据集不变量测试
 docs/             规则契约与数据 Schema
 ```
@@ -42,4 +42,7 @@ docs/             规则契约与数据 Schema
   pnpm run dataset:upload
   ```
 
-- **可选环境变量**：`VITE_REMOTE_DATASET_URL`（默认 `/courses-262.json`）。
+- **可选环境变量与遥测配置**：
+  - `VITE_REMOTE_DATASET_URL`：远程课表路径（默认 `/courses-262.json`）。
+  - `VITE_POSTHOG_KEY`：PostHog US 区 Project API Key（`phc_...`）。线上构建可在 GitHub Repository Variables（或 Secrets）中添加 `VITE_POSTHOG_KEY`，本地构建写入 `.env.local`；前端异步加载并通过同源 `/api/s/*` 上报事件与操作录屏（本地 `pnpm dev` 默认静默，需调试时加 `VITE_POSTHOG_ENABLE_DEV=true`）。
+  - `FEEDBACK_WEBHOOK_URL`（可选 Worker Secret）：站内反馈除了写入 `SYNC_KV`（前缀 `feedback:v1:`）及关联 PostHog 录屏外，若希望实时推送到飞书 / 企微 / 钉钉 / Discord / 自定义 Webhook，可执行 `npx wrangler secret put FEEDBACK_WEBHOOK_URL --name course-schedule-helper` 配置。

@@ -2,6 +2,7 @@ import { Check } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/cn';
+import { trackEvent } from '@/services/telemetry';
 
 interface CopyCodeChipProps {
   code: string;
@@ -75,6 +76,9 @@ export function CopyCodeChip({ code, copyValue, className }: CopyCodeChipProps) 
         return;
       }
       setCopied(true);
+      trackEvent('course_code_copied', {
+        has_section_suffix: textToCopy !== code,
+      });
       toast.success(
         textToCopy !== code
           ? `已复制课程代码 ${textToCopy}（选课时核对 ${code}）`

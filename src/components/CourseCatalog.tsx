@@ -35,6 +35,7 @@ import {
 } from '@/domain/selector';
 import { SEMESTER_CONFIG } from '@/domain/semesterConfig';
 import type { BackupTarget, IndexedDataset, PriorProgressPatch, UserState } from '@/domain/types';
+import { sanitizeSearchQueryForEvent, trackEvent } from '@/services/telemetry';
 import { AdminPresetList } from './catalog/AdminPresetList';
 import { CompactSelect } from './catalog/CompactSelect';
 import { CourseRow } from './catalog/CourseRow';
@@ -553,6 +554,47 @@ export const CourseCatalog = memo(function CourseCatalog({
     }
     return dups;
   }, [activeTab, visibleEntries]);
+
+  const lastZeroQuerySigRef = useRef<string>('');
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (activeTab === 'locked' || trimmed.length < 2 || visibleEntries.length > 0) {
+      return;
+    }
+    const sig = `${activeTab}::${includeOverflow ? '1' : '0'}::${trimmed.toLowerCase()}`;
+    if (lastZeroQuerySigRef.current === sig) return;
+    const timer = window.setTimeout(() => {
+      lastZeroQuerySigRef.current = sig;
+      trackEvent('catalog_search_zero_results', {
+        active_tab: activeTab,
+        include_overflow: includeOverflow,
+        query_length: trimmed.length,
+        query_redacted: sanitizeSearchQueryForEvent(trimmed),
+        has_slot_filter: Boolean(activeSlotFilter),
+        has_sub_filters: Boolean(
+          hideConflicts ||
+            hideEarlyEight ||
+            creditFilter !== 'all' ||
+            effectiveExamFilter !== 'all' ||
+            effectiveModuleFilter ||
+            (activeTab === 'online' && onlineFilter !== 'all'),
+        ),
+      });
+    }, 750);
+    return () => window.clearTimeout(timer);
+  }, [
+    activeSlotFilter,
+    activeTab,
+    creditFilter,
+    effectiveExamFilter,
+    effectiveModuleFilter,
+    hideConflicts,
+    hideEarlyEight,
+    includeOverflow,
+    onlineFilter,
+    searchQuery,
+    visibleEntries.length,
+  ]);
 
   const handleToggleExpand = (key: string) => {
     setExpandedKey((prev) => (prev === key ? null : key));

@@ -18,6 +18,7 @@
   "include": [
     "worker",
     ".cloudflare/types/index.d.ts",
+    "src/services/feedbackSchema.ts",
     "src/services/syncSchema.ts",
     "src/domain/constants.ts",
     "src/domain/semesterConfig.ts"
