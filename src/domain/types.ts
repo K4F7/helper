@@ -1,6 +1,6 @@
 import * as z from "zod/mini";
 
-export const ScheduleRowSchema = z.object({
+const ScheduleRowSchema = z.object({
   id: z.union([z.number(), z.string()]),
   offerKey: z.string(),
   code: z.string(),
@@ -36,7 +36,7 @@ export const ScheduleRowSchema = z.object({
   searchText: z.optional(z.string()),
 });
 
-export const GeneralCourseSchema = z.object({
+const GeneralCourseSchema = z.object({
   gid: z.string(),
   sheet: z.optional(z.string()),
   applies: z.optional(z.string()),
@@ -53,12 +53,12 @@ export const GeneralCourseSchema = z.object({
   searchText: z.optional(z.string()),
 });
 
-export const ClassEntrySchema = z.object({
+const ClassEntrySchema = z.object({
   name: z.string(),
   count: z.number(),
 });
 
-export const DatasetMetaSchema = z.object({
+const DatasetMetaSchema = z.object({
   label: z.string(),
   source: z.enum(["empty", "local-excel", "local-json", "remote-json"]),
   updatedAt: z.string(),

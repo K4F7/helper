@@ -46,7 +46,7 @@ export interface SelectionEntry {
   readonly isOverflow?: boolean;
 }
 
-export type SelectionRoundTag = "大一" | "一轮" | "二轮" | "网课" | "辅修";
+type SelectionRoundTag = "大一" | "一轮" | "二轮" | "网课" | "辅修";
 
 export interface SelfPickedEntry extends SelectionEntry {
   readonly primaryId: string;

@@ -10,7 +10,7 @@ import type { useCardMarks } from "../useCardMarks";
 
 export type TeacherBucket = ReturnType<typeof groupOffersByTeacher>[number];
 
-export const DAY_LABELS = ["", "一", "二", "三", "四", "五", "六", "日"];
+const DAY_LABELS = ["", "一", "二", "三", "四", "五", "六", "日"];
 
 export const DAY_NAMES = ["", "周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 
@@ -165,7 +165,7 @@ export const computeBackupFlags = (params: {
   };
 };
 
-export const isDisabledByBackup = (
+const isDisabledByBackup = (
   isLocked: boolean,
   backupFlags: ReturnType<typeof computeBackupFlags>
 ) =>

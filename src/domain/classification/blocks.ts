@@ -189,8 +189,6 @@ export const generalBlock = (course: Pick<GeneralCourse, "block" | "module">) =>
 
 export const blockTitle = (block: string) => (block === "其他" ? "其他课程" : block);
 
-export type BlockScopeMode = "open" | "major" | "class";
-
 const blockScopeMode = (block: string) => {
   if (OPEN_CHOICE_BLOCKS.has(block)) {
     return "open" as const;

@@ -12,8 +12,8 @@ import { createDefaultState, pruneOrphanBackups } from "@/domain/stateHelpers";
 import type { BackupTarget, DoneCourse, UserState } from "@/domain/types";
 
 export const LEGACY_CAP26_KEY = `${STORAGE_KEY}:cap26-migrated`;
-export const LEGACY_STRICT_SCOPE_KEY = `${STORAGE_KEY}:strict-class-scope-v1`;
-export const LEGACY_PRIOR_PROGRESS_KEY = `${STORAGE_KEY}:prior-progress`;
+const LEGACY_STRICT_SCOPE_KEY = `${STORAGE_KEY}:strict-class-scope-v1`;
+const LEGACY_PRIOR_PROGRESS_KEY = `${STORAGE_KEY}:prior-progress`;
 export const STORE_VERSION = 2;
 
 const NumberSchema = z.number();
@@ -95,7 +95,7 @@ const clampUnknownCredit = (raw: LooseUserState["priorExternalOnlineCredits"], m
   return clampCredits(Number(parsed.data), max);
 };
 
-export const parseCreditRecord = (raw: LooseUserState["req"]) => {
+const parseCreditRecord = (raw: LooseUserState["req"]) => {
   const out: Record<string, number> = {};
   const parsed = UnknownRecordSchema.safeParse(raw);
 
@@ -165,7 +165,7 @@ export const applyCreditRecordPatch = (
   return next;
 };
 
-export const strArr = (raw: LooseUserState["lockedKeys"]) => {
+const strArr = (raw: LooseUserState["lockedKeys"]) => {
   const out: string[] = [];
   const parsed = UnknownArraySchema.safeParse(raw);
 

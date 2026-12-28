@@ -192,14 +192,7 @@ export const findPairedAdminCourse = (
   };
 };
 
-/**
- * 通用配套教学班查找（同时适用于行政预选换班与自选/重修选课）：
- * 为已选教学班查找对应的理论/实践配套教学班（需满足同合班或同班号+同教师）。
- */
-export const findMatchingPairedOffering = (
-  dataset: IndexedDataset,
-  chosenOffer: CourseOffering
-) => {
+const findMatchingPairedOffering = (dataset: IndexedDataset, chosenOffer: CourseOffering) => {
   const chosenId = courseIdentity(chosenOffer);
   const chosenIsPractice = isPracticeCourseName(chosenOffer.name);
   const chosenTokens = new Set(offerClassTokens(chosenOffer));

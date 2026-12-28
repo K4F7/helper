@@ -19,7 +19,7 @@ const SyncCreditRecordSchema = z
   )
   .check(z.refine((obj) => Object.keys(obj).length <= 32, "Too many credit entries"));
 
-export const SyncStateSnapshotSchema = z.object({
+const SyncStateSnapshotSchema = z.object({
   week: z.int().check(z.minimum(1), z.maximum(20)),
   creditLimit: z.number().check(z.minimum(0), z.maximum(60)),
   currentClass: z.string().check(z.maxLength(80)),

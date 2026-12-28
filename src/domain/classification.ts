@@ -6,7 +6,6 @@ export {
   normalizeBlocks,
   rowBlock,
 } from "./classification/blocks";
-export type { BlockScopeMode } from "./classification/blocks";
 export {
   dimensionShortLabel,
   ELECTIVE_DIMENSION_OPTIONS,
@@ -21,7 +20,6 @@ export {
   ROUND1_DIMENSION_OPTIONS,
   stripOnlinePlatformSuffix,
 } from "./classification/codes";
-export type { ElectiveDimensionOption, ExternalOnlinePlatform } from "./classification/codes";
 export {
   buildEquivalentDupMap,
   examLabel,
@@ -42,5 +40,4 @@ export {
   isPublicForeignLangElectiveRow,
   isRequiredAutoCourse,
   isRequiredCourse,
-  stripCourseTagFlags,
 } from "./classification/rows";

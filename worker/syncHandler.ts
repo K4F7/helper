@@ -19,7 +19,7 @@ const KV_KEY_PREFIX = "sync:v1:";
 
 export { RATE_LIMIT_WINDOW_SECONDS as SYNC_RATE_LIMIT_WINDOW_SECONDS } from "./httpUtils";
 
-export { JSON_HEADERS, jsonResponse } from "./httpUtils";
+export { jsonResponse } from "./httpUtils";
 
 const corruptedRecordResponse = (reason: "invalid_json" | "schema_mismatch", keyHash: string) => {
   console.error(

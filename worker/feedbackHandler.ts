@@ -25,7 +25,7 @@ export interface FeedbackKvStore {
   put: (key: string, value: string, options?: { expirationTtl?: number }) => Promise<void>;
 }
 
-export interface FeedbackExecutionContext {
+interface FeedbackExecutionContext {
   waitUntil: (promise: Promise<unknown>) => void;
 }
 
@@ -39,7 +39,7 @@ export interface FeedbackHandlerOptions {
 const categoryLabelOf = (category: FeedbackCategory) =>
   FEEDBACK_CATEGORY_OPTIONS.find((item) => item.value === category)?.label ?? category;
 
-export const formatFeedbackNotificationText = (record: StoredFeedbackRecord) => {
+const formatFeedbackNotificationText = (record: StoredFeedbackRecord) => {
   const lines: string[] = [`【课表助手反馈】${categoryLabelOf(record.category)}`, record.message];
 
   if (record.contact !== undefined && record.contact.length > 0) {
@@ -83,7 +83,7 @@ export const formatFeedbackNotificationText = (record: StoredFeedbackRecord) => 
   return lines.join("\n");
 };
 
-export type WebhookPayload =
+type WebhookPayload =
   | { readonly msg_type: "text"; readonly content: { readonly text: string } }
   | {
       readonly msgtype: "text";

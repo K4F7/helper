@@ -1,5 +1,4 @@
 export { classifyClassCohort, getCohortPolicy } from "./cohortPolicy";
-export type { CohortKind, CohortPolicy } from "./cohortPolicy";
 export {
   dropCourseFrom,
   dropRowIdsForCourse,
@@ -8,13 +7,10 @@ export {
 } from "./selector/conflicts";
 export {
   activeClassQuery,
-  activeGradeQuery,
-  activeMajorQuery,
   buildIndexedDataset,
   isFreshmanRegularUndergradClass,
   isYukeClass,
   normalizePhantomClassName,
-  rowMatchesActiveClass,
   weekOK,
 } from "./selector/dataset";
 export { applyAddBackup, applyRemoveBackup, applyUndo } from "./selector/historyActions";
@@ -33,16 +29,12 @@ export {
   pendingOfferKeys,
   resolveClassInput,
   selectedStats,
-  teachingClassRows,
 } from "./selector/queries";
 export { reconcileStateForDataset } from "./selector/reconcile";
 export {
   adminPresetCourseIds,
   keysForClass,
   offerAllowedForActiveClass,
-  requiredPendingKeysForClass,
-  rowAllowedForActiveClass,
-  rowMatchesActiveScope,
   rowMatchesMajorOverflow,
   rowsForOfferingMajorOverflow,
   rowsForOfferingScoped,
@@ -53,7 +45,6 @@ export {
   selectedGeneral,
   selectedOfferings,
   selectedRows,
-  visibleRows,
 } from "./selector/selection";
 export {
   applyAddKey,

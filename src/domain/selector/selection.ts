@@ -1,7 +1,7 @@
 import { isPhysicalCampusRow } from "../classification";
 import { baseMajorName, parseClassMeta } from "../classMatch";
 import type { CourseOffering, IndexedDataset, IndexedScheduleRow, UserState } from "../types";
-import { activeClassQuery, firstNonEmptyOptional, weekOK } from "./dataset";
+import { activeClassQuery, firstNonEmptyOptional } from "./dataset";
 import { getCampusInferenceMaps, getRowByIdMap } from "./indexes";
 
 export const selectedOfferings = (dataset: IndexedDataset, state: UserState) =>
@@ -61,10 +61,7 @@ export const selectedGeneral = (dataset: IndexedDataset, state: UserState) => {
   return dataset.general.filter((g) => set.has(g.gid));
 };
 
-export const visibleRows = (dataset: IndexedDataset, state: UserState) =>
-  selectedRows(dataset, state).filter((r) => weekOK(r, state.week));
-
-export const selectedPrimaryCampus = (dataset: IndexedDataset, state: UserState) => {
+const selectedPrimaryCampus = (dataset: IndexedDataset, state: UserState) => {
   const physicalRows = selectedRows(dataset, state).filter(isPhysicalCampusRow);
 
   if (!physicalRows.length) {

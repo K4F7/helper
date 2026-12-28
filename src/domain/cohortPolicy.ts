@@ -1,7 +1,7 @@
 import { parseClassMeta } from "./classMatch";
 import { SEMESTER_CONFIG } from "./semesterConfig";
 
-export type CohortKind =
+type CohortKind =
   | "regular_undergrad"
   | "regular_freshman"
   | "zhuanshengben"

@@ -16,7 +16,7 @@ export const courseIdentity = (
   course: { readonly code?: string; readonly name?: string } | undefined
 ) => [(course?.code ?? "").trim(), (course?.name ?? "").trim()].join("|");
 
-export const teachingClassRawKey = (row: ScheduleRow) =>
+const teachingClassRawKey = (row: ScheduleRow) =>
   firstNonEmpty(row.classGroup, row.classCode, row.offerKey).trim();
 
 export const teachingClassKey = (row: ScheduleRow) => {

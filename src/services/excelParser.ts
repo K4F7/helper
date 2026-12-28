@@ -5,7 +5,6 @@ import { err, ok } from "./errors";
 import { parseWorkbookToDataset } from "./excelWorkbook";
 
 export { expandWeeks, parseTimePlaceSessions } from "./excelTimeParser";
-export type { ParsedSession } from "./excelTimeParser";
 export { parseWorkbookToDataset } from "./excelWorkbook";
 
 const BOM_RE = /^\uFEFF/u;

@@ -19,8 +19,6 @@ export const isSchoolMoocCode = (code: string | undefined) => (code ?? "").trim(
 export const isExternalOnlineCode = (code: string | undefined) =>
   (code ?? "").trim().startsWith("16");
 
-export type ExternalOnlinePlatform = "erya" | "zhihuishu" | "";
-
 export const externalPlatformOf = (code: string | undefined, name: string | undefined) => {
   if (!isExternalOnlineCode(code)) {
     return "" as const;

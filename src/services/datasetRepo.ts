@@ -104,7 +104,7 @@ const idbDelete = async (key: string) => {
   }
 };
 
-export const loadLocalDataset = async () => {
+const loadLocalDataset = async () => {
   let raw: unknown;
 
   try {

@@ -1,0 +1,89 @@
+import { expect, test } from "@playwright/test";
+
+const SMOKE_DATASET = {
+  blocks: ["专业教育课"],
+  classes: [{ name: "计科241", count: 1 }],
+  schedule: [
+    {
+      id: 1,
+      offerKey: "1001001-001",
+      code: "1001001",
+      name: "数据结构",
+      credit: 3,
+      teacher: "张老师",
+      category: "必修",
+      block: "专业教育课",
+      type: "必修",
+      classGroup: "计科241",
+      mainClass: "计科241",
+      adminClass: "计科241",
+      classText: "计科241",
+      weeksRaw: "1-16",
+      weeks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+      periodRaw: "1-2",
+      weekday: 1,
+      start: 1,
+      end: 2,
+      place: "蛟桥N101",
+      campus: "蛟桥",
+    },
+  ],
+  generalCourses: [],
+  meta: {
+    label: "smoke-stub",
+    source: "remote-json",
+    updatedAt: "2026-12-29T00:00:00Z",
+  },
+};
+
+test("loads workspace and opens lazy SetupDialog without runtime errors", async ({ page }) => {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+
+  page.on("pageerror", (error) => {
+    pageErrors.push(error.message);
+  });
+
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      consoleErrors.push(message.text());
+    }
+  });
+
+  await page.route("**/courses-*.json", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json; charset=utf-8",
+      body: JSON.stringify(SMOKE_DATASET),
+    });
+  });
+
+  await page.route("**/ingest/**", async (route) => {
+    await route.fulfill({ status: 204, body: "" });
+  });
+
+  await page.route("**/api/sync/**", async (route) => {
+    await route.fulfill({
+      status: 404,
+      contentType: "application/json; charset=utf-8",
+      body: JSON.stringify({ ok: false, error: "not_found" }),
+    });
+  });
+
+  await page.goto("/");
+
+  await page.getByRole("button", { name: /使用内置预排课表/u }).click();
+
+  await expect(page.getByRole("heading", { name: "选择年级与专业" })).toBeVisible();
+  await page.getByRole("button", { name: /计科/u }).first().click();
+
+  const classSwitchButton = page.getByRole("button", { name: /计科241/u }).first();
+  await expect(classSwitchButton).toBeVisible();
+  await classSwitchButton.click();
+
+  await expect(page.getByRole("button", { name: "切换年级/班级" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "课表文件" })).toBeVisible();
+
+  expect(pageErrors).toStrictEqual([]);
+  expect(consoleErrors).toStrictEqual([]);
+});

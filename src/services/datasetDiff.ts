@@ -22,7 +22,7 @@ export interface OfferingDigest {
   readonly scheduleSummary: string;
 }
 
-export interface ModifiedOfferingDiff {
+interface ModifiedOfferingDiff {
   readonly offerKey: string;
   readonly code: string;
   readonly classCode: string;

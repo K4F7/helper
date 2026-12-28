@@ -18,3 +18,5 @@ public/courses-*.json
 .env*
 !.env.example
 .cloudflare/
+test-results/
+playwright-report/

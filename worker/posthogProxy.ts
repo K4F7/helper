@@ -1,10 +1,6 @@
 import { jsonResponse } from "./httpUtils";
 
-/**
- * Neutral first-party path prefix matching `/api/*` in `cloudflare.config.ts`.
- * Avoids adblock filter keywords (`/analytics`, `/telemetry`, `/posthog`, `/ingest`, `/track`).
- */
-export const POSTHOG_PROXY_PREFIX = "/api/s";
+const POSTHOG_PROXY_PREFIX = "/api/s";
 export const POSTHOG_API_HOST = "us.i.posthog.com";
 export const POSTHOG_ASSETS_HOST = "us-assets.i.posthog.com";
 export const POSTHOG_MAX_PROXY_BYTES = 5 * 1024 * 1024;

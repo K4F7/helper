@@ -1,4 +1,4 @@
-export const PRELOAD_RELOAD_STORAGE_KEY = "course-helper-preload-reload-at";
+const PRELOAD_RELOAD_STORAGE_KEY = "course-helper-preload-reload-at";
 export const PRELOAD_RELOAD_COOLDOWN_MS = 15_000;
 
 /**

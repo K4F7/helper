@@ -2,7 +2,7 @@ import { ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 
-export interface CompactSelectOption<T extends string> {
+interface CompactSelectOption<T extends string> {
   readonly value: T;
   readonly label: string;
   readonly displayLabel?: string;

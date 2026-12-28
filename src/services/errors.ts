@@ -1,23 +1,23 @@
-export interface ExcelParseError {
+interface ExcelParseError {
   readonly kind: "ExcelParseError";
   readonly message: string;
   readonly cause?: unknown;
 }
 
-export interface DatasetStorageError {
+interface DatasetStorageError {
   readonly kind: "DatasetStorageError";
   readonly message: string;
   readonly cause?: unknown;
 }
 
-export interface RemoteDatasetError {
+interface RemoteDatasetError {
   readonly kind: "RemoteDatasetError";
   readonly message: string;
   readonly status?: number;
   readonly cause?: unknown;
 }
 
-export type AppError = ExcelParseError | DatasetStorageError | RemoteDatasetError;
+type AppError = ExcelParseError | DatasetStorageError | RemoteDatasetError;
 
 export type Result<T, E = AppError> =
   | { readonly ok: true; readonly data: T }

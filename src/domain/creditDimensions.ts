@@ -21,16 +21,6 @@ import {
 } from "./selector";
 import type { CourseOffering, IndexedDataset, UserState } from "./types";
 
-export type CreditLedgerBucket =
-  | {
-      readonly kind: "dimension";
-      readonly block: string;
-      readonly short: string;
-    }
-  | { readonly kind: "required_pe" }
-  | { readonly kind: "open_general" }
-  | { readonly kind: "cross_major_minor" };
-
 const ELECTIVE_BLOCK_SET = new Set(ELECTIVE_DIMENSION_OPTIONS.map((d) => d.block));
 
 const GENERAL_MODULE_SET = new Set(GENERAL_MODULE_OPTIONS.map((m) => m.block));
@@ -69,15 +59,8 @@ const resolveEffectiveBlock = (
   return defaultBlock === "" ? offering.block : defaultBlock;
 };
 
-/**
- * 解析一门已选课程在当前学生培养方案下的学分对账归属（方案 A，严格防串账）：
- * 1. 辅修专班 → `cross_major_minor`（绝不串入 7 项选修维度）；
- * 2. 大一国安（含误标「选修课」的 16 行）、体育、纯必修 → `required_pe`；
- * 3. 同课异类（附件 6 问题 3）：若本班直开范围存在同 `courseIdentity` 教学班，优先按本班该课维度认定；
- * 4. 跨专业选修（既非本班直开也非同年级同专业捡漏的专业选修/学科开放）→ `cross_major_minor`；
- * 5. 非通识四模块的 `公共任选课`（含 20 门非四模块校级慕课、29 门线下公选）→ `open_general`。
- */
-export const resolveOfferingCreditBucket = (
+// RULE: See docs/rules-262.md — credit-ledger anti-cross-counting bucket mapping.
+const resolveOfferingCreditBucket = (
   dataset: IndexedDataset,
   state: UserState,
   offering: CourseOffering,

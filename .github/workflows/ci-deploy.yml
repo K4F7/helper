@@ -42,6 +42,9 @@ jobs:
       - name: Dependency Boundaries (dependency-cruiser)
         run: pnpm run deps:check
 
+      - name: Unused Exports & Dependencies (knip)
+        run: pnpm run knip
+
       - name: Test (Vitest)
         run: pnpm test
 
@@ -49,6 +52,15 @@ jobs:
         env:
           VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY || secrets.VITE_POSTHOG_KEY }}
         run: pnpm run build
+
+      - name: Bundle Budget Check
+        run: pnpm run budget:check
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Smoke E2E (Playwright)
+        run: pnpm run test:e2e
 
       - name: Validate deployment artifact (dry run)
         run: pnpm exec cf deploy --prebuilt --dry-run

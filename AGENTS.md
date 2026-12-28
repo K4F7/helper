@@ -12,7 +12,7 @@
 Every code or rule change is complete only when all checks pass:
 
 ```bash
-pnpm test && pnpm run check && pnpm run deps:check && pnpm run build
+pnpm test && pnpm run check && pnpm run deps:check && pnpm run knip && pnpm run build && pnpm run budget:check && pnpm run test:e2e
 ```
 
 `pnpm test` includes real-dataset invariant tests (`tests/datasetInvariants.test.ts`) whenever `public/courses-262.json` is present.

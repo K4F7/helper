@@ -4,10 +4,10 @@ import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export const TooltipProvider = TooltipPrimitive.Provider;
-export const Tooltip = TooltipPrimitive.Root;
-export const TooltipTrigger = TooltipPrimitive.Trigger;
+const Tooltip = TooltipPrimitive.Root;
+const TooltipTrigger = TooltipPrimitive.Trigger;
 
-export const TooltipContent = ({
+const TooltipContent = ({
   className,
   sideOffset = 5,
   collisionPadding = 10,

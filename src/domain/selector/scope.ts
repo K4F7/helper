@@ -164,16 +164,8 @@ export const unlockedAdminCourseIds = (dataset: IndexedDataset, state: UserState
   return unlocked;
 };
 
-/**
- * 课程作用域过滤：
- * - 排除漏标「辅修班」的跨专业辅修必修课；
- * - 26 级大一隐藏已预置分班的《体育2》；
- * - 16* 外校网课全校开放；
- * - 线下「公共课/任选课」（第二轮通识公选）面向本校区开放；
- * - 15* 校级慕课按合班占位班反推所属校区，保留与用户主校区一致的班号；
- * - 其余课程（专业选修、学科开放、公共外语选修、体育、必修）严格按本班「合班信息」精确匹配（已解锁行政预选换班除外）。
- */
-export const rowMatchesActiveScope = (
+// RULE: See docs/rules-262.md — class-scope, campus, freshman, and minor filtering.
+const rowMatchesActiveScope = (
   dataset: IndexedDataset,
   row: ScheduleRow,
   state: UserState,

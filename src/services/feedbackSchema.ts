@@ -3,7 +3,7 @@ import * as z from "zod/mini";
 export const FEEDBACK_MAX_BYTES = 8192;
 export const FEEDBACK_TTL_SECONDS = 60 * 60 * 24 * 400;
 
-export const FEEDBACK_CATEGORY_VALUES = [
+const FEEDBACK_CATEGORY_VALUES = [
   "ux",
   "missing_course",
   "rule_confusion",
@@ -49,7 +49,7 @@ export const FEEDBACK_CATEGORY_OPTIONS: readonly FeedbackCategoryOption[] = [
   },
 ] as const;
 
-export const FeedbackWorkflowTabSchema = z.enum(["locked", "round1", "round2", "online", "retake"]);
+const FeedbackWorkflowTabSchema = z.enum(["locked", "round1", "round2", "online", "retake"]);
 
 export const FeedbackContextSchema = z.object({
   activeTab: z.optional(FeedbackWorkflowTabSchema),

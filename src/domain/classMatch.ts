@@ -1,8 +1,8 @@
 import { norm, queryTokens } from "./format";
 import type { ScheduleRow } from "./types";
 
-export const PHANTOM_DASH_ZERO_CLASS_RE = /^(?<base>.+\d{2,4})[-－]0$/u;
-export const PHANTOM_DASH_DIGIT_CLASS_RE = /^(?<base>.+\d{2,4})[-－]\d+$/u;
+const PHANTOM_DASH_ZERO_CLASS_RE = /^(?<base>.+\d{2,4})[-－]0$/u;
+const PHANTOM_DASH_DIGIT_CLASS_RE = /^(?<base>.+\d{2,4})[-－]\d+$/u;
 
 const LEAD_CLASS_META_RE = /^(?<grade>\d{2})(?<major>.+?)(?:[A-Z]+\d+班|\d+班)$/u;
 
@@ -34,8 +34,7 @@ export const phantomDashZeroBase = (className: string | undefined) => {
   return extractTrimmedBase(PHANTOM_DASH_ZERO_CLASS_RE.exec(trimmed));
 };
 
-/** 提取排课表占位班号尾部带 `-数字` 的基班名（如 `网络空间安全231-1` -> `网络空间安全231`） */
-export const phantomDashDigitBase = (className: string | undefined) => {
+const phantomDashDigitBase = (className: string | undefined) => {
   const trimmed = (className ?? "").trim();
 
   return extractTrimmedBase(PHANTOM_DASH_DIGIT_CLASS_RE.exec(trimmed));
@@ -130,24 +129,10 @@ export const collectPhantomClassMap = (
   return candidateBases;
 };
 
-export const classFieldMatches = (text: string | undefined, query: string) => {
-  const target = norm(query);
-
-  if (!target) {
-    return false;
-  }
-
-  const raw = text ?? "";
-
-  const tokens = raw.split(CLASS_SPLIT_RE).map(norm).filter(Boolean);
-
-  return tokens.includes(target) || norm(raw) === target;
-};
-
 export const classSearchNorm = (text: string) =>
   norm(text).replaceAll(/[()（）[\]【】{}《》<>·._\-－—]/gu, "");
 
-export const isSubsequence = (needle: string, hay: string) => {
+const isSubsequence = (needle: string, hay: string) => {
   let i = 0;
 
   for (const ch of hay) {
@@ -163,7 +148,7 @@ export const isSubsequence = (needle: string, hay: string) => {
   return !needle.length;
 };
 
-export const classContainsLoose = (hay: string, needle: string) =>
+const classContainsLoose = (hay: string, needle: string) =>
   hay.includes(needle) || isSubsequence(needle, hay);
 
 export const classMatchesSearch = (name: string, query: string) => {
@@ -235,11 +220,7 @@ export const classMajorToken = (text: string) => parseClassMeta(text).major;
 
 export const classGradeToken = (text: string) => parseClassMeta(text).grade;
 
-export const classFieldGradeMajorMatches = (
-  text: string | undefined,
-  major: string,
-  grade: string
-) => {
+const classFieldGradeMajorMatches = (text: string | undefined, major: string, grade: string) => {
   const targetMajor = norm(major);
 
   if (!targetMajor) {
@@ -268,7 +249,7 @@ export const classFieldGradeMajorMatches = (
   });
 };
 
-export const rowClassBlob = (row: ScheduleRow) =>
+const rowClassBlob = (row: ScheduleRow) =>
   [row.classText, row.adminClass, row.groupName, row.mainClass, row.className, row.classGroup]
     .map((x) => x ?? "")
     .join(" ");

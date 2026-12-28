@@ -2,7 +2,7 @@ import type { SyncEnvelope } from "../src/services/syncSchema";
 
 export const RATE_LIMIT_WINDOW_SECONDS = 60;
 
-export const JSON_HEADERS = {
+const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",

@@ -1,7 +1,7 @@
 import * as z from "zod/mini";
 
-export const POSTHOG_UI_HOST = "https://us.posthog.com";
-export const POSTHOG_PROXY_PATH = "/api/s";
+const POSTHOG_UI_HOST = "https://us.posthog.com";
+const POSTHOG_PROXY_PATH = "/api/s";
 export const QUICK_REVERT_WINDOW_MS = 12_000;
 const MAX_QUEUED_EVENTS = 32;
 
@@ -31,7 +31,7 @@ export type TelemetryFeatureName =
 
 export type TelemetryProperties = Record<string, string | number | boolean | null | undefined>;
 
-export interface TelemetrySessionMeta {
+interface TelemetrySessionMeta {
   sessionId?: string;
   distinctId?: string;
 }

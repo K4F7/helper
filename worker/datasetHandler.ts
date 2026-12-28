@@ -4,7 +4,7 @@ const DATASET_PATH_RE = /^\/(?<key>courses-[a-zA-Z0-9._-]+\.json)$/u;
 
 const DATASET_CACHE_CONTROL = "public, max-age=0, must-revalidate";
 
-export interface DatasetBucketObject {
+interface DatasetBucketObject {
   readonly httpEtag: string;
   readonly body?: ReadableStream | null;
 }
