@@ -1,27 +1,29 @@
-import { Bug, ExternalLink, Loader2, Mail, Send } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { toast } from 'sonner';
-import type { WorkflowTab } from '@/domain/candidates';
-import { parseClassMeta } from '@/domain/classMatch';
-import { fmtCredit } from '@/domain/format';
-import { primaryCampusForState } from '@/domain/selector';
-import type { IndexedDataset, UserState } from '@/domain/types';
+import { Bug, ExternalLink, Loader2, Mail, Send } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+
+import type { WorkflowTab } from "@/domain/candidates";
+import { parseClassMeta } from "@/domain/classMatch";
+import { fmtCredit } from "@/domain/format";
+import { primaryCampusForState } from "@/domain/selector";
+import type { IndexedDataset, UserState } from "@/domain/types";
 import {
   FEEDBACK_CATEGORY_OPTIONS,
   type FeedbackCategory,
   type FeedbackSubmission,
-} from '@/services/feedbackSchema';
-import { getTelemetrySessionMeta, trackEvent } from '@/services/telemetry';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
+} from "@/services/feedbackSchema";
+import { getTelemetrySessionMeta, trackEvent } from "@/services/telemetry";
+
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
 const TAB_LABELS: Readonly<Record<WorkflowTab, string>> = {
-  locked: '行政预选',
-  round1: '培养方案课',
-  round2: '通识选修',
-  online: '网课',
-  retake: '跨专业/重修/辅修',
+  locked: "行政预选",
+  round1: "培养方案课",
+  round2: "通识选修",
+  online: "网课",
+  retake: "跨专业/重修/辅修",
 };
 
 interface FeedbackPopoverProps {
@@ -42,14 +44,20 @@ export function FeedbackPopover({
   triggerClassName,
 }: FeedbackPopoverProps) {
   const [open, setOpen] = useState(false);
-  const [category, setCategory] = useState<FeedbackCategory>('ux');
-  const [message, setMessage] = useState('');
-  const [contact, setContact] = useState('');
+  const [category, setCategory] = useState<FeedbackCategory>("ux");
+  const [message, setMessage] = useState("");
+  const [contact, setContact] = useState("");
   const [attachContext, setAttachContext] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
-  const classMeta = useMemo(() => parseClassMeta(state.currentClass), [state.currentClass]);
-  const campus = useMemo(() => primaryCampusForState(dataset, state), [dataset, state]);
+  const classMeta = useMemo(
+    () => parseClassMeta(state.currentClass),
+    [state.currentClass]
+  );
+  const campus = useMemo(
+    () => primaryCampusForState(dataset, state),
+    [dataset, state]
+  );
 
   const activeCategoryMeta =
     FEEDBACK_CATEGORY_OPTIONS.find((item) => item.value === category) ??
@@ -60,12 +68,12 @@ export function FeedbackPopover({
     if (state.currentClass) parts.push(state.currentClass);
     if (activeTab) parts.push(TAB_LABELS[activeTab]);
     parts.push(`${fmtCredit(totalCredits)}分`);
-    return parts.join(' · ');
+    return parts.join(" · ");
   }, [activeTab, state.currentClass, totalCredits]);
 
   const canSubmit = message.trim().length >= 2 && !submitting;
 
-  const handleSubmit = async (e?: React.FormEvent) => {
+  const handleSubmit = async (e?: React.SyntheticEvent<HTMLFormElement>) => {
     e?.preventDefault();
     const trimmedMessage = message.trim();
     if (trimmedMessage.length < 2 || submitting) return;
@@ -74,61 +82,76 @@ export function FeedbackPopover({
     try {
       const sessionMeta = getTelemetrySessionMeta();
       const viewport =
-        typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : undefined;
-      const touch = typeof navigator !== 'undefined' ? navigator.maxTouchPoints > 0 : undefined;
+        typeof window !== "undefined"
+          ? `${window.innerWidth}x${window.innerHeight}`
+          : undefined;
+      const touch =
+        typeof navigator !== "undefined"
+          ? navigator.maxTouchPoints > 0
+          : undefined;
 
       const payload: FeedbackSubmission = {
         category,
         message: trimmedMessage,
         ...(contact.trim() ? { contact: contact.trim() } : {}),
-        ...(sessionMeta.sessionId ? { posthogSessionId: sessionMeta.sessionId } : {}),
-        ...(sessionMeta.distinctId ? { posthogDistinctId: sessionMeta.distinctId } : {}),
+        ...(sessionMeta.sessionId
+          ? { posthogSessionId: sessionMeta.sessionId }
+          : {}),
+        ...(sessionMeta.distinctId
+          ? { posthogDistinctId: sessionMeta.distinctId }
+          : {}),
         ...(attachContext
           ? {
               context: {
                 ...(activeTab ? { activeTab } : {}),
                 ...(classMeta.grade ? { grade: classMeta.grade } : {}),
-                ...(state.currentClass ? { currentClass: state.currentClass } : {}),
+                ...(state.currentClass
+                  ? { currentClass: state.currentClass }
+                  : {}),
                 ...(campus ? { campus } : {}),
-                selectedCount: state.selectedKeys.length + state.selectedMooc.length,
+                selectedCount:
+                  state.selectedKeys.length + state.selectedMooc.length,
                 totalCredits: Number(totalCredits.toFixed(2)),
                 includeOverflow,
                 ...(viewport ? { viewport } : {}),
                 ...(touch !== undefined ? { touch } : {}),
-                appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : undefined,
+                appVersion:
+                  typeof __APP_VERSION__ === "string"
+                    ? __APP_VERSION__
+                    : undefined,
               },
             }
           : {}),
       };
 
-      const response = await fetch('/api/feedback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
       if (response.status === 429) {
-        toast.error('提交太频繁，请稍后再试');
+        toast.error("提交太频繁，请稍后再试");
         return;
       }
       if (!response.ok) {
-        toast.error('发送失败，请稍后重试或通过下方邮件反馈');
+        toast.error("发送失败，请稍后重试或通过下方邮件反馈");
         return;
       }
 
-      trackEvent('feedback_submitted', {
+      trackEvent("feedback_submitted", {
         category,
         has_contact: Boolean(contact.trim()),
         include_context: attachContext,
-        active_tab: activeTab ?? 'unknown',
-        grade: classMeta.grade || 'unknown',
+        active_tab: activeTab ?? "unknown",
+        grade: classMeta.grade || "unknown",
       });
 
-      toast.success('感谢反馈！我们已收到你的建议');
-      setMessage('');
+      toast.success("感谢反馈！我们已收到你的建议");
+      setMessage("");
       setOpen(false);
     } catch {
-      toast.error('网络异常，也可通过下方邮件或 GitHub 反馈');
+      toast.error("网络异常，也可通过下方邮件或 GitHub 反馈");
     } finally {
       setSubmitting(false);
     }
@@ -147,11 +170,14 @@ export function FeedbackPopover({
           <span>反馈</span>
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[340px] max-w-[calc(100vw-24px)] p-3">
+      <PopoverContent
+        align="end"
+        className="w-[340px] max-w-[calc(100vw-24px)] p-3"
+      >
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-2.5">
           <div>
-            <div className="text-xs font-semibold text-ink">体验反馈与建议</div>
-            <p className="mt-0.5 text-[11px] text-muted">
+            <div className="text-ink text-xs font-semibold">体验反馈与建议</div>
+            <p className="text-muted mt-0.5 text-[11px]">
               哪里不好用或找不到课？直接发给我们，无需登录
             </p>
           </div>
@@ -164,10 +190,10 @@ export function FeedbackPopover({
                   key={opt.value}
                   type="button"
                   onClick={() => setCategory(opt.value)}
-                  className={`rounded-md border px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
+                  className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-medium transition ${
                     active
-                      ? 'border-brand bg-brand-soft font-semibold text-brand'
-                      : 'border-line bg-subtle/60 text-muted hover:border-brand/50 hover:text-ink'
+                      ? "border-brand bg-brand-soft text-brand font-semibold"
+                      : "border-line bg-subtle/60 text-muted hover:border-brand/50 hover:text-ink"
                   }`}
                 >
                   {opt.label}
@@ -182,13 +208,13 @@ export function FeedbackPopover({
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && canSubmit) {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canSubmit) {
                 e.preventDefault();
                 void handleSubmit();
               }
             }}
             placeholder={activeCategoryMeta.placeholder}
-            className="w-full resize-none rounded-lg border border-line bg-surface px-2.5 py-2 text-xs leading-relaxed text-ink placeholder:text-muted/80 outline-none transition focus:border-brand"
+            className="border-line bg-surface text-ink placeholder:text-muted/80 focus:border-brand w-full resize-none rounded-lg border px-2.5 py-2 text-xs leading-relaxed transition outline-none"
           />
 
           <Input
@@ -200,12 +226,12 @@ export function FeedbackPopover({
             className="h-7 text-[11px]"
           />
 
-          <label className="flex items-start gap-1.5 text-[11px] leading-snug text-muted cursor-pointer select-none">
+          <label className="text-muted flex cursor-pointer items-start gap-1.5 text-[11px] leading-snug select-none">
             <input
               type="checkbox"
               checked={attachContext}
               onChange={(e) => setAttachContext(e.target.checked)}
-              className="mt-0.5 rounded border-line accent-brand"
+              className="border-line accent-brand mt-0.5 rounded"
             />
             <span className="min-w-0 truncate" title={contextSummary}>
               附带当前状态（{contextSummary}）以便排查
@@ -233,19 +259,19 @@ export function FeedbackPopover({
           </Button>
         </form>
 
-        <div className="mt-2.5 flex items-center justify-between border-t border-line/70 pt-2 text-[11px] text-muted">
+        <div className="border-line/70 text-muted mt-2.5 flex items-center justify-between border-t pt-2 text-[11px]">
           <a
             href="https://github.com/K4F7/helper/issues/new"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 transition hover:text-brand"
+            className="hover:text-brand inline-flex items-center gap-1 transition"
           >
             <ExternalLink className="h-3 w-3" />
             GitHub Issue
           </a>
           <a
             href="mailto:1901603866@qq.com?subject=课表助手问题反馈"
-            className="inline-flex items-center gap-1 transition hover:text-brand"
+            className="hover:text-brand inline-flex items-center gap-1 transition"
           >
             <Mail className="h-3 w-3" />
             1901603866@qq.com

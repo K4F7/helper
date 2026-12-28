@@ -2,16 +2,20 @@
   "name": "course-schedule-helper",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
   "description": "课表助手：React 19 + TypeScript + Zod + Tailwind v4（支持浏览器端 Excel 导入与云端 JSON 混合托管）",
+  "type": "module",
   "scripts": {
     "postinstall": "node scripts/ensure-lockfile-integrity.mjs",
-    "dev": "vite",
-    "build": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit && vite build",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
-    "test": "vitest run",
-    "lint": "biome check .",
+    "dev": "vp dev",
+    "build": "pnpm run typecheck && vp build",
+    "preview": "vp preview",
+    "types:worker": "cf workers types",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "test": "vp test run",
+    "check": "vp check",
+    "fix": "vp check --fix",
+    "lint": "vp lint",
+    "deps:check": "depcruise src worker scripts tests --config .dependency-cruiser.mjs",
     "deploy": "pnpm build && cf deploy --prebuilt",
     "dataset:build": "node scripts/build-dataset.mjs",
     "dataset:upload": "cf r2 objects put courses-262.json --bucket-name course-schedule-assets --file public/courses-262.json --content-type \"application/json; charset=utf-8\""
@@ -32,16 +36,22 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.12",
     "@cloudflare/vite-plugin": "^2.2.3",
-    "@tailwindcss/vite": "^4.1.7",
+    "@interfere/landmines": "^0.5.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.1.5",
     "@types/react-dom": "^19.1.5",
-    "@vitejs/plugin-react": "^5.2.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "cf": "^1.4.0",
-    "tailwindcss": "^4.1.7",
+    "dependency-cruiser": "^18.9.1",
+    "oxlint-plugin-react-doctor": "^0.9.23",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
-    "vite": "^7.3.8",
-    "vitest": "^5.1.2"
-  }
+    "ultracite": "8.4.2",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0",
+    "vitest": "5.1.2"
+  },
+  "packageManager": "pnpm@12.30.1"
 }

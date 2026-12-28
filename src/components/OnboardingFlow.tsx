@@ -1,12 +1,22 @@
-import { ArrowLeft, Check, CloudDownload, FileSpreadsheet, Search, Upload, X } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
-import { parseClassMeta } from '@/domain/classMatch';
-import { classHits } from '@/domain/selector';
-import { SEMESTER_CONFIG } from '@/domain/semesterConfig';
-import type { IndexedDataset } from '@/domain/types';
-import { trackEvent } from '@/services/telemetry';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
+import {
+  ArrowLeft,
+  Check,
+  CloudDownload,
+  FileSpreadsheet,
+  Search,
+  Upload,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { parseClassMeta } from "@/domain/classMatch";
+import { classHits } from "@/domain/selector";
+import { SEMESTER_CONFIG } from "@/domain/semesterConfig";
+import type { IndexedDataset } from "@/domain/types";
+import { trackEvent } from "@/services/telemetry";
+
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 
 interface OnboardingFlowProps {
   dataset: IndexedDataset;
@@ -29,19 +39,22 @@ export function OnboardingFlow({
 }: OnboardingFlowProps) {
   const hasDataset = dataset.schedule.length > 0;
   const inputRef = useRef<HTMLInputElement>(null);
-  const mountedAtRef = useRef<number>(Date.now());
+  const mountedAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    mountedAtRef.current = Date.now();
+  }, []);
   const [dragging, setDragging] = useState(false);
-  const [busyAction, setBusyAction] = useState<'file' | 'remote' | null>(null);
+  const [busyAction, setBusyAction] = useState<"file" | "remote" | null>(null);
 
-  const [selectedGrade, setSelectedGrade] = useState('');
-  const [selectedMajor, setSelectedMajor] = useState('');
-  const [query, setQuery] = useState('');
+  const [selectedGrade, setSelectedGrade] = useState("");
+  const [selectedMajor, setSelectedMajor] = useState("");
+  const [query, setQuery] = useState("");
   const [prevDataset, setPrevDataset] = useState(dataset);
   if (dataset !== prevDataset) {
     setPrevDataset(dataset);
-    setSelectedGrade('');
-    setSelectedMajor('');
-    setQuery('');
+    setSelectedGrade("");
+    setSelectedMajor("");
+    setQuery("");
   }
 
   // Extract all available grades sorted descending (26, 25, 24, 23...)
@@ -54,14 +67,15 @@ export function OnboardingFlow({
     return [...set].sort((a, b) => Number(b) - Number(a));
   }, [dataset.classes]);
 
-  const effectiveGrade = selectedGrade || grades[0] || '';
+  const effectiveGrade = selectedGrade || grades[0] || "";
 
   // Majors strictly within the selected grade
   const majorGroups = useMemo(() => {
     const map = new Map<string, Array<{ name: string; count: number }>>();
     for (const item of dataset.classes) {
       const meta = parseClassMeta(item.name);
-      if (effectiveGrade && meta.grade && meta.grade !== effectiveGrade) continue;
+      if (effectiveGrade && meta.grade && meta.grade !== effectiveGrade)
+        continue;
       const major = meta.major || item.name;
       const list = map.get(major) ?? [];
       list.push(item);
@@ -72,10 +86,10 @@ export function OnboardingFlow({
       .map(([major, classes]) => ({
         major,
         classes: classes.sort((a, b) =>
-          a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true }),
+          a.name.localeCompare(b.name, "zh-Hans-CN", { numeric: true })
         ),
       }))
-      .sort((a, b) => a.major.localeCompare(b.major, 'zh-Hans-CN'));
+      .sort((a, b) => a.major.localeCompare(b.major, "zh-Hans-CN"));
   }, [dataset.classes, effectiveGrade]);
 
   const directClassMatches = useMemo(() => {
@@ -91,30 +105,35 @@ export function OnboardingFlow({
 
   const filteredMajors = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? majorGroups.filter((g) => g.major.toLowerCase().includes(q)) : majorGroups;
+    return q
+      ? majorGroups.filter((g) => g.major.toLowerCase().includes(q))
+      : majorGroups;
   }, [majorGroups, query]);
 
   const activeMajorGroup = useMemo(
     () => majorGroups.find((g) => g.major === selectedMajor) ?? null,
-    [majorGroups, selectedMajor],
+    [majorGroups, selectedMajor]
   );
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
-    setBusyAction('file');
+    setBusyAction("file");
     try {
       const ok = await onImportFile(file);
-      trackEvent('dataset_import_result', { source: 'excel_upload', success: ok });
+      trackEvent("dataset_import_result", {
+        source: "excel_upload",
+        success: ok,
+      });
     } finally {
       setBusyAction(null);
     }
   };
 
   const handleLoadRemote = async () => {
-    setBusyAction('remote');
+    setBusyAction("remote");
     try {
       const ok = await onLoadRemote();
-      trackEvent('dataset_import_result', { source: 'remote', success: ok });
+      trackEvent("dataset_import_result", { source: "remote", success: ok });
     } finally {
       setBusyAction(null);
     }
@@ -122,43 +141,48 @@ export function OnboardingFlow({
 
   const handlePickClass = (
     className: string,
-    method: 'direct_search' | 'major_drilldown' | 'single_class_major',
+    method: "direct_search" | "major_drilldown" | "single_class_major"
   ) => {
     const meta = parseClassMeta(className);
-    trackEvent('onboarding_completed', {
+    trackEvent("onboarding_completed", {
       method,
-      grade: meta.grade || 'unknown',
-      duration_ms: Math.max(0, Date.now() - mountedAtRef.current),
+      grade: meta.grade || "unknown",
+      duration_ms:
+        mountedAtRef.current === null
+          ? 0
+          : Math.max(0, Date.now() - mountedAtRef.current),
     });
     onSelectClass(className);
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10">
+    <div className="bg-canvas flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-[560px] space-y-5">
         {/* Step Indicator */}
         <div className="flex items-center justify-center gap-3 text-xs">
           <div
-            className={`inline-flex items-center gap-1.5 font-medium ${hasDataset ? 'text-brand' : 'text-ink'}`}
-          >
-            <span
-              className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${
-                hasDataset ? 'bg-brand text-white' : 'border border-brand bg-brand-soft text-brand'
-              }`}
-            >
-              {hasDataset ? <Check className="h-3 w-3" /> : '1'}
-            </span>
-            导入课表
-          </div>
-          <span className="h-px w-8 bg-line-strong" />
-          <div
-            className={`inline-flex items-center gap-1.5 font-medium ${hasDataset ? 'text-ink' : 'text-muted'}`}
+            className={`inline-flex items-center gap-1.5 font-medium ${hasDataset ? "text-brand" : "text-ink"}`}
           >
             <span
               className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${
                 hasDataset
-                  ? 'border border-brand bg-brand-soft text-brand'
-                  : 'border border-line bg-subtle text-muted'
+                  ? "bg-brand text-white"
+                  : "border-brand bg-brand-soft text-brand border"
+              }`}
+            >
+              {hasDataset ? <Check className="h-3 w-3" /> : "1"}
+            </span>
+            导入课表
+          </div>
+          <span className="bg-line-strong h-px w-8" />
+          <div
+            className={`inline-flex items-center gap-1.5 font-medium ${hasDataset ? "text-ink" : "text-muted"}`}
+          >
+            <span
+              className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${
+                hasDataset
+                  ? "border-brand bg-brand-soft text-brand border"
+                  : "border-line bg-subtle text-muted border"
               }`}
             >
               2
@@ -167,10 +191,12 @@ export function OnboardingFlow({
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+        <div className="border-line bg-surface overflow-hidden rounded-2xl border shadow-sm">
           {!hasDataset ? (
             <div className="space-y-4 p-6">
-              <h1 className="text-center text-base font-semibold text-ink">导入预排课表</h1>
+              <h1 className="text-ink text-center text-base font-semibold">
+                导入预排课表
+              </h1>
 
               <input
                 ref={inputRef}
@@ -179,7 +205,7 @@ export function OnboardingFlow({
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
-                  e.target.value = '';
+                  e.target.value = "";
                   void handleFile(file);
                 }}
               />
@@ -191,7 +217,9 @@ export function OnboardingFlow({
                   setDragging(true);
                 }}
                 onDragLeave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  if (
+                    !e.currentTarget.contains(e.relatedTarget as Node | null)
+                  ) {
                     setDragging(false);
                   }
                 }}
@@ -203,20 +231,22 @@ export function OnboardingFlow({
                 onClick={() => inputRef.current?.click()}
                 className={`flex w-full cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed px-6 py-10 text-center transition disabled:cursor-not-allowed disabled:opacity-70 ${
                   dragging
-                    ? 'border-brand bg-brand-soft'
-                    : 'border-line-strong bg-subtle/50 hover:border-brand hover:bg-brand-soft/30'
+                    ? "border-brand bg-brand-soft"
+                    : "border-line-strong bg-subtle/50 hover:border-brand hover:bg-brand-soft/30"
                 }`}
               >
-                <span className="grid h-11 w-11 place-items-center rounded-full bg-surface text-brand shadow-2xs">
+                <span className="bg-surface text-brand grid h-11 w-11 place-items-center rounded-full shadow-2xs">
                   <FileSpreadsheet className="h-5 w-5" />
                 </span>
-                <span className="block text-sm font-semibold text-ink">
-                  {busyAction === 'file' ? '解析中...' : '拖拽或点击选择课表文件'}
+                <span className="text-ink block text-sm font-semibold">
+                  {busyAction === "file"
+                    ? "解析中..."
+                    : "拖拽或点击选择课表文件"}
                 </span>
-                <span className="block font-mono text-[11px] text-muted">
+                <span className="text-muted block font-mono text-[11px]">
                   .xls / .xlsx / .csv / .json
                 </span>
-                <span className="mt-1 inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-brand px-3 text-xs font-medium text-white shadow-2xs">
+                <span className="bg-brand mt-1 inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-white shadow-2xs">
                   <Upload className="h-3.5 w-3.5" />
                   选择文件
                 </span>
@@ -224,10 +254,10 @@ export function OnboardingFlow({
 
               {remoteUrl ? (
                 <div className="space-y-2 pt-1">
-                  <div className="flex items-center gap-3 text-[11px] text-muted">
-                    <span className="h-px flex-1 bg-line" />
+                  <div className="text-muted flex items-center gap-3 text-[11px]">
+                    <span className="bg-line h-px flex-1" />
                     <span>或直接加载</span>
-                    <span className="h-px flex-1 bg-line" />
+                    <span className="bg-line h-px flex-1" />
                   </div>
                   <Button
                     className="w-full"
@@ -237,15 +267,15 @@ export function OnboardingFlow({
                     }}
                   >
                     <CloudDownload className="h-3.5 w-3.5" />
-                    {busyAction === 'remote'
-                      ? '加载中...'
+                    {busyAction === "remote"
+                      ? "加载中..."
                       : `使用内置预排课表（${SEMESTER_CONFIG.termLabel} · ${SEMESTER_CONFIG.term}）`}
                   </Button>
                 </div>
               ) : null}
 
               {importError ? (
-                <div className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-xs text-danger">
+                <div className="border-danger-border bg-danger-soft text-danger rounded-lg border px-3 py-2 text-xs">
                   {importError}
                 </div>
               ) : null}
@@ -253,30 +283,30 @@ export function OnboardingFlow({
           ) : (
             <div className="flex flex-col">
               {/* Grade Picker + Search Header */}
-              <div className="space-y-3 border-b border-line bg-subtle/60 px-5 py-4">
+              <div className="border-line bg-subtle/60 space-y-3 border-b px-5 py-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     {activeMajorGroup ? (
                       <Button
                         size="icon"
                         variant="ghost"
-                        onClick={() => setSelectedMajor('')}
+                        onClick={() => setSelectedMajor("")}
                         aria-label="返回专业"
                       >
                         <ArrowLeft className="h-4 w-4" />
                       </Button>
                     ) : null}
-                    <h1 className="text-base font-semibold text-ink">
+                    <h1 className="text-ink text-base font-semibold">
                       {activeMajorGroup
                         ? `${effectiveGrade}级 · ${activeMajorGroup.major}`
-                        : '选择年级与专业'}
+                        : "选择年级与专业"}
                     </h1>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => inputRef.current?.click()}
-                    className="text-xs text-muted hover:text-brand cursor-pointer"
+                    className="text-muted hover:text-brand cursor-pointer text-xs"
                   >
                     更换课表
                   </button>
@@ -287,7 +317,7 @@ export function OnboardingFlow({
                     className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
-                      e.target.value = '';
+                      e.target.value = "";
                       void handleFile(file);
                     }}
                   />
@@ -302,12 +332,12 @@ export function OnboardingFlow({
                         type="button"
                         onClick={() => {
                           setSelectedGrade(g);
-                          setSelectedMajor('');
+                          setSelectedMajor("");
                         }}
-                        className={`rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer ${
+                        className={`cursor-pointer rounded-lg border px-3 py-1 text-xs font-semibold transition ${
                           effectiveGrade === g
-                            ? 'border-brand bg-brand text-white'
-                            : 'border-line bg-surface text-ink hover:border-brand/60'
+                            ? "border-brand bg-brand text-white"
+                            : "border-line bg-surface text-ink hover:border-brand/60"
                         }`}
                       >
                         {g} 级
@@ -318,20 +348,22 @@ export function OnboardingFlow({
 
                 {!activeMajorGroup ? (
                   <div className="relative">
-                    <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted" />
+                    <Search className="text-muted pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5" />
                     <Input
                       autoFocus
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder={`在 ${effectiveGrade} 级中搜索专业或班级`}
-                      className={query ? 'h-9 pl-8 pr-8 text-xs' : 'h-9 pl-8 text-xs'}
+                      className={
+                        query ? "h-9 pr-8 pl-8 text-xs" : "h-9 pl-8 text-xs"
+                      }
                     />
                     {query ? (
                       <button
                         type="button"
-                        onClick={() => setQuery('')}
+                        onClick={() => setQuery("")}
                         aria-label="清空搜索"
-                        className="absolute right-2 top-2 grid h-5 w-5 place-items-center rounded text-muted hover:bg-subtle hover:text-ink cursor-pointer"
+                        className="text-muted hover:bg-subtle hover:text-ink absolute top-2 right-2 grid h-5 w-5 cursor-pointer place-items-center rounded"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -340,7 +372,7 @@ export function OnboardingFlow({
                 ) : null}
 
                 {importError ? (
-                  <div className="rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-xs text-danger">
+                  <div className="border-danger-border bg-danger-soft text-danger rounded-lg border px-3 py-2 text-xs">
                     {importError}
                   </div>
                 ) : null}
@@ -354,11 +386,15 @@ export function OnboardingFlow({
                       <button
                         key={cls.name}
                         type="button"
-                        onClick={() => handlePickClass(cls.name, 'major_drilldown')}
-                        className="flex flex-col items-start rounded-xl border border-line bg-surface px-3 py-2.5 text-left transition hover:border-brand hover:bg-brand-soft/60 cursor-pointer"
+                        onClick={() =>
+                          handlePickClass(cls.name, "major_drilldown")
+                        }
+                        className="border-line bg-surface hover:border-brand hover:bg-brand-soft/60 flex cursor-pointer flex-col items-start rounded-xl border px-3 py-2.5 text-left transition"
                       >
-                        <span className="text-xs font-semibold text-ink">{cls.name}</span>
-                        <span className="tabular-nums mt-0.5 text-[11px] text-muted">
+                        <span className="text-ink text-xs font-semibold">
+                          {cls.name}
+                        </span>
+                        <span className="text-muted mt-0.5 text-[11px] tabular-nums">
                           {cls.count} 条排课
                         </span>
                       </button>
@@ -372,8 +408,10 @@ export function OnboardingFlow({
                           <button
                             key={cls.name}
                             type="button"
-                            onClick={() => handlePickClass(cls.name, 'direct_search')}
-                            className="rounded-lg border border-brand-border bg-brand-soft/70 px-2.5 py-1.5 text-xs font-medium text-brand transition hover:bg-brand hover:text-white cursor-pointer"
+                            onClick={() =>
+                              handlePickClass(cls.name, "direct_search")
+                            }
+                            className="border-brand-border bg-brand-soft/70 text-brand hover:bg-brand cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-medium transition hover:text-white"
                           >
                             {cls.name}
                           </button>
@@ -388,15 +426,20 @@ export function OnboardingFlow({
                           type="button"
                           onClick={() => {
                             if (group.classes.length === 1) {
-                              handlePickClass(group.classes[0].name, 'single_class_major');
+                              handlePickClass(
+                                group.classes[0].name,
+                                "single_class_major"
+                              );
                             } else {
                               setSelectedMajor(group.major);
                             }
                           }}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-left text-xs transition hover:border-brand hover:bg-subtle cursor-pointer"
+                          className="border-line bg-surface hover:border-brand hover:bg-subtle flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition"
                         >
-                          <span className="truncate font-medium text-ink">{group.major}</span>
-                          <span className="tabular-nums shrink-0 text-[11px] text-muted">
+                          <span className="text-ink truncate font-medium">
+                            {group.major}
+                          </span>
+                          <span className="text-muted shrink-0 text-[11px] tabular-nums">
                             {group.classes.length} 班
                           </span>
                         </button>

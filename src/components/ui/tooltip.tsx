@@ -1,6 +1,7 @@
-import * as TooltipPrimitive from '@radix-ui/react-tooltip';
-import type { ComponentPropsWithoutRef, ReactNode } from 'react';
-import { cn } from '@/lib/cn';
+import * as TooltipPrimitive from "@radix-ui/react-tooltip";
+import type { ComponentPropsWithoutRef, ReactNode } from "react";
+
+import { cn } from "@/lib/cn";
 
 export const TooltipProvider = TooltipPrimitive.Provider;
 export const Tooltip = TooltipPrimitive.Root;
@@ -18,8 +19,8 @@ export function TooltipContent({
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         className={cn(
-          'z-50 max-w-xs rounded-md bg-ink px-2 py-1 text-[11px] leading-snug text-white shadow-md select-none',
-          className,
+          "bg-ink z-50 max-w-xs rounded-md px-2 py-1 text-[11px] leading-snug text-white shadow-md select-none",
+          className
         )}
         {...props}
       />
@@ -30,11 +31,11 @@ export function TooltipContent({
 interface QuickTipProps {
   content: ReactNode;
   children: ReactNode;
-  side?: 'top' | 'right' | 'bottom' | 'left';
+  side?: "top" | "right" | "bottom" | "left";
 }
 
-export function QuickTip({ content, children, side = 'top' }: QuickTipProps) {
-  if (!content) return <>{children}</>;
+export function QuickTip({ content, children, side = "top" }: QuickTipProps) {
+  if (!content) return children;
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>

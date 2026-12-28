@@ -1,43 +1,53 @@
-import { isMinorCourseRow, isPeRow, rowOptionLabel } from './classification';
-import { DAYS } from './constants';
-import { uniq } from './format';
-import type { GridScheduleRow, IndexedScheduleRow, ScheduleRow, SessionPart } from './types';
+import { isMinorCourseRow, isPeRow, rowOptionLabel } from "./classification";
+import { DAYS } from "./constants";
+import { uniq } from "./format";
+import type {
+  GridScheduleRow,
+  IndexedScheduleRow,
+  ScheduleRow,
+  SessionPart,
+} from "./types";
 
-const ZH_COLLATOR = new Intl.Collator('zh-Hans-CN');
+const ZH_COLLATOR = new Intl.Collator("zh-Hans-CN");
 const sessionPartsCache = new WeakMap<ScheduleRow, SessionPart>();
 
 export function courseIdentity(
-  course: { readonly code?: string; readonly name?: string } | undefined,
+  course: { readonly code?: string; readonly name?: string } | undefined
 ): string {
-  return [(course?.code || '').trim(), (course?.name || '').trim()].join('|');
+  return [(course?.code || "").trim(), (course?.name || "").trim()].join("|");
 }
 
 export function teachingClassRawKey(row: ScheduleRow): string {
-  return String(row.classGroup || row.classCode || row.offerKey || '').trim();
+  return String(row.classGroup || row.classCode || row.offerKey || "").trim();
 }
 
 export function teachingClassKey(row: ScheduleRow): string {
   const rawKey = teachingClassRawKey(row);
   if (rawKey) {
-    return [(row.code || '').trim(), (row.name || '').trim(), rawKey].join('|');
+    return [(row.code || "").trim(), (row.name || "").trim(), rawKey].join("|");
   }
-  return row.offerKey || '';
+  return row.offerKey || "";
 }
 
-export function isAmbiguousSameCourseGroup(rows: readonly ScheduleRow[]): boolean {
+export function isAmbiguousSameCourseGroup(
+  rows: readonly ScheduleRow[]
+): boolean {
   const teachingGroups = uniq(rows.map(teachingClassKey));
   return teachingGroups.length > 1;
 }
 
 export function formatPeriod(
-  row: Pick<ScheduleRow, 'periodRaw' | 'weekday'> & Partial<Pick<ScheduleRow, 'start' | 'end'>>,
+  row: Pick<ScheduleRow, "periodRaw" | "weekday"> &
+    Partial<Pick<ScheduleRow, "start" | "end">>
 ): string {
-  const day = DAYS[row.weekday] || '';
+  const day = DAYS[row.weekday] || "";
   if (day && row.start && row.end) {
-    return row.start === row.end ? `${day} 第${row.start}节` : `${day} 第${row.start}-${row.end}节`;
+    return row.start === row.end
+      ? `${day} 第${row.start}节`
+      : `${day} 第${row.start}-${row.end}节`;
   }
-  const raw = String(row.periodRaw || '').trim();
-  if (!raw) return day || '无固定';
+  const raw = String(row.periodRaw || "").trim();
+  if (!raw) return day || "无固定";
   const match = raw.match(/([一二三四五六日])\[(\d+)(?:-(\d+))?节?\]/);
   if (match) {
     const [, d, s, e] = match;
@@ -46,7 +56,9 @@ export function formatPeriod(
   return day ? `${day} ${raw}` : raw;
 }
 
-export function compactCandidateRows(rows: readonly IndexedScheduleRow[]): IndexedScheduleRow[] {
+export function compactCandidateRows(
+  rows: readonly IndexedScheduleRow[]
+): IndexedScheduleRow[] {
   if (rows.length <= 1) return [...rows];
   const map = new Map<string, IndexedScheduleRow>();
   for (const row of rows) {
@@ -58,30 +70,37 @@ export function compactCandidateRows(rows: readonly IndexedScheduleRow[]): Index
       row.weeksRaw,
       row.campus,
       row.place,
-      isPeRow(row) ? rowOptionLabel(row) : '',
-    ].join('|');
+      isPeRow(row) ? rowOptionLabel(row) : "",
+    ].join("|");
     map.set(key, row);
   }
   return [...map.values()].sort(
     (a, b) =>
-      ZH_COLLATOR.compare(String(a.teacher || ''), String(b.teacher || '')) ||
+      ZH_COLLATOR.compare(String(a.teacher || ""), String(b.teacher || "")) ||
       (a.weekday || 9) - (b.weekday || 9) ||
       (a.start || 99) - (b.start || 99) ||
-      ZH_COLLATOR.compare(String(a.place || ''), String(b.place || '')),
+      ZH_COLLATOR.compare(String(a.place || ""), String(b.place || ""))
   );
 }
 
-export function compactRows(rows: readonly IndexedScheduleRow[]): IndexedScheduleRow[] {
+export function compactRows(
+  rows: readonly IndexedScheduleRow[]
+): IndexedScheduleRow[] {
   if (rows.length <= 1) return [...rows];
   const map = new Map<string, IndexedScheduleRow>();
   for (const row of rows) {
-    map.set([row.weekday, row.periodRaw, row.weeksRaw, row.campus, row.place].join('|'), row);
+    map.set(
+      [row.weekday, row.periodRaw, row.weeksRaw, row.campus, row.place].join(
+        "|"
+      ),
+      row
+    );
   }
   return [...map.values()].sort(
     (a, b) =>
       (a.weekday || 9) - (b.weekday || 9) ||
       (a.start || 99) - (b.start || 99) ||
-      ZH_COLLATOR.compare(String(a.name), String(b.name)),
+      ZH_COLLATOR.compare(String(a.name), String(b.name))
   );
 }
 
@@ -91,13 +110,13 @@ export function sessionParts(row: ScheduleRow): SessionPart {
   const part: SessionPart = {
     rowId: row.id,
     offerKey: row.offerKey,
-    teacher: row.teacher || '未列教师',
+    teacher: row.teacher || "未列教师",
     option: rowOptionLabel(row),
     period: formatPeriod(row),
-    weeks: row.weeksRaw ? `${row.weeksRaw}周` : '周次待定',
+    weeks: row.weeksRaw ? `${row.weeksRaw}周` : "周次待定",
     weekNumbers: row.weeks,
-    place: [row.campus, row.place || '地点待定'].filter(Boolean).join(' · '),
-    campus: row.campus || '',
+    place: [row.campus, row.place || "地点待定"].filter(Boolean).join(" · "),
+    campus: row.campus || "",
     weekday: Number(row.weekday) || 0,
     start: Number(row.start) || 0,
     end: Number(row.end) || 0,
@@ -107,7 +126,9 @@ export function sessionParts(row: ScheduleRow): SessionPart {
   return part;
 }
 
-export function assignBlockStacks(blocks: readonly GridScheduleRow[]): GridScheduleRow[] {
+export function assignBlockStacks(
+  blocks: readonly GridScheduleRow[]
+): GridScheduleRow[] {
   const byDay = new Map<number, GridScheduleRow[]>();
   for (const row of blocks) {
     const list = byDay.get(row.weekday) ?? [];
@@ -115,7 +136,10 @@ export function assignBlockStacks(blocks: readonly GridScheduleRow[]): GridSched
     byDay.set(row.weekday, list);
   }
 
-  const stackInfo = new Map<GridScheduleRow, { stack: number; total: number }>();
+  const stackInfo = new Map<
+    GridScheduleRow,
+    { stack: number; total: number }
+  >();
 
   for (const dayRows of byDay.values()) {
     const sorted = [...dayRows].sort(
@@ -124,8 +148,8 @@ export function assignBlockStacks(blocks: readonly GridScheduleRow[]): GridSched
         (b.end || 0) - (a.end || 0) ||
         String(rowOptionLabel(a) || a.name).localeCompare(
           String(rowOptionLabel(b) || b.name),
-          'zh-Hans-CN',
-        ),
+          "zh-Hans-CN"
+        )
     );
 
     // Split into connected overlap clusters so non-overlapping slots stay full-width

@@ -6,10 +6,10 @@ import {
   isMinorCourseRow,
   isPeRow,
   isRequiredCourse,
-} from './classification';
-import { MAJOR_CHOICE_BLOCKS } from './constants';
-import { courseIdentity } from './courseMeta';
-import { resolveCurriculumPlan } from './curriculumPlans';
+} from "./classification";
+import { MAJOR_CHOICE_BLOCKS } from "./constants";
+import { courseIdentity } from "./courseMeta";
+import { resolveCurriculumPlan } from "./curriculumPlans";
 import {
   EMPTY_FILTERS,
   getOffersByCourseIdMap,
@@ -18,16 +18,22 @@ import {
   selectedGeneral,
   selectedOfferings,
   unlockedAdminCourseIds,
-} from './selector';
-import type { CourseOffering, IndexedDataset, UserState } from './types';
+} from "./selector";
+import type { CourseOffering, IndexedDataset, UserState } from "./types";
 
 export type CreditLedgerBucket =
-  | { readonly kind: 'dimension'; readonly block: string; readonly short: string }
-  | { readonly kind: 'required_pe' }
-  | { readonly kind: 'open_general' }
-  | { readonly kind: 'cross_major_minor' };
+  | {
+      readonly kind: "dimension";
+      readonly block: string;
+      readonly short: string;
+    }
+  | { readonly kind: "required_pe" }
+  | { readonly kind: "open_general" }
+  | { readonly kind: "cross_major_minor" };
 
-const ELECTIVE_BLOCK_SET = new Set(ELECTIVE_DIMENSION_OPTIONS.map((d) => d.block));
+const ELECTIVE_BLOCK_SET = new Set(
+  ELECTIVE_DIMENSION_OPTIONS.map((d) => d.block)
+);
 const GENERAL_MODULE_SET = new Set(GENERAL_MODULE_OPTIONS.map((m) => m.block));
 
 /**
@@ -42,58 +48,70 @@ export function resolveOfferingCreditBucket(
   dataset: IndexedDataset,
   state: UserState,
   offering: CourseOffering,
-  unlockedIds?: ReadonlySet<string>,
+  unlockedIds?: ReadonlySet<string>
 ): CreditLedgerBucket {
-  if (offering.rows.length > 0 && offering.rows.every((r) => isMinorCourseRow(r))) {
-    return { kind: 'cross_major_minor' };
+  if (
+    offering.rows.length > 0 &&
+    offering.rows.every((r) => isMinorCourseRow(r))
+  ) {
+    return { kind: "cross_major_minor" };
   }
   if (
     isFreshmanNationalSecurityCode(offering.code) ||
     offering.rows.some(isPeRow) ||
     offering.rows.some((r) => isRequiredCourse(r))
   ) {
-    return { kind: 'required_pe' };
+    return { kind: "required_pe" };
   }
 
-  const resolvedUnlocked = unlockedIds ?? unlockedAdminCourseIds(dataset, state);
+  const resolvedUnlocked =
+    unlockedIds ?? unlockedAdminCourseIds(dataset, state);
   const inOwnClassScope = offerAllowedForActiveClass(
     dataset,
     offering,
     state,
     EMPTY_FILTERS,
-    resolvedUnlocked,
+    resolvedUnlocked
   );
   const isOverflow = offering.rows.some((r) =>
-    rowMatchesMajorOverflow(dataset, r, state, resolvedUnlocked),
+    rowMatchesMajorOverflow(dataset, r, state, resolvedUnlocked)
   );
 
   let effectiveBlock = offering.rows[0]?.displayBlock || offering.block;
   if (!inOwnClassScope && isOverflow) {
-    const siblings = getOffersByCourseIdMap(dataset).get(courseIdentity(offering)) ?? [];
+    const siblings =
+      getOffersByCourseIdMap(dataset).get(courseIdentity(offering)) ?? [];
     const ownClassSibling = siblings.find((cand) =>
-      offerAllowedForActiveClass(dataset, cand, state, EMPTY_FILTERS, resolvedUnlocked),
+      offerAllowedForActiveClass(
+        dataset,
+        cand,
+        state,
+        EMPTY_FILTERS,
+        resolvedUnlocked
+      )
     );
     if (ownClassSibling) {
       if (
         ownClassSibling.rows.some(isPeRow) ||
         ownClassSibling.rows.some((r) => isRequiredCourse(r))
       ) {
-        return { kind: 'required_pe' };
+        return { kind: "required_pe" };
       }
-      effectiveBlock = ownClassSibling.rows[0]?.displayBlock || ownClassSibling.block;
+      effectiveBlock =
+        ownClassSibling.rows[0]?.displayBlock || ownClassSibling.block;
     }
   }
 
-  if (effectiveBlock === '必修课' || effectiveBlock === '体育') {
-    return { kind: 'required_pe' };
+  if (effectiveBlock === "必修课" || effectiveBlock === "体育") {
+    return { kind: "required_pe" };
   }
 
   if (MAJOR_CHOICE_BLOCKS.has(effectiveBlock)) {
     if (!inOwnClassScope && !isOverflow) {
-      return { kind: 'cross_major_minor' };
+      return { kind: "cross_major_minor" };
     }
     return {
-      kind: 'dimension',
+      kind: "dimension",
       block: effectiveBlock,
       short: dimensionShortLabel(effectiveBlock),
     };
@@ -101,13 +119,13 @@ export function resolveOfferingCreditBucket(
 
   if (ELECTIVE_BLOCK_SET.has(effectiveBlock)) {
     return {
-      kind: 'dimension',
+      kind: "dimension",
       block: effectiveBlock,
       short: dimensionShortLabel(effectiveBlock),
     };
   }
 
-  return { kind: 'open_general' };
+  return { kind: "open_general" };
 }
 
 /** 用于右侧「本次自选」列表展示的紧凑维度短标签（必修/体育/辅修返回空串） */
@@ -115,18 +133,23 @@ export function offeringDimensionLabel(
   dataset: IndexedDataset,
   state: UserState,
   offering: CourseOffering,
-  unlockedIds?: ReadonlySet<string>,
+  unlockedIds?: ReadonlySet<string>
 ): string {
-  const bucket = resolveOfferingCreditBucket(dataset, state, offering, unlockedIds);
-  if (bucket.kind === 'dimension') return bucket.short;
-  if (bucket.kind === 'open_general') return '公共任选';
-  return '';
+  const bucket = resolveOfferingCreditBucket(
+    dataset,
+    state,
+    offering,
+    unlockedIds
+  );
+  if (bucket.kind === "dimension") return bucket.short;
+  if (bucket.kind === "open_general") return "公共任选";
+  return "";
 }
 
 export interface CreditDimensionRow {
   readonly block: string;
   readonly short: string;
-  readonly group: 'major' | 'general';
+  readonly group: "major" | "general";
   readonly prior: number;
   readonly current: number;
   readonly earned: number;
@@ -155,7 +178,7 @@ export interface CreditDimensionLedger {
  */
 export function computeCreditDimensionLedger(
   dataset: IndexedDataset,
-  state: UserState,
+  state: UserState
 ): CreditDimensionLedger {
   const unlockedIds = unlockedAdminCourseIds(dataset, state);
   const off = selectedOfferings(dataset, state);
@@ -168,19 +191,22 @@ export function computeCreditDimensionLedger(
 
   const seen = new Set<string>();
   for (const o of off) {
-    const code = (o.code || '').trim();
-    const name = (o.name || '').trim();
+    const code = (o.code || "").trim();
+    const name = (o.name || "").trim();
     const key = code || name ? `${code}|${name}` : o.offerKey;
     if (seen.has(key)) continue;
     seen.add(key);
 
     const credit = Number(o.credit) || 0;
     const bucket = resolveOfferingCreditBucket(dataset, state, o, unlockedIds);
-    if (bucket.kind === 'dimension') {
-      currentByBlock.set(bucket.block, (currentByBlock.get(bucket.block) || 0) + credit);
-    } else if (bucket.kind === 'required_pe') {
+    if (bucket.kind === "dimension") {
+      currentByBlock.set(
+        bucket.block,
+        (currentByBlock.get(bucket.block) || 0) + credit
+      );
+    } else if (bucket.kind === "required_pe") {
       requiredAndPeCredits += credit;
-    } else if (bucket.kind === 'open_general') {
+    } else if (bucket.kind === "open_general") {
       openGeneralCredits += credit;
     } else {
       crossMajorOrMinorCredits += credit;
@@ -188,8 +214,8 @@ export function computeCreditDimensionLedger(
   }
 
   for (const g of mo) {
-    const code = (g.code || '').trim();
-    const name = (g.name || '').trim();
+    const code = (g.code || "").trim();
+    const name = (g.name || "").trim();
     const key = code || name ? `${code}|${name}` : `mooc|${g.gid}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -208,7 +234,9 @@ export function computeCreditDimensionLedger(
   const rows: CreditDimensionRow[] = ELECTIVE_DIMENSION_OPTIONS.map((opt) => {
     const rawPrior = state.priorModuleCredits[opt.block];
     const prior =
-      typeof rawPrior === 'number' && Number.isFinite(rawPrior) && rawPrior > 0 ? rawPrior : 0;
+      typeof rawPrior === "number" && Number.isFinite(rawPrior) && rawPrior > 0
+        ? rawPrior
+        : 0;
     const current = currentByBlock.get(opt.block) || 0;
     const earned = prior + current;
     electiveCurrentTotal += current;
@@ -216,7 +244,9 @@ export function computeCreditDimensionLedger(
     const presetRequired = plan?.targets[opt.block] ?? opt.fixedTarget ?? null;
     const rawCustom = state.req[opt.block];
     const customRequired =
-      typeof rawCustom === 'number' && Number.isFinite(rawCustom) && rawCustom > 0
+      typeof rawCustom === "number" &&
+      Number.isFinite(rawCustom) &&
+      rawCustom > 0
         ? rawCustom
         : null;
     const required = customRequired ?? presetRequired;
@@ -250,7 +280,10 @@ export function computeCreditDimensionLedger(
   });
 
   const totalSelectedCredits =
-    electiveCurrentTotal + requiredAndPeCredits + openGeneralCredits + crossMajorOrMinorCredits;
+    electiveCurrentTotal +
+    requiredAndPeCredits +
+    openGeneralCredits +
+    crossMajorOrMinorCredits;
 
   return {
     planLabel: plan?.label ?? null,

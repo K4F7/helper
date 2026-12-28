@@ -1,4 +1,4 @@
-export const PRELOAD_RELOAD_STORAGE_KEY = 'course-helper-preload-reload-at';
+export const PRELOAD_RELOAD_STORAGE_KEY = "course-helper-preload-reload-at";
 export const PRELOAD_RELOAD_COOLDOWN_MS = 15_000;
 
 /**
@@ -7,7 +7,7 @@ export const PRELOAD_RELOAD_COOLDOWN_MS = 15_000;
  */
 export function shouldAutoReloadForPreloadError(
   lastReloadAtRaw: string | null,
-  now = Date.now(),
+  now = Date.now()
 ): boolean {
   if (!lastReloadAtRaw) return true;
   const parsed = Number(lastReloadAtRaw);
@@ -22,10 +22,10 @@ let installed = false;
  * (`xlsx` or `posthog-js`) that was replaced by a newer Cloudflare Workers deployment.
  */
 export function installPreloadErrorRecovery(): void {
-  if (installed || typeof window === 'undefined') return;
+  if (installed || typeof window === "undefined") return;
   installed = true;
 
-  window.addEventListener('vite:preloadError', (event) => {
+  window.addEventListener("vite:preloadError", (event) => {
     const now = Date.now();
     let lastRaw: string | null = null;
     try {

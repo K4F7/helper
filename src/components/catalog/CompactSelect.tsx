@@ -1,5 +1,6 @@
-import { ChevronDown } from 'lucide-react';
-import { cn } from '@/lib/cn';
+import { ChevronDown } from "lucide-react";
+
+import { cn } from "@/lib/cn";
 
 export interface CompactSelectOption<T extends string> {
   readonly value: T;
@@ -23,21 +24,26 @@ export function CompactSelect<T extends string>({
   onChange,
 }: CompactSelectProps<T>) {
   const current = options.find((opt) => opt.value === value) ?? options[0];
-  const displayText = current ? (current.displayLabel ?? current.label) : '';
+  const displayText = current ? (current.displayLabel ?? current.label) : "";
 
   return (
     <div
       className={cn(
-        'relative inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] transition has-[select:focus-visible]:border-brand has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-brand/15',
+        "has-[select:focus-visible]:border-brand has-[select:focus-visible]:ring-brand/15 relative inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] transition has-[select:focus-visible]:ring-2",
         active
-          ? 'border-brand-border bg-brand-soft font-semibold text-brand'
-          : 'border-line bg-surface font-medium text-ink hover:border-line-strong',
+          ? "border-brand-border bg-brand-soft text-brand font-semibold"
+          : "border-line bg-surface text-ink hover:border-line-strong font-medium"
       )}
     >
-      <span className="pointer-events-none whitespace-nowrap">{displayText}</span>
+      <span className="pointer-events-none whitespace-nowrap">
+        {displayText}
+      </span>
       <ChevronDown
         aria-hidden="true"
-        className={cn('pointer-events-none h-3 w-3 shrink-0', active ? 'text-brand' : 'text-muted')}
+        className={cn(
+          "pointer-events-none h-3 w-3 shrink-0",
+          active ? "text-brand" : "text-muted"
+        )}
       />
       <select
         aria-label={ariaLabel}

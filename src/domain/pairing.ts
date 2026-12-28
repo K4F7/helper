@@ -1,6 +1,6 @@
-import { isMinorTextRow } from './classification';
-import { courseIdentity } from './courseMeta';
-import { uniq } from './format';
+import { isMinorTextRow } from "./classification";
+import { courseIdentity } from "./courseMeta";
+import { uniq } from "./format";
 import {
   applyAddKey,
   applySelectKey,
@@ -12,10 +12,11 @@ import {
   offerAllowedForActiveClass,
   pruneOrphanBackups,
   pushUndo,
-} from './selector';
-import type { CourseOffering, IndexedDataset, UserState } from './types';
+} from "./selector";
+import type { CourseOffering, IndexedDataset, UserState } from "./types";
 
-const PRACTICE_NAME_RE = /(实践|实验|实训|上机|排练)(?:[IVX\d]+|（.*?）|\(.*?\))?$/i;
+const PRACTICE_NAME_RE =
+  /(实践|实验|实训|上机|排练)(?:[IVX\d]+|（.*?）|\(.*?\))?$/i;
 
 function isPracticeCourseName(name: string): boolean {
   return PRACTICE_NAME_RE.test(name.trim());
@@ -31,15 +32,17 @@ function commonPrefixLength(a: string, b: string): number {
 }
 
 function offerClassCode(offer: CourseOffering): string {
-  return String(offer.rows[0]?.classCode || '').trim();
+  return String(offer.rows[0]?.classCode || "").trim();
 }
 
 function offerClassTokens(offer: CourseOffering): string[] {
-  const raw = offer.rows.map((r) => r.adminClass || r.classText || '').join(',');
+  const raw = offer.rows
+    .map((r) => r.adminClass || r.classText || "")
+    .join(",");
   return raw
     .split(/[,，;；、\s]+/)
     .map((s) => s.trim())
-    .filter((s) => s.length >= 2 && s !== '无');
+    .filter((s) => s.length >= 2 && s !== "无");
 }
 
 interface PairedPartnerInfo {
@@ -64,7 +67,7 @@ export function findPairedAdminCourse(
   dataset: IndexedDataset,
   state: UserState,
   basePreset: CourseOffering,
-  currentOffer: CourseOffering | null,
+  currentOffer: CourseOffering | null
 ): PairedPartnerInfo | null {
   const baseId = courseIdentity(basePreset);
   const baseIsPractice = isPracticeCourseName(basePreset.name);
@@ -80,9 +83,14 @@ export function findPairedAdminCourse(
     const pfxLen = commonPrefixLength(basePreset.name, p.name);
     const minPfx = /^[A-Za-z0-9]/.test(basePreset.name.trim()) ? 2 : 3;
     if (pfxLen < minPfx) return false;
-    if (basePreset.teacher && p.teacher && p.teacher !== basePreset.teacher) return false;
+    if (basePreset.teacher && p.teacher && p.teacher !== basePreset.teacher)
+      return false;
     const pTokens = offerClassTokens(p);
-    if (baseTokens.size > 0 && pTokens.length > 0 && !pTokens.some((t) => baseTokens.has(t))) {
+    if (
+      baseTokens.size > 0 &&
+      pTokens.length > 0 &&
+      !pTokens.some((t) => baseTokens.has(t))
+    ) {
       return false;
     }
     return true;
@@ -105,8 +113,8 @@ export function findPairedAdminCourse(
 
   const isMatched = Boolean(
     matchedOffering &&
-      partnerCurrentOffering &&
-      matchedOffering.offerKey === partnerCurrentOffering.offerKey,
+    partnerCurrentOffering &&
+    matchedOffering.offerKey === partnerCurrentOffering.offerKey
   );
 
   return {
@@ -122,7 +130,7 @@ export function findPairedAdminCourse(
 export function findMatchingPartnerOffering(
   dataset: IndexedDataset,
   chosenOffer: CourseOffering,
-  partnerPreset: CourseOffering,
+  partnerPreset: CourseOffering
 ): CourseOffering | null {
   const partnerId = courseIdentity(partnerPreset);
   const candidates = getOffersByCourseIdMap(dataset).get(partnerId) ?? [];
@@ -130,7 +138,7 @@ export function findMatchingPartnerOffering(
 
   const chosenCode = offerClassCode(chosenOffer);
   const chosenTokens = new Set(offerClassTokens(chosenOffer));
-  const chosenTeacher = (chosenOffer.teacher || '').trim();
+  const chosenTeacher = (chosenOffer.teacher || "").trim();
 
   let best: CourseOffering | null = null;
   let bestScore = 0;
@@ -139,12 +147,16 @@ export function findMatchingPartnerOffering(
     let score = 0;
     const candCode = offerClassCode(cand);
     const candTokens = offerClassTokens(cand);
-    const candTeacher = (cand.teacher || '').trim();
+    const candTeacher = (cand.teacher || "").trim();
 
     const sameClassToken =
-      chosenTokens.size > 0 && candTokens.length > 0 && candTokens.some((t) => chosenTokens.has(t));
+      chosenTokens.size > 0 &&
+      candTokens.length > 0 &&
+      candTokens.some((t) => chosenTokens.has(t));
     const sameCode = Boolean(chosenCode && candCode && chosenCode === candCode);
-    const sameTeacher = Boolean(chosenTeacher && candTeacher && chosenTeacher === candTeacher);
+    const sameTeacher = Boolean(
+      chosenTeacher && candTeacher && chosenTeacher === candTeacher
+    );
 
     if (sameClassToken) score += 100;
     if (sameCode) score += 60;
@@ -165,13 +177,13 @@ export function findMatchingPartnerOffering(
  */
 export function findMatchingPairedOffering(
   dataset: IndexedDataset,
-  chosenOffer: CourseOffering,
+  chosenOffer: CourseOffering
 ): CourseOffering | null {
   const chosenId = courseIdentity(chosenOffer);
   const chosenIsPractice = isPracticeCourseName(chosenOffer.name);
   const chosenTokens = new Set(offerClassTokens(chosenOffer));
   const chosenCode = offerClassCode(chosenOffer);
-  const chosenTeacher = (chosenOffer.teacher || '').trim();
+  const chosenTeacher = (chosenOffer.teacher || "").trim();
   const minPfx = /^[A-Za-z0-9]/.test(chosenOffer.name.trim()) ? 2 : 3;
 
   let best: CourseOffering | null = null;
@@ -187,17 +199,24 @@ export function findMatchingPairedOffering(
 
     const candTokens = offerClassTokens(cand);
     const candCode = offerClassCode(cand);
-    const candTeacher = (cand.teacher || '').trim();
+    const candTeacher = (cand.teacher || "").trim();
 
     const sameClassToken =
-      chosenTokens.size > 0 && candTokens.length > 0 && candTokens.some((t) => chosenTokens.has(t));
+      chosenTokens.size > 0 &&
+      candTokens.length > 0 &&
+      candTokens.some((t) => chosenTokens.has(t));
     const sameCode = Boolean(chosenCode && candCode && chosenCode === candCode);
-    const sameTeacher = Boolean(chosenTeacher && candTeacher && chosenTeacher === candTeacher);
+    const sameTeacher = Boolean(
+      chosenTeacher && candTeacher && chosenTeacher === candTeacher
+    );
 
     if (!sameClassToken && !(sameCode && sameTeacher)) continue;
 
     const score =
-      (sameClassToken ? 100 : 0) + (sameCode ? 60 : 0) + (sameTeacher ? 25 : 0) + pfxLen;
+      (sameClassToken ? 100 : 0) +
+      (sameCode ? 60 : 0) +
+      (sameTeacher ? 25 : 0) +
+      pfxLen;
     if (score > bestScore) {
       bestScore = score;
       best = cand;
@@ -214,7 +233,7 @@ export function applySelectAdminPartner(
   dataset: IndexedDataset,
   state: UserState,
   partnerOfferKey: string,
-  rowId?: string | number,
+  rowId?: string | number
 ): UserState {
   const base = dataset.offerMap.get(partnerOfferKey);
   if (!base) return state;
@@ -225,8 +244,11 @@ export function applySelectAdminPartner(
     .map((k) => dataset.offerMap.get(k))
     .filter((o): o is CourseOffering => Boolean(o));
   const basePreset = presets.find((p) => courseIdentity(p) === id) ?? null;
-  const pairedInfo = basePreset ? findPairedAdminCourse(dataset, state, basePreset, base) : null;
-  const autoPartner = pairedInfo?.matchedOffering ?? findMatchingPairedOffering(dataset, base);
+  const pairedInfo = basePreset
+    ? findPairedAdminCourse(dataset, state, basePreset, base)
+    : null;
+  const autoPartner =
+    pairedInfo?.matchedOffering ?? findMatchingPairedOffering(dataset, base);
 
   const unlockIds = new Set<string>([id]);
   if (autoPartner) {
@@ -241,15 +263,31 @@ export function applySelectAdminPartner(
     }),
   };
 
-  let next = applySelectKey(dataset, unlockedState, partnerOfferKey, rowId, true);
+  let next = applySelectKey(
+    dataset,
+    unlockedState,
+    partnerOfferKey,
+    rowId,
+    true
+  );
 
   if (autoPartner && !next.selectedKeys.includes(autoPartner.offerKey)) {
-    next = applySelectKey(dataset, next, autoPartner.offerKey, autoPartner.rows[0]?.id, true);
+    next = applySelectKey(
+      dataset,
+      next,
+      autoPartner.offerKey,
+      autoPartner.rows[0]?.id,
+      true
+    );
   }
 
   return {
     ...next,
-    backups: pruneOrphanBackups(next.backups, next.selectedKeys, next.selectedMooc),
+    backups: pruneOrphanBackups(
+      next.backups,
+      next.selectedKeys,
+      next.selectedMooc
+    ),
     history: pushUndo(state),
   };
 }
@@ -260,7 +298,7 @@ function applyKeyWithPair(
   offerKey: string,
   allowCrossScope: boolean,
   applyPrimary: (s: UserState) => UserState,
-  applyPartner: (s: UserState, partner: CourseOffering) => UserState,
+  applyPartner: (s: UserState, partner: CourseOffering) => UserState
 ): UserState {
   const next = applyPrimary(state);
   if (next === state) return state;
@@ -277,7 +315,10 @@ function applyKeyWithPair(
     return next;
   }
 
-  if (!allowCrossScope && !offerAllowedForActiveClass(dataset, partner, next, EMPTY_FILTERS)) {
+  if (
+    !allowCrossScope &&
+    !offerAllowedForActiveClass(dataset, partner, next, EMPTY_FILTERS)
+  ) {
     return next;
   }
 
@@ -296,7 +337,7 @@ export function applySelectKeyWithPair(
   state: UserState,
   offerKey: string,
   rowId?: string | number,
-  allowCrossScope = false,
+  allowCrossScope = false
 ): UserState {
   return applyKeyWithPair(
     dataset,
@@ -305,7 +346,13 @@ export function applySelectKeyWithPair(
     allowCrossScope,
     (s) => applySelectKey(dataset, s, offerKey, rowId, allowCrossScope),
     (s, partner) =>
-      applySelectKey(dataset, s, partner.offerKey, partner.rows[0]?.id, allowCrossScope),
+      applySelectKey(
+        dataset,
+        s,
+        partner.offerKey,
+        partner.rows[0]?.id,
+        allowCrossScope
+      )
   );
 }
 
@@ -316,7 +363,7 @@ export function applyAddKeyWithPair(
   dataset: IndexedDataset,
   state: UserState,
   offerKey: string,
-  allowCrossScope = false,
+  allowCrossScope = false
 ): UserState {
   return applyKeyWithPair(
     dataset,
@@ -324,22 +371,29 @@ export function applyAddKeyWithPair(
     offerKey,
     allowCrossScope,
     (s) => applyAddKey(dataset, s, offerKey, allowCrossScope),
-    (s, partner) => applyAddKey(dataset, s, partner.offerKey, allowCrossScope),
+    (s, partner) => applyAddKey(dataset, s, partner.offerKey, allowCrossScope)
   );
 }
 
 function restoreSinglePreset(
   dataset: IndexedDataset,
   state: UserState,
-  preset: CourseOffering,
+  preset: CourseOffering
 ): UserState {
   const id = courseIdentity(preset);
   return {
     ...state,
-    selectedKeys: uniq([...dropCourseFrom(dataset, state.selectedKeys, id), preset.offerKey]),
+    selectedKeys: uniq([
+      ...dropCourseFrom(dataset, state.selectedKeys, id),
+      preset.offerKey,
+    ]),
     selectedRowIds: dropRowIdsForCourse(dataset, state.selectedRowIds, id),
     pendingKeys: dropCourseFrom(dataset, state.pendingKeys, id),
-    hiddenPendingRowIds: dropRowIdsForCourse(dataset, state.hiddenPendingRowIds, id),
+    hiddenPendingRowIds: dropRowIdsForCourse(
+      dataset,
+      state.hiddenPendingRowIds,
+      id
+    ),
     lockedKeys: uniq([
       ...state.lockedKeys.filter((k) => {
         const o = dataset.offerMap.get(k);
@@ -354,7 +408,7 @@ function restoreSinglePreset(
 export function applyRestoreAdminPreset(
   dataset: IndexedDataset,
   state: UserState,
-  presetOfferKey: string,
+  presetOfferKey: string
 ): UserState {
   const base = dataset.offerMap.get(presetOfferKey);
   if (!base) return state;
@@ -367,7 +421,11 @@ export function applyRestoreAdminPreset(
 
   return {
     ...next,
-    backups: pruneOrphanBackups(next.backups, next.selectedKeys, next.selectedMooc),
+    backups: pruneOrphanBackups(
+      next.backups,
+      next.selectedKeys,
+      next.selectedMooc
+    ),
     history: pushUndo(state),
   };
 }

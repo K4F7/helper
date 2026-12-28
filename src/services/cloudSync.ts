@@ -1,19 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
-import type { UserState } from '@/domain/types';
-import { useCourseZustandStore } from '@/store/useCourseStore';
+import type { UserState } from "@/domain/types";
+
 import {
   SYNC_TOKEN_RE,
   type SyncEnvelope,
   SyncEnvelopeSchema,
   type SyncStateSnapshot,
-} from './syncSchema';
+} from "./syncSchema";
 
-const CLOUD_SYNC_STORAGE_KEY = 'course-helper-cloud-sync-v1';
-const SYNC_HASH_DOMAIN = 'jxufe-course-helper-sync-v1:';
-const SYNC_DEBOUNCE_MS = 2000;
+const CLOUD_SYNC_STORAGE_KEY = "course-helper-cloud-sync-v1";
+const SYNC_HASH_DOMAIN = "jxufe-course-helper-sync-v1:";
 
-export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
+export const SYNC_DEBOUNCE_MS = 2000;
+
+export type CloudSyncStatus = "idle" | "syncing" | "synced" | "error";
 
 export interface CloudSyncController {
   readonly linked: boolean;
@@ -22,7 +21,7 @@ export interface CloudSyncController {
   readonly copyOrEnableLink: () => Promise<boolean>;
 }
 
-interface StoredSyncMeta {
+export interface StoredSyncMeta {
   readonly token: string;
   readonly lastSyncedAt: number | null;
 }
@@ -30,15 +29,20 @@ interface StoredSyncMeta {
 export function generateSyncToken(): string {
   const bytes = new Uint8Array(18);
   crypto.getRandomValues(bytes);
-  let binary = '';
+  let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 }
 
 export async function hashSyncToken(token: string): Promise<string> {
   const bytes = new TextEncoder().encode(`${SYNC_HASH_DOMAIN}${token}`);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, "0")
+  ).join("");
 }
 
 export function extractSyncTokenFromHash(hash: string): string | null {
@@ -48,12 +52,16 @@ export function extractSyncTokenFromHash(hash: string): string | null {
   return SYNC_TOKEN_RE.test(candidate) ? candidate : null;
 }
 
-function consumeSyncTokenFromLocationHash(): string | null {
-  if (typeof window === 'undefined') return null;
+export function consumeSyncTokenFromLocationHash(): string | null {
+  if (typeof window === "undefined") return null;
   const token = extractSyncTokenFromHash(window.location.hash);
   if (!token) return null;
   try {
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + window.location.search
+    );
   } catch {
     // Ignore history restrictions
   }
@@ -61,7 +69,7 @@ function consumeSyncTokenFromLocationHash(): string | null {
 }
 
 export function buildSyncUrl(origin: string, token: string): string {
-  return `${origin.replace(/\/+$/, '')}/#sync=${token}`;
+  return `${origin.replace(/\/+$/, "")}/#sync=${token}`;
 }
 
 export function buildSyncShareText(origin: string, token: string): string {
@@ -71,9 +79,9 @@ export function buildSyncShareText(origin: string, token: string): string {
 export function buildSyncEnvelope(
   state: UserState,
   includeOverflow: boolean,
-  updatedAt: number,
+  updatedAt: number
 ): SyncEnvelope {
-  const backups: SyncStateSnapshot['backups'] = {};
+  const backups: SyncStateSnapshot["backups"] = {};
   for (const [k, list] of Object.entries(state.backups)) {
     if (list.length > 0) {
       backups[k] = list.map((b) => ({ kind: b.kind, key: b.key }));
@@ -104,39 +112,42 @@ export function buildSyncEnvelope(
   };
 }
 
-function hasMeaningfulSyncData(
+export function hasMeaningfulSyncData(
   state: Pick<
     UserState,
-    | 'currentClass'
-    | 'selectedKeys'
-    | 'selectedMooc'
-    | 'completedModules'
-    | 'priorModuleCredits'
-    | 'req'
-    | 'priorExternalOnlineCredits'
-    | 'priorSchoolMoocCredits'
-  >,
+    | "currentClass"
+    | "selectedKeys"
+    | "selectedMooc"
+    | "completedModules"
+    | "priorModuleCredits"
+    | "req"
+    | "priorExternalOnlineCredits"
+    | "priorSchoolMoocCredits"
+  >
 ): boolean {
   return Boolean(
     state.currentClass ||
-      state.selectedKeys.length > 0 ||
-      state.selectedMooc.length > 0 ||
-      state.completedModules.length > 0 ||
-      Object.keys(state.priorModuleCredits).length > 0 ||
-      Object.keys(state.req).length > 0 ||
-      state.priorExternalOnlineCredits > 0 ||
-      state.priorSchoolMoocCredits > 0,
+    state.selectedKeys.length > 0 ||
+    state.selectedMooc.length > 0 ||
+    state.completedModules.length > 0 ||
+    Object.keys(state.priorModuleCredits).length > 0 ||
+    Object.keys(state.req).length > 0 ||
+    state.priorExternalOnlineCredits > 0 ||
+    state.priorSchoolMoocCredits > 0
   );
 }
 
-function readStoredSyncMeta(): StoredSyncMeta | null {
+export function readStoredSyncMeta(): StoredSyncMeta | null {
+  if (typeof window === "undefined") return null;
   try {
-    const raw = localStorage.getItem(CLOUD_SYNC_STORAGE_KEY);
+    const raw = window.localStorage.getItem(CLOUD_SYNC_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredSyncMeta>;
-    if (typeof parsed.token !== 'string' || !SYNC_TOKEN_RE.test(parsed.token)) return null;
+    if (typeof parsed.token !== "string" || !SYNC_TOKEN_RE.test(parsed.token))
+      return null;
     const lastSyncedAt =
-      typeof parsed.lastSyncedAt === 'number' && Number.isFinite(parsed.lastSyncedAt)
+      typeof parsed.lastSyncedAt === "number" &&
+      Number.isFinite(parsed.lastSyncedAt)
         ? parsed.lastSyncedAt
         : null;
     return { token: parsed.token, lastSyncedAt };
@@ -145,15 +156,16 @@ function readStoredSyncMeta(): StoredSyncMeta | null {
   }
 }
 
-function writeStoredSyncMeta(meta: StoredSyncMeta) {
+export function writeStoredSyncMeta(meta: StoredSyncMeta): void {
+  if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(CLOUD_SYNC_STORAGE_KEY, JSON.stringify(meta));
+    window.localStorage.setItem(CLOUD_SYNC_STORAGE_KEY, JSON.stringify(meta));
   } catch {
     // Ignore storage quota errors
   }
 }
 
-async function copyTextToClipboard(text: string): Promise<boolean> {
+export async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
@@ -163,14 +175,14 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
     // Fall through to textarea copy
   }
   try {
-    const area = document.createElement('textarea');
+    const area = document.createElement("textarea");
     area.value = text;
-    area.setAttribute('readonly', '');
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
     document.body.appendChild(area);
     area.select();
-    const ok = document.execCommand('copy');
+    const ok = document.execCommand("copy");
     document.body.removeChild(area);
     return ok;
   } catch {
@@ -178,471 +190,99 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
-type PullResult =
-  | { readonly kind: 'ok'; readonly record: SyncEnvelope }
-  | { readonly kind: 'not_found' }
-  | { readonly kind: 'error'; readonly message: string };
+export type PullResult =
+  | { readonly kind: "ok"; readonly record: SyncEnvelope }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "error"; readonly message: string };
 
-type PushResult =
-  | { readonly kind: 'ok'; readonly updatedAt: number }
-  | { readonly kind: 'conflict'; readonly record: SyncEnvelope }
-  | { readonly kind: 'rate_limited'; readonly retryAfterMs: number; readonly message: string }
-  | { readonly kind: 'error'; readonly message: string };
+export type PushResult =
+  | { readonly kind: "ok"; readonly updatedAt: number }
+  | { readonly kind: "conflict"; readonly record: SyncEnvelope }
+  | {
+      readonly kind: "rate_limited";
+      readonly retryAfterMs: number;
+      readonly message: string;
+    }
+  | { readonly kind: "error"; readonly message: string };
 
 function parseRetryAfterMs(header: string | null): number {
   const sec = Number(header);
-  const clamped = Number.isFinite(sec) && sec > 0 ? Math.max(5, Math.min(120, sec)) : 30;
+  const clamped =
+    Number.isFinite(sec) && sec > 0 ? Math.max(5, Math.min(120, sec)) : 30;
   return clamped * 1000;
 }
 
-type PushOutcome = 'ok' | 'conflict' | 'aborted' | 'error';
-
-async function fetchRemoteRecord(keyHash: string): Promise<PullResult> {
+export async function fetchRemoteRecord(keyHash: string): Promise<PullResult> {
   try {
     const res = await fetch(`/api/sync/${keyHash}`, {
-      method: 'GET',
-      cache: 'no-store',
+      method: "GET",
+      cache: "no-store",
     });
-    if (res.status === 404) return { kind: 'not_found' };
-    if (res.status === 429) return { kind: 'error', message: '请求过于频繁，稍后重试' };
-    if (!res.ok) return { kind: 'error', message: `云端读取失败 (${res.status})` };
+    if (res.status === 404) return { kind: "not_found" };
+    if (res.status === 429)
+      return { kind: "error", message: "请求过于频繁，稍后重试" };
+    if (!res.ok)
+      return { kind: "error", message: `云端读取失败 (${res.status})` };
     const body = (await res.json()) as { ok?: boolean; record?: unknown };
     const parsed = SyncEnvelopeSchema.safeParse(body.record);
-    if (!parsed.success) return { kind: 'error', message: '云端数据格式异常' };
-    return { kind: 'ok', record: parsed.data };
+    if (!parsed.success) return { kind: "error", message: "云端数据格式异常" };
+    return { kind: "ok", record: parsed.data };
   } catch {
-    return { kind: 'error', message: '网络连接失败' };
+    return { kind: "error", message: "网络连接失败" };
   }
 }
 
-async function putRemoteRecord(
+export async function putRemoteRecord(
   keyHash: string,
   envelope: SyncEnvelope,
   expectedUpdatedAt: number | null,
-  keepalive = false,
+  keepalive = false
 ): Promise<PushResult> {
   try {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
     if (expectedUpdatedAt !== null) {
-      headers['X-Expected-Updated-At'] = String(expectedUpdatedAt);
+      headers["X-Expected-Updated-At"] = String(expectedUpdatedAt);
     }
     const res = await fetch(`/api/sync/${keyHash}`, {
-      method: 'PUT',
+      method: "PUT",
       headers,
       body: JSON.stringify(envelope),
-      cache: 'no-store',
+      cache: "no-store",
       keepalive,
     });
     if (res.status === 409) {
       const body = (await res.json()) as { record?: unknown };
       const parsed = SyncEnvelopeSchema.safeParse(body.record);
       if (parsed.success) {
-        return { kind: 'conflict', record: parsed.data };
+        return { kind: "conflict", record: parsed.data };
       }
-      return { kind: 'error', message: '云端同步冲突' };
+      return { kind: "error", message: "云端同步冲突" };
     }
     if (res.status === 429) {
       return {
-        kind: 'rate_limited',
-        retryAfterMs: parseRetryAfterMs(res.headers.get('Retry-After')),
-        message: '同步过于频繁，稍后自动重试',
+        kind: "rate_limited",
+        retryAfterMs: parseRetryAfterMs(res.headers.get("Retry-After")),
+        message: "同步过于频繁，稍后自动重试",
       };
     }
-    if (!res.ok) return { kind: 'error', message: `云端写入失败 (${res.status})` };
+    if (!res.ok)
+      return { kind: "error", message: `云端写入失败 (${res.status})` };
     let serverUpdatedAt = envelope.updatedAt;
     try {
       const body = (await res.json()) as { updatedAt?: unknown };
-      if (typeof body.updatedAt === 'number' && Number.isFinite(body.updatedAt)) {
+      if (
+        typeof body.updatedAt === "number" &&
+        Number.isFinite(body.updatedAt)
+      ) {
         serverUpdatedAt = body.updatedAt;
       }
     } catch {
       // Keep local envelope timestamp if response body is empty
     }
-    return { kind: 'ok', updatedAt: serverUpdatedAt };
+    return { kind: "ok", updatedAt: serverUpdatedAt };
   } catch {
-    return { kind: 'error', message: '网络连接失败' };
+    return { kind: "error", message: "网络连接失败" };
   }
-}
-
-export function useCloudSync(datasetLoading: boolean): CloudSyncController {
-  const initialStored = useRef<StoredSyncMeta | null | undefined>(undefined);
-  if (initialStored.current === undefined) {
-    initialStored.current = readStoredSyncMeta();
-  }
-
-  // Strip #sync=<token> synchronously on mount so URL/screenshots never leak it
-  const pendingHashTokenRef = useRef<string | null | undefined>(undefined);
-  if (pendingHashTokenRef.current === undefined) {
-    pendingHashTokenRef.current = consumeSyncTokenFromLocationHash();
-  }
-
-  const [token, setToken] = useState<string | null>(
-    () => pendingHashTokenRef.current ?? initialStored.current?.token ?? null,
-  );
-  const [status, setStatus] = useState<CloudSyncStatus>(() => (token ? 'synced' : 'idle'));
-  const [syncError, setSyncError] = useState<string | null>(null);
-
-  const tokenRef = useRef<string | null>(token);
-  tokenRef.current = token;
-  const lastSyncedAtRef = useRef<number | null>(initialStored.current?.lastSyncedAt ?? null);
-  const hashCacheRef = useRef<{ token: string; hash: string } | null>(null);
-  const pushTimerRef = useRef<number | null>(null);
-  const pendingPushRef = useRef(false);
-  const enablingRef = useRef(false);
-  const initialSyncedRef = useRef(false);
-  const opSeqRef = useRef(0);
-
-  const resolveKeyHash = useCallback(async (rawToken: string): Promise<string> => {
-    if (hashCacheRef.current?.token === rawToken) {
-      return hashCacheRef.current.hash;
-    }
-    const hash = await hashSyncToken(rawToken);
-    hashCacheRef.current = { token: rawToken, hash };
-    return hash;
-  }, []);
-
-  const persistMeta = useCallback((rawToken: string, syncedAt: number | null) => {
-    lastSyncedAtRef.current = syncedAt;
-    writeStoredSyncMeta({ token: rawToken, lastSyncedAt: syncedAt });
-  }, []);
-
-  const applyCloudRecordWithDataset = useCallback(async (record: SyncEnvelope) => {
-    const store = useCourseZustandStore.getState();
-    if (store.dataset.schedule.length === 0 && hasMeaningfulSyncData(record.state)) {
-      await store.ensureDatasetForSync();
-    }
-    useCourseZustandStore.getState().applyRemoteSyncSnapshot(record);
-  }, []);
-
-  const pushCurrentStore = useCallback(
-    async (
-      rawToken: string,
-      options?: { keepalive?: boolean; silent?: boolean; forceTimestamp?: boolean },
-    ): Promise<PushOutcome> => {
-      const seq = ++opSeqRef.current;
-      if (!options?.keepalive) {
-        setStatus('syncing');
-        setSyncError(null);
-      }
-      const keyHash = await resolveKeyHash(rawToken);
-      const store = useCourseZustandStore.getState();
-      const pushedMutationSeq = store._localMutationSeq;
-      const updatedAt =
-        store.localUpdatedAt > 0 && !options?.forceTimestamp
-          ? store.localUpdatedAt
-          : Math.max(Date.now(), store.localUpdatedAt + 1);
-      const envelope = buildSyncEnvelope(store.state, store.includeOverflow, updatedAt);
-      const expectedUpdatedAt = lastSyncedAtRef.current ?? 0;
-      const result = await putRemoteRecord(
-        keyHash,
-        envelope,
-        expectedUpdatedAt,
-        Boolean(options?.keepalive),
-      );
-
-      if (tokenRef.current !== rawToken || seq !== opSeqRef.current) {
-        return 'aborted';
-      }
-
-      const latestMutationSeq = useCourseZustandStore.getState()._localMutationSeq;
-      const hadConcurrentEdit = latestMutationSeq > pushedMutationSeq;
-
-      if (result.kind === 'ok') {
-        persistMeta(rawToken, result.updatedAt);
-        if (hadConcurrentEdit) {
-          // A newer local edit happened while this PUT was in flight; keep pending and re-push
-          pendingPushRef.current = true;
-          if (pushTimerRef.current !== null) window.clearTimeout(pushTimerRef.current);
-          pushTimerRef.current = window.setTimeout(() => {
-            pushTimerRef.current = null;
-            if (tokenRef.current === rawToken && pendingPushRef.current) {
-              void pushCurrentStore(rawToken, { silent: false });
-            }
-          }, SYNC_DEBOUNCE_MS);
-        } else {
-          // Align localUpdatedAt directly to server's stored timestamp (including unchanged no-op)
-          useCourseZustandStore.getState().setLocalUpdatedAt(result.updatedAt);
-          pendingPushRef.current = false;
-          setStatus('synced');
-          setSyncError(null);
-        }
-        return 'ok';
-      }
-
-      if (result.kind === 'rate_limited') {
-        pendingPushRef.current = true;
-        setStatus('error');
-        setSyncError(result.message);
-        if (pushTimerRef.current !== null) window.clearTimeout(pushTimerRef.current);
-        pushTimerRef.current = window.setTimeout(() => {
-          pushTimerRef.current = null;
-          if (tokenRef.current === rawToken && pendingPushRef.current) {
-            void pushCurrentStore(rawToken, { silent: true });
-          }
-        }, result.retryAfterMs);
-        return 'error';
-      }
-
-      if (result.kind === 'conflict') {
-        if (hadConcurrentEdit) {
-          // Local user kept editing during flight; update observed remote baseline and retry push
-          persistMeta(rawToken, result.record.updatedAt);
-          pendingPushRef.current = true;
-          return 'conflict';
-        }
-        pendingPushRef.current = false;
-        await applyCloudRecordWithDataset(result.record);
-        if (tokenRef.current !== rawToken || seq !== opSeqRef.current) return 'aborted';
-        persistMeta(rawToken, result.record.updatedAt);
-        setStatus('synced');
-        setSyncError(null);
-        if (!options?.silent) {
-          toast('检测到其他设备有更新，已同步最新进度');
-        }
-        return 'conflict';
-      }
-
-      setStatus('error');
-      setSyncError(result.message);
-      return 'error';
-    },
-    [applyCloudRecordWithDataset, persistMeta, resolveKeyHash],
-  );
-
-  const reconcileWithCloud = useCallback(
-    async (rawToken: string, options?: { fromLink?: boolean }) => {
-      const seq = ++opSeqRef.current;
-      setStatus('syncing');
-      setSyncError(null);
-      const keyHash = await resolveKeyHash(rawToken);
-      const pulled = await fetchRemoteRecord(keyHash);
-
-      if (tokenRef.current !== rawToken || seq !== opSeqRef.current) return;
-
-      if (pulled.kind === 'error') {
-        setStatus('error');
-        setSyncError(pulled.message);
-        if (options?.fromLink) {
-          toast.error(pulled.message);
-        }
-        return;
-      }
-
-      const store = useCourseZustandStore.getState();
-      if (pulled.kind === 'ok') {
-        const shouldApply =
-          Boolean(options?.fromLink) ||
-          pulled.record.updatedAt > store.localUpdatedAt ||
-          !hasMeaningfulSyncData(store.state);
-        if (shouldApply) {
-          await applyCloudRecordWithDataset(pulled.record);
-          if (tokenRef.current !== rawToken || seq !== opSeqRef.current) return;
-          persistMeta(rawToken, pulled.record.updatedAt);
-          setStatus('synced');
-          if (options?.fromLink) {
-            toast.success('已恢复云端课表与已修进度');
-          } else if (pulled.record.updatedAt > store.localUpdatedAt) {
-            toast('已同步云端最新进度');
-          }
-          return;
-        }
-        persistMeta(rawToken, pulled.record.updatedAt);
-        if (store.localUpdatedAt > pulled.record.updatedAt) {
-          await pushCurrentStore(rawToken, { silent: true });
-          return;
-        }
-        setStatus('synced');
-        return;
-      }
-
-      // Remote record does not exist yet (404)
-      lastSyncedAtRef.current = 0;
-      if (hasMeaningfulSyncData(store.state)) {
-        const outcome = await pushCurrentStore(rawToken, { silent: true, forceTimestamp: true });
-        if (outcome === 'ok' && options?.fromLink) {
-          toast.success('已上传本机进度到云端');
-        }
-      } else {
-        persistMeta(rawToken, null);
-        setStatus('synced');
-        if (options?.fromLink) {
-          toast('已绑定云同步');
-        }
-      }
-    },
-    [applyCloudRecordWithDataset, persistMeta, pushCurrentStore, resolveKeyHash],
-  );
-
-  // Initial sync once dataset finishes loading
-  useEffect(() => {
-    if (datasetLoading || initialSyncedRef.current) return;
-    initialSyncedRef.current = true;
-
-    const hashToken = pendingHashTokenRef.current;
-    pendingHashTokenRef.current = null;
-    if (hashToken) {
-      writeStoredSyncMeta({ token: hashToken, lastSyncedAt: null });
-      tokenRef.current = hashToken;
-      setToken(hashToken);
-      void reconcileWithCloud(hashToken, { fromLink: true });
-      return;
-    }
-
-    if (tokenRef.current) {
-      void reconcileWithCloud(tokenRef.current);
-    }
-  }, [datasetLoading, reconcileWithCloud]);
-
-  // Handle pasting #sync=<token> into an already-open tab
-  useEffect(() => {
-    const onHashChange = () => {
-      const nextToken = consumeSyncTokenFromLocationHash();
-      if (!nextToken) return;
-      writeStoredSyncMeta({ token: nextToken, lastSyncedAt: null });
-      tokenRef.current = nextToken;
-      hashCacheRef.current = null;
-      lastSyncedAtRef.current = null;
-      setToken(nextToken);
-      if (!datasetLoading) {
-        void reconcileWithCloud(nextToken, { fromLink: true });
-      } else {
-        pendingHashTokenRef.current = nextToken;
-      }
-    };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, [datasetLoading, reconcileWithCloud]);
-
-  // Watch local user mutations and debounce-push when linked
-  useEffect(() => {
-    if (!token) return;
-    // Pre-warm keyHash cache so synchronous keepalive flush on pagehide needs zero async delay
-    void resolveKeyHash(token);
-    let lastMutationSeq = useCourseZustandStore.getState()._localMutationSeq;
-
-    const unsubscribe = useCourseZustandStore.subscribe((store) => {
-      if (store._localMutationSeq === lastMutationSeq) return;
-      lastMutationSeq = store._localMutationSeq;
-      pendingPushRef.current = true;
-      if (pushTimerRef.current !== null) {
-        window.clearTimeout(pushTimerRef.current);
-      }
-      pushTimerRef.current = window.setTimeout(() => {
-        pushTimerRef.current = null;
-        if (tokenRef.current && pendingPushRef.current) {
-          void pushCurrentStore(tokenRef.current, { silent: false });
-        }
-      }, SYNC_DEBOUNCE_MS);
-    });
-
-    const flushPending = () => {
-      const activeToken = tokenRef.current;
-      if (!pendingPushRef.current || !activeToken) return;
-      // Clear synchronously before firing so back-to-back visibilitychange + pagehide only flush once
-      pendingPushRef.current = false;
-      if (pushTimerRef.current !== null) {
-        window.clearTimeout(pushTimerRef.current);
-        pushTimerRef.current = null;
-      }
-      const cachedHash =
-        hashCacheRef.current?.token === activeToken ? hashCacheRef.current.hash : null;
-      if (cachedHash) {
-        const store = useCourseZustandStore.getState();
-        const updatedAt =
-          store.localUpdatedAt > 0
-            ? store.localUpdatedAt
-            : Math.max(Date.now(), store.localUpdatedAt + 1);
-        const envelope = buildSyncEnvelope(store.state, store.includeOverflow, updatedAt);
-        void putRemoteRecord(cachedHash, envelope, lastSyncedAtRef.current ?? 0, true);
-      } else {
-        void pushCurrentStore(activeToken, { keepalive: true, silent: true });
-      }
-    };
-
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') flushPending();
-    };
-
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('pagehide', flushPending);
-
-    return () => {
-      unsubscribe();
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('pagehide', flushPending);
-      if (pushTimerRef.current !== null) {
-        window.clearTimeout(pushTimerRef.current);
-        pushTimerRef.current = null;
-      }
-    };
-  }, [pushCurrentStore, resolveKeyHash, token]);
-
-  const copyShareLink = useCallback(
-    async (rawToken: string, justEnabled: boolean): Promise<boolean> => {
-      const copied = await copyTextToClipboard(
-        buildSyncShareText(window.location.origin, rawToken),
-      );
-      if (copied) {
-        toast.success('已复制同步链接，存到微信或备忘录，以后点开即可接着看');
-      } else if (justEnabled) {
-        toast.success('已开启云同步，请再点一次复制链接');
-      } else {
-        toast.error('复制失败，请检查剪贴板权限');
-      }
-      return copied;
-    },
-    [],
-  );
-
-  const copyOrEnableLink = useCallback(async (): Promise<boolean> => {
-    const existingToken = tokenRef.current;
-    if (existingToken) {
-      return copyShareLink(existingToken, false);
-    }
-
-    if (enablingRef.current) return false;
-    enablingRef.current = true;
-    const seq = ++opSeqRef.current;
-    setStatus('syncing');
-    setSyncError(null);
-
-    try {
-      const newToken = generateSyncToken();
-      const keyHash = await resolveKeyHash(newToken);
-      const store = useCourseZustandStore.getState();
-      const updatedAt = Math.max(Date.now(), store.localUpdatedAt + 1);
-      const envelope = buildSyncEnvelope(store.state, store.includeOverflow, updatedAt);
-      const result = await putRemoteRecord(keyHash, envelope, 0);
-
-      if (seq !== opSeqRef.current) return false;
-      if (result.kind !== 'ok') {
-        setStatus('error');
-        setSyncError(
-          result.kind === 'error' || result.kind === 'rate_limited'
-            ? result.message
-            : '开启云同步失败',
-        );
-        toast.error('开启云同步失败，请稍后重试');
-        return false;
-      }
-
-      tokenRef.current = newToken;
-      useCourseZustandStore.getState().setLocalUpdatedAt(result.updatedAt);
-      persistMeta(newToken, result.updatedAt);
-      setToken(newToken);
-      setStatus('synced');
-      setSyncError(null);
-
-      return copyShareLink(newToken, true);
-    } finally {
-      enablingRef.current = false;
-    }
-  }, [copyShareLink, persistMeta, resolveKeyHash]);
-
-  return {
-    linked: Boolean(token),
-    status,
-    syncError,
-    copyOrEnableLink,
-  };
 }

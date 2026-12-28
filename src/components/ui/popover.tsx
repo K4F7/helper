@@ -1,6 +1,7 @@
-import * as PopoverPrimitive from '@radix-ui/react-popover';
-import type { ComponentPropsWithoutRef } from 'react';
-import { cn } from '@/lib/cn';
+import * as PopoverPrimitive from "@radix-ui/react-popover";
+import type { ComponentPropsWithoutRef } from "react";
+
+import { cn } from "@/lib/cn";
 
 export const Popover = PopoverPrimitive.Root;
 export const PopoverTrigger = PopoverPrimitive.Trigger;
@@ -8,7 +9,7 @@ export const PopoverClose = PopoverPrimitive.Close;
 
 export function PopoverContent({
   className,
-  align = 'center',
+  align = "center",
   sideOffset = 6,
   collisionPadding = 12,
   ...props
@@ -20,8 +21,8 @@ export function PopoverContent({
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         className={cn(
-          'z-50 rounded-xl border border-line bg-surface text-xs text-ink shadow-xl outline-none',
-          className,
+          "border-line bg-surface text-ink z-50 rounded-xl border text-xs shadow-xl outline-none",
+          className
         )}
         {...props}
       />

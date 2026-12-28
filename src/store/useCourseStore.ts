@@ -1,15 +1,23 @@
-import { useEffect } from 'react';
-import { toast } from 'sonner';
-import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
-import { isFreshmanNationalSecurityCode, rowOptionLabel } from '@/domain/classification';
-import { DEFAULT_CREDIT_LIMIT, MAX_PRIOR_CREDITS, STORAGE_KEY } from '@/domain/constants';
+import { useEffect } from "react";
+import { toast } from "sonner";
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+
+import {
+  isFreshmanNationalSecurityCode,
+  rowOptionLabel,
+} from "@/domain/classification";
+import {
+  DEFAULT_CREDIT_LIMIT,
+  MAX_PRIOR_CREDITS,
+  STORAGE_KEY,
+} from "@/domain/constants";
 import {
   applyAddKeyWithPair,
   applyRestoreAdminPreset,
   applySelectAdminPartner,
   applySelectKeyWithPair,
-} from '@/domain/pairing';
+} from "@/domain/pairing";
 import {
   applyAddBackup,
   applyClearMajorOverflowSelections,
@@ -34,10 +42,15 @@ import {
   reconcileStateForDataset,
   resolveClassInput,
   takeSnapshot,
-} from '@/domain/selector';
-import type { BackupTarget, IndexedDataset, PriorProgressPatch, UserState } from '@/domain/types';
-import { clearStoredCardMarks } from '@/services/cardMarksStorage';
-import { exportDatasetToJsonFile } from '@/services/excelParser';
+} from "@/domain/selector";
+import type {
+  BackupTarget,
+  IndexedDataset,
+  PriorProgressPatch,
+  UserState,
+} from "@/domain/types";
+import { clearStoredCardMarks } from "@/services/cardMarksStorage";
+import { exportDatasetToJsonFile } from "@/services/excelParser";
 import {
   REMOTE_DATASET_URL,
   runClearLocalDataset,
@@ -46,8 +59,9 @@ import {
   runLoadRemoteDataset,
   runSaveLocalDataset,
   shouldRefreshRemoteDataset,
-} from '@/services/runtime';
-import type { SyncEnvelope } from '@/services/syncSchema';
+} from "@/services/runtime";
+import type { SyncEnvelope } from "@/services/syncSchema";
+
 import {
   applyCreditRecordPatch,
   clampCredits,
@@ -59,7 +73,7 @@ import {
   resetKeepPrior,
   STORE_VERSION,
   sanitizeUserState,
-} from './storePersistence';
+} from "./storePersistence";
 
 interface CourseStore {
   dataset: IndexedDataset;
@@ -91,10 +105,17 @@ interface CourseStore {
   setCreditLimit: (limit: number) => void;
   setPriorProgress: (patch: PriorProgressPatch) => void;
   loadClassByInput: (input: string, append: boolean) => string | null;
-  selectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
+  selectKey: (
+    offerKey: string,
+    rowId?: string | number,
+    allowCrossScope?: boolean
+  ) => void;
   selectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   restoreAdminPreset: (presetOfferKey: string) => void;
-  clearMajorOverflow: () => { readonly primary: number; readonly backups: number };
+  clearMajorOverflow: () => {
+    readonly primary: number;
+    readonly backups: number;
+  };
   addKey: (offerKey: string, allowCrossScope?: boolean) => void;
   removeKey: (offerKey: string) => void;
   removeSelectedRow: (rowId: string | number) => void;
@@ -111,7 +132,7 @@ function notifySelectionDelta(
   next: UserState,
   primaryOfferKey: string,
   undo: () => void,
-  mode: 'pick' | 'partner',
+  mode: "pick" | "partner"
 ) {
   if (next === prev) return;
   const prevSet = new Set(prev.selectedKeys);
@@ -121,35 +142,43 @@ function notifySelectionDelta(
 
   const primary = dataset.offerMap.get(primaryOfferKey);
   const extraPartnerKey = added.find((k) => k !== primaryOfferKey);
-  const extraPartner = extraPartnerKey ? dataset.offerMap.get(extraPartnerKey) : undefined;
+  const extraPartner = extraPartnerKey
+    ? dataset.offerMap.get(extraPartnerKey)
+    : undefined;
 
   if (
-    mode === 'pick' &&
+    mode === "pick" &&
     primary &&
     isFreshmanRegularUndergradClass(next.currentClass) &&
     !isFreshmanNationalSecurityCode(primary.code) &&
     !prev.lockedKeys.includes(primary.offerKey) &&
     !keysForClass(dataset, next.currentClass).some(
-      (k) => dataset.offerMap.get(k)?.code === primary.code,
+      (k) => dataset.offerMap.get(k)?.code === primary.code
     )
   ) {
-    toast.warning('大一普通本科本轮仅开放《国家安全教育》二选一，正选通识/网课暂不开放', {
-      action: { label: '撤销', onClick: undo },
-    });
+    toast.warning(
+      "大一普通本科本轮仅开放《国家安全教育》二选一，正选通识/网课暂不开放",
+      {
+        action: { label: "撤销", onClick: undo },
+      }
+    );
     return;
   }
 
   if (extraPartner) {
-    toast(`已同步${mode === 'partner' ? '切换' : '选入'}配套《${extraPartner.name}》`, {
-      action: { label: '撤销', onClick: undo },
-    });
+    toast(
+      `已同步${mode === "partner" ? "切换" : "选入"}配套《${extraPartner.name}》`,
+      {
+        action: { label: "撤销", onClick: undo },
+      }
+    );
     return;
   }
 
   if (dropped.length > 0 && primary) {
     const oldOffer = dataset.offerMap.get(dropped[0]);
     if (oldOffer) {
-      const opt = primary.rows[0] ? rowOptionLabel(primary.rows[0]) : '';
+      const opt = primary.rows[0] ? rowOptionLabel(primary.rows[0]) : "";
       const targetLabel =
         oldOffer.name !== primary.name
           ? `《${primary.name}》`
@@ -157,19 +186,28 @@ function notifySelectionDelta(
             ? `${primary.teacher} · ${opt}`
             : primary.teacher;
       toast(`已将《${oldOffer.name}》替换为 ${targetLabel}`, {
-        action: { label: '撤销', onClick: undo },
+        action: { label: "撤销", onClick: undo },
       });
     }
   }
 }
 
-function notifyRemovedCourse(name: string, backupCount: number, undo: () => void) {
-  toast(backupCount > 0 ? `已退选《${name}》（含 ${backupCount} 个备选）` : `已退选《${name}》`, {
-    action: { label: '撤销', onClick: undo },
-  });
+function notifyRemovedCourse(
+  name: string,
+  backupCount: number,
+  undo: () => void
+) {
+  toast(
+    backupCount > 0
+      ? `已退选《${name}》（含 ${backupCount} 个备选）`
+      : `已退选《${name}》`,
+    {
+      action: { label: "撤销", onClick: undo },
+    }
+  );
 }
 
-function countBackupEntries(backups: UserState['backups']): number {
+function countBackupEntries(backups: UserState["backups"]): number {
   let total = 0;
   for (const list of Object.values(backups)) total += list.length;
   return total;
@@ -178,7 +216,7 @@ function countBackupEntries(backups: UserState['backups']): number {
 function syncIncludeOverflow(
   current: boolean,
   dataset: IndexedDataset,
-  nextState: UserState,
+  nextState: UserState
 ): boolean {
   if (!getCohortPolicy(nextState.currentClass).allowOverflow) return false;
   return current || hasMajorOverflowSelections(dataset, nextState);
@@ -187,18 +225,21 @@ function syncIncludeOverflow(
 function normalizeAndReconcileForDataset(
   dataset: IndexedDataset,
   state: UserState,
-  preserveHistory: boolean,
+  preserveHistory: boolean
 ): UserState {
   if (dataset.schedule.length === 0) return state;
   let next = state;
   if (next.currentClass) {
-    const normalizedClass = normalizePhantomClassName(dataset, next.currentClass);
+    const normalizedClass = normalizePhantomClassName(
+      dataset,
+      next.currentClass
+    );
     if (normalizedClass !== next.currentClass) {
       const rehydrated = applyLoadClass(
         dataset,
         next,
         normalizedClass,
-        next.selectedKeys.length > 0 || next.selectedMooc.length > 0,
+        next.selectedKeys.length > 0 || next.selectedMooc.length > 0
       );
       next = { ...rehydrated, history: preserveHistory ? next.history : [] };
     }
@@ -214,12 +255,19 @@ function nextMutationStamp(prevUpdatedAt: number, prevSeq: number) {
 }
 
 function commitStateTransition(
-  store: Pick<CourseStore, 'dataset' | 'includeOverflow' | 'localUpdatedAt' | '_localMutationSeq'>,
-  nextState: UserState,
+  store: Pick<
+    CourseStore,
+    "dataset" | "includeOverflow" | "localUpdatedAt" | "_localMutationSeq"
+  >,
+  nextState: UserState
 ) {
   return {
     state: nextState,
-    includeOverflow: syncIncludeOverflow(store.includeOverflow, store.dataset, nextState),
+    includeOverflow: syncIncludeOverflow(
+      store.includeOverflow,
+      store.dataset,
+      nextState
+    ),
     ...nextMutationStamp(store.localUpdatedAt, store._localMutationSeq),
   };
 }
@@ -229,13 +277,13 @@ function resetDatasetSlice(
   dataset: IndexedDataset,
   prevEpoch: number,
   prevUpdatedAt: number,
-  prevSeq: number,
+  prevSeq: number
 ) {
   clearStoredCardMarks();
   return {
     dataset,
     state: resetKeepPrior(prevState),
-    searchQuery: '',
+    searchQuery: "",
     includeOverflow: false,
     strictScopePruned: true,
     _datasetEpoch: prevEpoch + 1,
@@ -250,7 +298,7 @@ export const useCourseZustandStore = create<CourseStore>()(
       datasetLoading: true,
       importing: false,
       importError: null,
-      searchQuery: '',
+      searchQuery: "",
       remoteUrl: REMOTE_DATASET_URL,
       state: createDefaultState(),
       includeOverflow: false,
@@ -265,7 +313,8 @@ export const useCourseZustandStore = create<CourseStore>()(
       setSearchQuery: (searchQuery) => set({ searchQuery }),
       setIncludeOverflow: (enabled) =>
         set((store) => {
-          const nextOverflow = enabled && getCohortPolicy(store.state.currentClass).allowOverflow;
+          const nextOverflow =
+            enabled && getCohortPolicy(store.state.currentClass).allowOverflow;
           if (nextOverflow === store.includeOverflow) return store;
           return {
             includeOverflow: nextOverflow,
@@ -275,7 +324,9 @@ export const useCourseZustandStore = create<CourseStore>()(
 
       setLocalUpdatedAt: (updatedAt) =>
         set((store) =>
-          updatedAt !== store.localUpdatedAt ? { localUpdatedAt: updatedAt } : store,
+          updatedAt !== store.localUpdatedAt
+            ? { localUpdatedAt: updatedAt }
+            : store
         ),
 
       ensureDatasetForSync: async () => {
@@ -285,20 +336,28 @@ export const useCourseZustandStore = create<CourseStore>()(
         const result = await runLoadRemoteDataset(remoteUrl);
         if (!result.ok) return false;
         const indexed = buildIndexedDataset(result.data);
-        set((store) => (store.dataset.schedule.length > 0 ? store : { dataset: indexed }));
+        set((store) =>
+          store.dataset.schedule.length > 0 ? store : { dataset: indexed }
+        );
         return true;
       },
 
       applyRemoteSyncSnapshot: (envelope) => {
         set((store) => {
           const sanitized = sanitizeUserState(envelope.state);
-          const nextUserState = normalizeAndReconcileForDataset(store.dataset, sanitized, false);
+          const nextUserState = normalizeAndReconcileForDataset(
+            store.dataset,
+            sanitized,
+            false
+          );
           const nextOverflow =
-            envelope.includeOverflow && getCohortPolicy(nextUserState.currentClass).allowOverflow;
+            envelope.includeOverflow &&
+            getCohortPolicy(nextUserState.currentClass).allowOverflow;
           return {
             state: nextUserState,
             includeOverflow:
-              nextOverflow || hasMajorOverflowSelections(store.dataset, nextUserState),
+              nextOverflow ||
+              hasMajorOverflowSelections(store.dataset, nextUserState),
             localUpdatedAt: envelope.updatedAt,
             strictScopePruned: true,
             needsLockedHydration: false,
@@ -309,7 +368,7 @@ export const useCourseZustandStore = create<CourseStore>()(
       initDataset: () => {
         if (get()._initialized) return;
         set({ _initialized: true });
-        runLoadInitialDataset()
+        void runLoadInitialDataset()
           .then((loaded) => {
             const indexed = buildIndexedDataset(loaded);
             set((store) => {
@@ -325,15 +384,27 @@ export const useCourseZustandStore = create<CourseStore>()(
                   nextUserState = { ...nextUserState, lockedKeys: fixed };
                 }
               }
-              nextUserState = normalizeAndReconcileForDataset(indexed, nextUserState, true);
-              const shouldPrune = !store.strictScopePruned && indexed.schedule.length > 0;
+              nextUserState = normalizeAndReconcileForDataset(
+                indexed,
+                nextUserState,
+                true
+              );
+              const shouldPrune =
+                !store.strictScopePruned && indexed.schedule.length > 0;
               if (shouldPrune) {
-                nextUserState = pruneStaleMajorElectiveSelections(indexed, nextUserState);
+                nextUserState = pruneStaleMajorElectiveSelections(
+                  indexed,
+                  nextUserState
+                );
               }
               return {
                 dataset: indexed,
                 state: nextUserState,
-                includeOverflow: syncIncludeOverflow(store.includeOverflow, indexed, nextUserState),
+                includeOverflow: syncIncludeOverflow(
+                  store.includeOverflow,
+                  indexed,
+                  nextUserState
+                ),
                 needsLockedHydration: false,
                 strictScopePruned: store.strictScopePruned || shouldPrune,
               };
@@ -341,7 +412,7 @@ export const useCourseZustandStore = create<CourseStore>()(
 
             if (
               loaded.schedule.length > 0 &&
-              loaded.meta?.source === 'remote-json' &&
+              loaded.meta?.source === "remote-json" &&
               REMOTE_DATASET_URL
             ) {
               const refreshEpoch = get()._datasetEpoch;
@@ -354,13 +425,14 @@ export const useCourseZustandStore = create<CourseStore>()(
                 let refreshed = false;
                 set((store) => {
                   if (store._datasetEpoch !== refreshEpoch) return store;
-                  if (!shouldRefreshRemoteDataset(store.dataset.raw, remote)) return store;
+                  if (!shouldRefreshRemoteDataset(store.dataset.raw, remote))
+                    return store;
                   refreshed = true;
                   const nextIndexed = buildIndexedDataset(remote);
                   const reconciledState = reconcileStateForDataset(
                     nextIndexed,
                     store.state,
-                    store.dataset,
+                    store.dataset
                   );
                   return {
                     dataset: nextIndexed,
@@ -368,7 +440,7 @@ export const useCourseZustandStore = create<CourseStore>()(
                     includeOverflow: syncIncludeOverflow(
                       store.includeOverflow,
                       nextIndexed,
-                      reconciledState,
+                      reconciledState
                     ),
                   };
                 });
@@ -388,7 +460,9 @@ export const useCourseZustandStore = create<CourseStore>()(
         try {
           const result = await runImportAndSaveFile(file);
           if (!result.ok) {
-            set({ importError: result.error.message || '导入失败，请检查文件格式' });
+            set({
+              importError: result.error.message || "导入失败，请检查文件格式",
+            });
             return false;
           }
           set((store) =>
@@ -397,15 +471,18 @@ export const useCourseZustandStore = create<CourseStore>()(
               buildIndexedDataset(result.data),
               store._datasetEpoch,
               store.localUpdatedAt,
-              store._localMutationSeq,
-            ),
+              store._localMutationSeq
+            )
           );
           const isExcel = /\.(xlsx?|csv)$/i.test(file.name);
           toast.success(
             `已导入 ${file.name}（${result.data.schedule.length} 条排课）`,
             isExcel
-              ? { description: '原版教务预排表不含通识模块与考核列，如需模块筛选可用内置 JSON' }
-              : undefined,
+              ? {
+                  description:
+                    "原版教务预排表不含通识模块与考核列，如需模块筛选可用内置 JSON",
+                }
+              : undefined
           );
           return true;
         } finally {
@@ -419,7 +496,7 @@ export const useCourseZustandStore = create<CourseStore>()(
         try {
           const result = await runLoadRemoteDataset(url);
           if (!result.ok) {
-            set({ importError: result.error.message || '拉取云端课表失败' });
+            set({ importError: result.error.message || "拉取云端课表失败" });
             return false;
           }
           set((store) =>
@@ -428,10 +505,12 @@ export const useCourseZustandStore = create<CourseStore>()(
               buildIndexedDataset(result.data),
               store._datasetEpoch,
               store.localUpdatedAt,
-              store._localMutationSeq,
-            ),
+              store._localMutationSeq
+            )
           );
-          toast.success(`已加载内置预排课表（${result.data.schedule.length} 条排课）`);
+          toast.success(
+            `已加载内置预排课表（${result.data.schedule.length} 条排课）`
+          );
           return true;
         } finally {
           set({ importing: false });
@@ -446,8 +525,8 @@ export const useCourseZustandStore = create<CourseStore>()(
             buildIndexedDataset(createEmptyDataset()),
             store._datasetEpoch,
             store.localUpdatedAt,
-            store._localMutationSeq,
-          ),
+            store._localMutationSeq
+          )
         );
       },
 
@@ -466,7 +545,7 @@ export const useCourseZustandStore = create<CourseStore>()(
       setCreditLimit: (limit) => {
         const clamped = Math.max(
           0,
-          Math.min(60, Number.isFinite(limit) ? limit : DEFAULT_CREDIT_LIMIT),
+          Math.min(60, Number.isFinite(limit) ? limit : DEFAULT_CREDIT_LIMIT)
         );
         set((store) => ({
           state: { ...store.state, creditLimit: clamped },
@@ -480,7 +559,10 @@ export const useCourseZustandStore = create<CourseStore>()(
             ...store.state,
             priorExternalOnlineCredits:
               patch.priorExternalOnlineCredits !== undefined
-                ? clampCredits(patch.priorExternalOnlineCredits, MAX_PRIOR_CREDITS)
+                ? clampCredits(
+                    patch.priorExternalOnlineCredits,
+                    MAX_PRIOR_CREDITS
+                  )
                 : store.state.priorExternalOnlineCredits,
             priorSchoolMoocCredits:
               patch.priorSchoolMoocCredits !== undefined
@@ -492,7 +574,10 @@ export const useCourseZustandStore = create<CourseStore>()(
                 : store.state.completedModules,
             priorModuleCredits:
               patch.priorModuleCredits !== undefined
-                ? applyCreditRecordPatch(store.state.priorModuleCredits, patch.priorModuleCredits)
+                ? applyCreditRecordPatch(
+                    store.state.priorModuleCredits,
+                    patch.priorModuleCredits
+                  )
                 : store.state.priorModuleCredits,
             req:
               patch.req !== undefined
@@ -510,10 +595,15 @@ export const useCourseZustandStore = create<CourseStore>()(
         const { resolved, ambiguous } = resolveClassInput(dataset, trimmed);
         if (ambiguous?.length || !resolved) return null;
         set((store) => {
-          const nextState = applyLoadClass(dataset, store.state, resolved, append);
+          const nextState = applyLoadClass(
+            dataset,
+            store.state,
+            resolved,
+            append
+          );
           return {
             state: nextState,
-            searchQuery: append ? store.searchQuery : '',
+            searchQuery: append ? store.searchQuery : "",
             includeOverflow: append
               ? syncIncludeOverflow(store.includeOverflow, dataset, nextState)
               : false,
@@ -530,7 +620,7 @@ export const useCourseZustandStore = create<CourseStore>()(
           store.state,
           offerKey,
           rowId,
-          allowCrossScope,
+          allowCrossScope
         );
         if (next === store.state) return;
         set(commitStateTransition(store, next));
@@ -540,13 +630,18 @@ export const useCourseZustandStore = create<CourseStore>()(
           next,
           offerKey,
           () => get().undo(),
-          'pick',
+          "pick"
         );
       },
 
       selectAdminPartner: (offerKey, rowId) => {
         const store = get();
-        const next = applySelectAdminPartner(store.dataset, store.state, offerKey, rowId);
+        const next = applySelectAdminPartner(
+          store.dataset,
+          store.state,
+          offerKey,
+          rowId
+        );
         if (next === store.state) return;
         set(commitStateTransition(store, next));
         notifySelectionDelta(
@@ -555,7 +650,7 @@ export const useCourseZustandStore = create<CourseStore>()(
           next,
           offerKey,
           () => get().undo(),
-          'partner',
+          "partner"
         );
       },
 
@@ -563,8 +658,8 @@ export const useCourseZustandStore = create<CourseStore>()(
         set((store) =>
           commitStateTransition(
             store,
-            applyRestoreAdminPreset(store.dataset, store.state, presetOfferKey),
-          ),
+            applyRestoreAdminPreset(store.dataset, store.state, presetOfferKey)
+          )
         );
       },
 
@@ -576,15 +671,21 @@ export const useCourseZustandStore = create<CourseStore>()(
           if (store.includeOverflow) {
             set({
               includeOverflow: false,
-              ...nextMutationStamp(store.localUpdatedAt, store._localMutationSeq),
+              ...nextMutationStamp(
+                store.localUpdatedAt,
+                store._localMutationSeq
+              ),
             });
           }
           return { primary: 0, backups: 0 };
         }
-        const primary = Math.max(0, state.selectedKeys.length - next.selectedKeys.length);
+        const primary = Math.max(
+          0,
+          state.selectedKeys.length - next.selectedKeys.length
+        );
         const backups = Math.max(
           0,
-          countBackupEntries(state.backups) - countBackupEntries(next.backups),
+          countBackupEntries(state.backups) - countBackupEntries(next.backups)
         );
         set({
           state: next,
@@ -596,7 +697,12 @@ export const useCourseZustandStore = create<CourseStore>()(
 
       addKey: (offerKey, allowCrossScope = false) => {
         const store = get();
-        const next = applyAddKeyWithPair(store.dataset, store.state, offerKey, allowCrossScope);
+        const next = applyAddKeyWithPair(
+          store.dataset,
+          store.state,
+          offerKey,
+          allowCrossScope
+        );
         if (next === store.state) return;
         set(commitStateTransition(store, next));
         notifySelectionDelta(
@@ -605,7 +711,7 @@ export const useCourseZustandStore = create<CourseStore>()(
           next,
           offerKey,
           () => get().undo(),
-          'pick',
+          "pick"
         );
       },
 
@@ -615,12 +721,14 @@ export const useCourseZustandStore = create<CourseStore>()(
         const next = applyRemoveKey(dataset, prev, offerKey);
         if (next === prev) return;
         const offer = dataset.offerMap.get(offerKey);
-        const backupCount = prev.backups[backupPrimaryId('course', offerKey)]?.length ?? 0;
+        const backupCount =
+          prev.backups[backupPrimaryId("course", offerKey)]?.length ?? 0;
         set({
           state: next,
           ...nextMutationStamp(store.localUpdatedAt, store._localMutationSeq),
         });
-        if (offer) notifyRemovedCourse(offer.name, backupCount, () => get().undo());
+        if (offer)
+          notifyRemovedCourse(offer.name, backupCount, () => get().undo());
       },
 
       removeSelectedRow: (rowId) => {
@@ -631,18 +739,21 @@ export const useCourseZustandStore = create<CourseStore>()(
         if (next === prev) return;
         const offer = row ? dataset.offerMap.get(row.offerKey) : undefined;
         const backupCount = offer
-          ? (prev.backups[backupPrimaryId('course', offer.offerKey)]?.length ?? 0)
+          ? (prev.backups[backupPrimaryId("course", offer.offerKey)]?.length ??
+            0)
           : 0;
         set({
           state: next,
           ...nextMutationStamp(store.localUpdatedAt, store._localMutationSeq),
         });
-        if (offer) notifyRemovedCourse(offer.name, backupCount, () => get().undo());
+        if (offer)
+          notifyRemovedCourse(offer.name, backupCount, () => get().undo());
       },
 
       addMooc: (gid) => {
         set((store) => {
-          if (!getCohortPolicy(store.state.currentClass).allowOnline) return store;
+          if (!getCohortPolicy(store.state.currentClass).allowOnline)
+            return store;
           if (store.state.selectedMooc.includes(gid)) return store;
           const nextMooc = [...store.state.selectedMooc, gid];
           return {
@@ -650,7 +761,11 @@ export const useCourseZustandStore = create<CourseStore>()(
               ...store.state,
               history: pushUndo(store.state),
               selectedMooc: nextMooc,
-              backups: pruneOrphanBackups(store.state.backups, store.state.selectedKeys, nextMooc),
+              backups: pruneOrphanBackups(
+                store.state.backups,
+                store.state.selectedKeys,
+                nextMooc
+              ),
             },
             ...nextMutationStamp(store.localUpdatedAt, store._localMutationSeq),
           };
@@ -662,23 +777,32 @@ export const useCourseZustandStore = create<CourseStore>()(
         const { dataset, state: prev } = store;
         if (!prev.selectedMooc.includes(gid)) return;
         const general = dataset.general.find((g) => g.gid === gid);
-        const backupCount = prev.backups[backupPrimaryId('general', gid)]?.length ?? 0;
+        const backupCount =
+          prev.backups[backupPrimaryId("general", gid)]?.length ?? 0;
         const nextMooc = prev.selectedMooc.filter((x) => x !== gid);
         set({
           state: {
             ...prev,
             history: pushUndo(prev),
             selectedMooc: nextMooc,
-            backups: pruneOrphanBackups(prev.backups, prev.selectedKeys, nextMooc),
+            backups: pruneOrphanBackups(
+              prev.backups,
+              prev.selectedKeys,
+              nextMooc
+            ),
           },
           ...nextMutationStamp(store.localUpdatedAt, store._localMutationSeq),
         });
-        if (general) notifyRemovedCourse(general.name, backupCount, () => get().undo());
+        if (general)
+          notifyRemovedCourse(general.name, backupCount, () => get().undo());
       },
 
       addBackup: (primaryId, target) => {
         set((store) =>
-          commitStateTransition(store, applyAddBackup(store.state, primaryId, target)),
+          commitStateTransition(
+            store,
+            applyAddBackup(store.state, primaryId, target)
+          )
         );
       },
 
@@ -722,7 +846,9 @@ export const useCourseZustandStore = create<CourseStore>()(
         if (version === 0 && data.legacySnapshot) {
           const legacy = data.legacySnapshot;
           const legacyPrior = readLegacyPriorProgress();
-          const alreadyCap26 = Boolean(localStorage.getItem(LEGACY_CAP26_KEY));
+          const alreadyCap26 =
+            typeof window !== "undefined" &&
+            Boolean(window.localStorage.getItem(LEGACY_CAP26_KEY));
           const sanitized = sanitizeUserState({ ...legacy, ...legacyPrior });
           const creditLimit =
             !alreadyCap26 && sanitized.creditLimit === 30
@@ -745,14 +871,17 @@ export const useCourseZustandStore = create<CourseStore>()(
           includeOverflow: false,
           strictScopePruned: false,
           localUpdatedAt:
-            typeof data.localUpdatedAt === 'number' && Number.isFinite(data.localUpdatedAt)
+            typeof data.localUpdatedAt === "number" &&
+            Number.isFinite(data.localUpdatedAt)
               ? data.localUpdatedAt
               : 0,
         };
       },
       merge: (persisted, current) => {
         const slice = (persisted ?? {}) as Partial<PersistedSlice>;
-        const nextState = slice.state ? sanitizeUserState(slice.state) : current.state;
+        const nextState = slice.state
+          ? sanitizeUserState(slice.state)
+          : current.state;
         const rawOverflow =
           slice.includeOverflow !== undefined
             ? Boolean(slice.includeOverflow)
@@ -760,20 +889,23 @@ export const useCourseZustandStore = create<CourseStore>()(
         return {
           ...current,
           state: nextState,
-          includeOverflow: rawOverflow && getCohortPolicy(nextState.currentClass).allowOverflow,
+          includeOverflow:
+            rawOverflow &&
+            getCohortPolicy(nextState.currentClass).allowOverflow,
           strictScopePruned:
             slice.strictScopePruned !== undefined
               ? Boolean(slice.strictScopePruned)
               : current.strictScopePruned,
           localUpdatedAt:
-            typeof slice.localUpdatedAt === 'number' && Number.isFinite(slice.localUpdatedAt)
+            typeof slice.localUpdatedAt === "number" &&
+            Number.isFinite(slice.localUpdatedAt)
               ? slice.localUpdatedAt
               : current.localUpdatedAt,
           needsLockedHydration: Boolean(slice.needsLockedHydration),
         };
       },
-    },
-  ),
+    }
+  )
 );
 
 export function useCourseStore() {

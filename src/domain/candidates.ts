@@ -12,10 +12,14 @@ import {
   isSchoolMoocCode,
   optionLabel,
   rowOptionLabel,
-} from './classification';
-import { getCohortPolicy } from './cohortPolicy';
-import { compactCandidateRows, courseIdentity, sessionParts } from './courseMeta';
-import { hasAllQ, norm, uniq } from './format';
+} from "./classification";
+import { getCohortPolicy } from "./cohortPolicy";
+import {
+  compactCandidateRows,
+  courseIdentity,
+  sessionParts,
+} from "./courseMeta";
+import { hasAllQ, norm, uniq } from "./format";
 import {
   activeClassQuery,
   adminPresetCourseIds,
@@ -29,7 +33,7 @@ import {
   selectedGeneral,
   selectedOfferings,
   unlockedAdminCourseIds,
-} from './selector';
+} from "./selector";
 import type {
   CandidateFilters,
   CandidateItem,
@@ -37,35 +41,37 @@ import type {
   IndexedDataset,
   IndexedScheduleRow,
   UserState,
-} from './types';
+} from "./types";
 
-export type WorkflowTab = 'locked' | 'round1' | 'round2' | 'online' | 'retake';
+export type WorkflowTab = "locked" | "round1" | "round2" | "online" | "retake";
 
 export function directSelectCandidate(item: CandidateItem): boolean {
   return (
-    item.kind === 'course' &&
+    item.kind === "course" &&
     item.online &&
     !item.sessions.some((s) => s.weekday > 0 && s.start > 0 && s.end > 0)
   );
 }
 
-const ZH_COLLATOR = new Intl.Collator('zh-Hans-CN');
+const ZH_COLLATOR = new Intl.Collator("zh-Hans-CN");
 
-type BaseOfferTab = Exclude<WorkflowTab, 'locked' | 'retake'>;
+type BaseOfferTab = Exclude<WorkflowTab, "locked" | "retake">;
 
 function computeBaseOfferTab(offering: CourseOffering): BaseOfferTab {
-  if (isSchoolMoocCode(offering.code) || isExternalOnlineCode(offering.code)) return 'online';
+  if (isSchoolMoocCode(offering.code) || isExternalOnlineCode(offering.code))
+    return "online";
   const rows = offering.rows;
-  if (rows.some((r) => isOnlineRows([r]) && !hasTimedRows([r]))) return 'online';
+  if (rows.some((r) => isOnlineRows([r]) && !hasTimedRows([r])))
+    return "online";
   if (
     rows.some(isPeRow) ||
     rows.some(isMajorElectiveRow) ||
     rows.some(isPublicForeignLangElectiveRow) ||
     rows.some((r) => isRequiredCourse(r))
   ) {
-    return 'round1';
+    return "round1";
   }
-  return 'round2';
+  return "round2";
 }
 
 const offerTabBucketsCache = new WeakMap<
@@ -87,10 +93,10 @@ function getOfferTabBuckets(dataset: IndexedDataset) {
   const freshmanRound1: CourseOffering[] = [];
   for (const offer of dataset.offerings) {
     const baseTab = computeBaseOfferTab(offer);
-    if (baseTab === 'round1') round1.push(offer);
-    else if (baseTab === 'round2') round2.push(offer);
+    if (baseTab === "round1") round1.push(offer);
+    else if (baseTab === "round2") round2.push(offer);
     else online.push(offer);
-    if (baseTab === 'round1' || isFreshmanNationalSecurityCode(offer.code)) {
+    if (baseTab === "round1" || isFreshmanNationalSecurityCode(offer.code)) {
       freshmanRound1.push(offer);
     }
   }
@@ -103,11 +109,17 @@ function getOfferTabBuckets(dataset: IndexedDataset) {
 export function isCrossScopeSelectedOffering(
   dataset: IndexedDataset,
   state: UserState,
-  offer: CourseOffering,
+  offer: CourseOffering
 ): boolean {
   if (state.lockedKeys.includes(offer.offerKey)) return false;
   const presetIds = adminPresetCourseIds(dataset, state);
-  return !offerAllowedForActiveClass(dataset, offer, state, EMPTY_FILTERS, presetIds);
+  return !offerAllowedForActiveClass(
+    dataset,
+    offer,
+    state,
+    EMPTY_FILTERS,
+    presetIds
+  );
 }
 
 interface GroupedCourse {
@@ -118,7 +130,10 @@ interface GroupedCourse {
   keys: string[];
 }
 
-function buildSelectedIdSet(dataset: IndexedDataset, state: UserState): Set<string> {
+function buildSelectedIdSet(
+  dataset: IndexedDataset,
+  state: UserState
+): Set<string> {
   const ids = new Set<string>();
   for (const k of state.selectedKeys) {
     const o = dataset.offerMap.get(k);
@@ -135,7 +150,7 @@ function toCandidateItem(
     onlineOverride?: boolean;
     classScoped?: boolean;
     pendingIds?: ReadonlySet<string>;
-  },
+  }
 ): CandidateItem {
   const offer = group.base;
   const rows = compactCandidateRows(group.rows);
@@ -151,24 +166,29 @@ function toCandidateItem(
   const id = courseIdentity(offer);
 
   return {
-    kind: 'course',
+    kind: "course",
     key: offer.offerKey,
     code: offer.code,
     name: offer.name,
-    teacher: uniq(group.teachers).join('、') || '未列教师',
+    teacher: uniq(group.teachers).join("、") || "未列教师",
     credit: offer.credit,
     block: offer.block,
     category: offer.category,
     exam: offer.exam,
-    option: opts.length > 1 ? `${opts.length} 个${options.optionSuffix}` : optionLabel(offer, rows),
+    option:
+      opts.length > 1
+        ? `${opts.length} 个${options.optionSuffix}`
+        : optionLabel(offer, rows),
     online,
-    webType: isExt ? '校外网课' : isMooc || online ? '校内网课' : '',
+    webType: isExt ? "校外网课" : isMooc || online ? "校内网课" : "",
     sessions: rows.map((r) => {
       const part = sessionParts(r);
-      return group.overflowRowIds?.has(String(r.id)) ? { ...part, isOverflow: true } : part;
+      return group.overflowRowIds?.has(String(r.id))
+        ? { ...part, isOverflow: true }
+        : part;
     }),
-    place: [campus.join('/'), places.join('、')].filter(Boolean).join(' · '),
-    classText: uniq(rows.map((r) => r.classText)).join('；'),
+    place: [campus.join("/"), places.join("、")].filter(Boolean).join(" · "),
+    classText: uniq(rows.map((r) => r.classText)).join("；"),
     classScoped: options.classScoped ?? false,
     pending: options.pendingIds ? options.pendingIds.has(id) : false,
     selected: selectedIds.has(id),
@@ -183,7 +203,7 @@ function toCandidateItem(
 export function retakeCandidates(
   dataset: IndexedDataset,
   state: UserState,
-  query: string,
+  query: string
 ): CandidateItem[] {
   const lockedSet = new Set(state.lockedKeys);
   const trimmed = norm(query);
@@ -215,21 +235,26 @@ export function retakeCandidates(
           offer.category,
           offer.exam,
           ...rows.flatMap((r) => [
-            r.classCode || '',
-            r.className || '',
+            r.classCode || "",
+            r.className || "",
             rowOptionLabel(r),
             r.place,
             r.unit,
             r.campus,
           ]),
         ],
-        query,
+        query
       )
     ) {
       continue;
     }
 
-    const group = grouped.get(id) ?? { base: offer, rows: [], teachers: [], keys: [] };
+    const group = grouped.get(id) ?? {
+      base: offer,
+      rows: [],
+      teachers: [],
+      keys: [],
+    };
     group.rows.push(...rows);
     group.teachers.push(offer.teacher);
     group.keys.push(offer.offerKey);
@@ -238,7 +263,7 @@ export function retakeCandidates(
 
   const selectedIds = buildSelectedIdSet(dataset, state);
   return [...grouped.values()]
-    .map((g) => toCandidateItem(g, selectedIds, { optionSuffix: '项目/班' }))
+    .map((g) => toCandidateItem(g, selectedIds, { optionSuffix: "项目/班" }))
     .sort((a, b) => {
       const aSel = a.selected ? 0 : 1;
       const bSel = b.selected ? 0 : 1;
@@ -250,16 +275,19 @@ export function retakeCandidates(
 export function workflowCandidates(
   dataset: IndexedDataset,
   state: UserState,
-  tab: Exclude<WorkflowTab, 'locked' | 'retake'>,
+  tab: Exclude<WorkflowTab, "locked" | "retake">,
   query: string,
   filters: CandidateFilters = EMPTY_FILTERS,
-  includeMajorOverflow = false,
+  includeMajorOverflow = false
 ): CandidateItem[] {
   const policy = getCohortPolicy(state.currentClass);
-  if ((tab === 'round2' && !policy.allowRound2) || (tab === 'online' && !policy.allowOnline)) {
+  if (
+    (tab === "round2" && !policy.allowRound2) ||
+    (tab === "online" && !policy.allowOnline)
+  ) {
     return [];
   }
-  const isFreshman = policy.kind === 'regular_freshman';
+  const isFreshman = policy.kind === "regular_freshman";
   const lockedSet = new Set(state.lockedKeys);
   const presetIds = adminPresetCourseIds(dataset, state);
   const unlockedIds = unlockedAdminCourseIds(dataset, state);
@@ -267,15 +295,17 @@ export function workflowCandidates(
   const activeClassNorm = norm(activeClassQuery(state, dataset));
   const hasQuery = Boolean(norm(query));
   const buckets = getOfferTabBuckets(dataset);
-  const candidateOffers = isFreshman && tab === 'round1' ? buckets.freshmanRound1 : buckets[tab];
+  const candidateOffers =
+    isFreshman && tab === "round1" ? buckets.freshmanRound1 : buckets[tab];
   const grouped = new Map<string, GroupedCourse>();
 
   for (const offer of candidateOffers) {
     if (lockedSet.has(offer.offerKey)) continue;
-    const isFreshmanNs = isFreshman && isFreshmanNationalSecurityCode(offer.code);
-    if (isFreshmanNs && tab !== 'round1') continue;
+    const isFreshmanNs =
+      isFreshman && isFreshmanNationalSecurityCode(offer.code);
+    if (isFreshmanNs && tab !== "round1") continue;
     if (
-      tab === 'round1' &&
+      tab === "round1" &&
       !isFreshmanNationalSecurityCode(offer.code) &&
       presetIds.has(courseIdentity(offer))
     ) {
@@ -283,7 +313,7 @@ export function workflowCandidates(
     }
     if (
       isFreshman &&
-      tab === 'round1' &&
+      tab === "round1" &&
       !isFreshmanNationalSecurityCode(offer.code) &&
       !unlockedIds.has(courseIdentity(offer))
     ) {
@@ -297,19 +327,32 @@ export function workflowCandidates(
       false,
       unlockedIds,
       userCampus,
-      activeClassNorm,
+      activeClassNorm
     );
     const overflowRows =
-      tab === 'round1' && includeMajorOverflow && policy.allowOverflow
-        ? rowsForOfferingMajorOverflow(dataset, offer, state, filters, unlockedIds)
+      tab === "round1" && includeMajorOverflow && policy.allowOverflow
+        ? rowsForOfferingMajorOverflow(
+            dataset,
+            offer,
+            state,
+            filters,
+            unlockedIds
+          )
         : [];
-    const rows = overflowRows.length > 0 ? [...directRows, ...overflowRows] : directRows;
+    const rows =
+      overflowRows.length > 0 ? [...directRows, ...overflowRows] : directRows;
     if (!rows.length) continue;
     if (hasQuery) {
       const searchableRowFields =
-        tab === 'round2'
+        tab === "round2"
           ? rows.flatMap((r) => [r.place, r.unit, r.campus])
-          : rows.flatMap((r) => [r.classText, r.className, r.place, r.unit, r.campus]);
+          : rows.flatMap((r) => [
+              r.classText,
+              r.className,
+              r.place,
+              r.unit,
+              r.campus,
+            ]);
       if (
         !hasAllQ(
           [
@@ -321,7 +364,7 @@ export function workflowCandidates(
             offer.exam,
             ...searchableRowFields,
           ],
-          query,
+          query
         )
       ) {
         continue;
@@ -355,14 +398,14 @@ export function workflowCandidates(
   return [...grouped.values()]
     .map((g) =>
       toCandidateItem(g, selectedIds, {
-        optionSuffix: '项目/班',
+        optionSuffix: "项目/班",
         classScoped: blockUsesClassScope(g.base.block),
         pendingIds,
-      }),
+      })
     )
     .sort((a, b) => {
-      const aPe = a.block === '体育' ? 0 : 1;
-      const bPe = b.block === '体育' ? 0 : 1;
+      const aPe = a.block === "体育" ? 0 : 1;
+      const bPe = b.block === "体育" ? 0 : 1;
       if (aPe !== bPe) return aPe - bPe;
       return ZH_COLLATOR.compare(a.name, b.name);
     });
@@ -372,12 +415,12 @@ export function workflowCandidates(
 export function adminCourseCandidate(
   dataset: IndexedDataset,
   state: UserState,
-  baseOffer: CourseOffering,
+  baseOffer: CourseOffering
 ): CandidateItem {
   const id = courseIdentity(baseOffer);
   const allOffers = getOffersByCourseIdMap(dataset).get(id) ?? [];
   const allRows = compactCandidateRows(
-    allOffers.flatMap((o) => o.rows.filter((r) => !isMinorTextRow(r))),
+    allOffers.flatMap((o) => o.rows.filter((r) => !isMinorTextRow(r)))
   );
   const campus = uniq(allRows.map((r) => r.campus));
   const places = uniq(allRows.map((r) => r.place)).slice(0, 3);
@@ -388,21 +431,24 @@ export function adminCourseCandidate(
   const opts = uniq(allRows.map((r) => rowOptionLabel(r)));
 
   return {
-    kind: 'course',
+    kind: "course",
     key: baseOffer.offerKey,
     code: baseOffer.code,
     name: baseOffer.name,
-    teacher: uniq(allOffers.map((o) => o.teacher)).join('、') || '未列教师',
+    teacher: uniq(allOffers.map((o) => o.teacher)).join("、") || "未列教师",
     credit: baseOffer.credit,
     block: baseOffer.block,
     category: baseOffer.category,
     exam: baseOffer.exam,
-    option: opts.length > 1 ? `${opts.length} 个项目/班` : optionLabel(baseOffer, allRows),
+    option:
+      opts.length > 1
+        ? `${opts.length} 个项目/班`
+        : optionLabel(baseOffer, allRows),
     online,
-    webType: isExt ? '校外网课' : isMooc || online ? '校内网课' : '',
+    webType: isExt ? "校外网课" : isMooc || online ? "校内网课" : "",
     sessions: allRows.map(sessionParts),
-    place: [campus.join('/'), places.join('、')].filter(Boolean).join(' · '),
-    classText: classTexts.join('；'),
+    place: [campus.join("/"), places.join("、")].filter(Boolean).join(" · "),
+    classText: classTexts.join("；"),
     classScoped: false,
     pending: false,
     selected: buildSelectedIdSet(dataset, state).has(id),
@@ -412,7 +458,7 @@ export function adminCourseCandidate(
 function sumSelectedOnlineCredits(
   dataset: IndexedDataset,
   state: UserState,
-  matchCode: (code: string | undefined) => boolean,
+  matchCode: (code: string | undefined) => boolean
 ): number {
   const seen = new Set<string>();
   let total = 0;
@@ -434,11 +480,17 @@ function sumSelectedOnlineCredits(
 }
 
 /** 计算已选的 16 开头外校网络通识课总学分（毕业学分不设上限，四年最高 2 学分计入加权） */
-export function selectedExternalOnlineCredits(dataset: IndexedDataset, state: UserState): number {
+export function selectedExternalOnlineCredits(
+  dataset: IndexedDataset,
+  state: UserState
+): number {
   return sumSelectedOnlineCredits(dataset, state, isExternalOnlineCode);
 }
 
 /** 计算已选的 15 开头校级慕课总学分（毕业学分不设上限，四年最高 5 学分计课程加权、3 学分计推免加权） */
-export function selectedSchoolMoocCredits(dataset: IndexedDataset, state: UserState): number {
+export function selectedSchoolMoocCredits(
+  dataset: IndexedDataset,
+  state: UserState
+): number {
   return sumSelectedOnlineCredits(dataset, state, isSchoolMoocCode);
 }

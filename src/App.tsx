@@ -1,30 +1,57 @@
-import { Monitor } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Toaster } from 'sonner';
-import { CourseCatalog } from '@/components/CourseCatalog';
-import type { SlotFilter, TimetablePreview } from '@/components/catalog/catalogHelpers';
-import { type DetailDrawerState, DetailSheet } from '@/components/DetailSheet';
-import { MiniTimetable } from '@/components/MiniTimetable';
-import { OnboardingFlow } from '@/components/OnboardingFlow';
-import { SetupDialog } from '@/components/SetupDialog';
-import { TopBar } from '@/components/TopBar';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import type { WorkflowTab } from '@/domain/candidates';
-import { type CohortPolicy, getCohortPolicy } from '@/domain/cohortPolicy';
-import { backupPrimaryId, keysForClass, parseBackupPrimaryId } from '@/domain/selector';
-import type { PriorProgressPatch } from '@/domain/types';
-import { useCloudSync } from '@/services/cloudSync';
+import { Monitor } from "lucide-react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { Toaster } from "sonner";
+
+import type {
+  SlotFilter,
+  TimetablePreview,
+} from "@/components/catalog/catalogHelpers";
+import { CourseCatalog } from "@/components/CourseCatalog";
+import type { DetailDrawerState } from "@/components/DetailSheet";
+import { MiniTimetable } from "@/components/MiniTimetable";
+import { OnboardingFlow } from "@/components/OnboardingFlow";
+import { TopBar } from "@/components/TopBar";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import type { WorkflowTab } from "@/domain/candidates";
+import { type CohortPolicy, getCohortPolicy } from "@/domain/cohortPolicy";
+import {
+  backupPrimaryId,
+  keysForClass,
+  parseBackupPrimaryId,
+} from "@/domain/selector";
+import type { PriorProgressPatch } from "@/domain/types";
 import {
   checkCourseQuickRevert,
   noteCourseSelection,
   trackEvent,
   trackFeatureUsed,
-} from '@/services/telemetry';
-import { useAppUpdate } from '@/services/useAppUpdate';
-import { useCourseStore } from '@/store/useCourseStore';
+} from "@/services/telemetry";
+import { useAppUpdate } from "@/services/useAppUpdate";
+import { useCloudSync } from "@/store/useCloudSync";
+import { useCourseStore } from "@/store/useCourseStore";
 
-function clampTabForCohort(tab: WorkflowTab, policy: CohortPolicy): WorkflowTab {
-  if ((tab === 'round2' && !policy.allowRound2) || (tab === 'online' && !policy.allowOnline)) {
+const LazyDetailSheet = lazy(() =>
+  import("@/components/DetailSheet").then((m) => ({ default: m.DetailSheet }))
+);
+const LazySetupDialog = lazy(() =>
+  import("@/components/SetupDialog").then((m) => ({ default: m.SetupDialog }))
+);
+
+function clampTabForCohort(
+  tab: WorkflowTab,
+  policy: CohortPolicy
+): WorkflowTab {
+  if (
+    (tab === "round2" && !policy.allowRound2) ||
+    (tab === "online" && !policy.allowOnline)
+  ) {
     return policy.defaultTab;
   }
   return tab;
@@ -40,20 +67,31 @@ export function App() {
 
   const cohortPolicy = getCohortPolicy(store.state.currentClass);
   const [prevClass, setPrevClass] = useState(store.state.currentClass);
-  const [activeTab, setActiveTab] = useState<WorkflowTab>(() => cohortPolicy.defaultTab);
+  const [activeTab, setActiveTab] = useState<WorkflowTab>(
+    () => cohortPolicy.defaultTab
+  );
   const [slotFilter, setSlotFilter] = useState<SlotFilter | null>(null);
-  const [hoveredPreview, setHoveredPreview] = useState<TimetablePreview | null>(null);
-  const [backupTargetPrimary, setBackupTargetPrimary] = useState<string | null>(null);
-  const [drawer, setDrawer] = useState<DetailDrawerState>({ kind: 'closed' });
+  const [hoveredPreview, setHoveredPreview] = useState<TimetablePreview | null>(
+    null
+  );
+  const [backupTargetPrimary, setBackupTargetPrimary] = useState<string | null>(
+    null
+  );
+  const [drawer, setDrawer] = useState<DetailDrawerState>({ kind: "closed" });
   const [setupOpen, setSetupOpen] = useState(false);
   const [bypassMobileNotice, setBypassMobileNotice] = useState(false);
   const mobileGateTrackedRef = useRef(false);
 
   useEffect(() => {
-    if (store.datasetLoading || bypassMobileNotice || mobileGateTrackedRef.current) return;
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+    if (
+      store.datasetLoading ||
+      bypassMobileNotice ||
+      mobileGateTrackedRef.current
+    )
+      return;
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
       mobileGateTrackedRef.current = true;
-      trackEvent('mobile_gate_shown', {
+      trackEvent("mobile_gate_shown", {
         viewport_w: window.innerWidth,
         viewport_h: window.innerHeight,
       });
@@ -67,7 +105,7 @@ export function App() {
     setSlotFilter(null);
     setHoveredPreview(null);
     setBackupTargetPrimary(null);
-    setDrawer({ kind: 'closed' });
+    setDrawer({ kind: "closed" });
   }
 
   const effectiveActiveTab = clampTabForCohort(activeTab, cohortPolicy);
@@ -75,33 +113,36 @@ export function App() {
   const activeBackupPrimary = (() => {
     if (!backupTargetPrimary) return null;
     const valid =
-      store.state.selectedKeys.some((k) => backupPrimaryId('course', k) === backupTargetPrimary) ||
-      store.state.selectedMooc.some((g) => backupPrimaryId('general', g) === backupTargetPrimary);
+      store.state.selectedKeys.some(
+        (k) => backupPrimaryId("course", k) === backupTargetPrimary
+      ) ||
+      store.state.selectedMooc.some(
+        (g) => backupPrimaryId("general", g) === backupTargetPrimary
+      );
     return valid ? backupTargetPrimary : null;
   })();
 
-  useEffect(() => {
-    if (backupTargetPrimary && !activeBackupPrimary) {
-      setBackupTargetPrimary(null);
-    }
-  }, [activeBackupPrimary, backupTargetPrimary]);
+  if (backupTargetPrimary && !activeBackupPrimary) {
+    setBackupTargetPrimary(null);
+  }
 
   const handleTogglePickBackup = useCallback(
     (primaryId: string) => {
       const next = activeBackupPrimary === primaryId ? null : primaryId;
       setBackupTargetPrimary(next);
       if (next) {
-        trackFeatureUsed('backup_mode');
+        trackFeatureUsed("backup_mode");
         const parsed = parseBackupPrimaryId(next);
         setActiveTab((tab) => {
           const current = clampTabForCohort(tab, cohortPolicy);
-          if (current !== 'locked') return current;
-          if (parsed?.kind === 'general' && cohortPolicy.allowOnline) return 'online';
-          return cohortPolicy.allowRound2 ? 'round2' : 'round1';
+          if (current !== "locked") return current;
+          if (parsed?.kind === "general" && cohortPolicy.allowOnline)
+            return "online";
+          return cohortPolicy.allowRound2 ? "round2" : "round1";
         });
       }
     },
-    [activeBackupPrimary, cohortPolicy],
+    [activeBackupPrimary, cohortPolicy]
   );
 
   const handleCancelPickBackup = useCallback(() => {
@@ -115,104 +156,107 @@ export function App() {
     (slot: SlotFilter | null) => {
       setSlotFilter(slot);
       if (slot) {
-        trackFeatureUsed('slot_filter', { source: 'timetable' });
+        trackFeatureUsed("slot_filter", { source: "timetable" });
         setActiveTab((prev) => {
           const current = clampTabForCohort(prev, cohortPolicy);
-          return current === 'locked' || current === 'online'
+          return current === "locked" || current === "online"
             ? cohortPolicy.allowRound2
-              ? 'round2'
-              : 'round1'
+              ? "round2"
+              : "round1"
             : current;
         });
       }
     },
-    [cohortPolicy],
+    [cohortPolicy]
   );
-  const handleCatalogSlotFilterChange = useCallback((slot: SlotFilter | null) => {
-    setSlotFilter(slot);
-    if (slot) {
-      trackFeatureUsed('slot_filter', { source: 'catalog' });
-    }
-  }, []);
+  const handleCatalogSlotFilterChange = useCallback(
+    (slot: SlotFilter | null) => {
+      setSlotFilter(slot);
+      if (slot) {
+        trackFeatureUsed("slot_filter", { source: "catalog" });
+      }
+    },
+    []
+  );
   const handleTabChange = useCallback(
     (nextTab: WorkflowTab) => {
       if (nextTab !== effectiveActiveTab) {
-        trackEvent('catalog_tab_changed', {
+        trackEvent("catalog_tab_changed", {
           from_tab: effectiveActiveTab,
           to_tab: nextTab,
         });
       }
       setActiveTab(nextTab);
     },
-    [effectiveActiveTab],
+    [effectiveActiveTab]
   );
   const handleSetCreditLimit = useCallback(
     (limit: number) => {
-      trackFeatureUsed('credit_limit_change', { limit });
+      trackFeatureUsed("credit_limit_change", { limit });
       store.setCreditLimit(limit);
     },
-    [store.setCreditLimit],
+    [store.setCreditLimit]
   );
   const handleSetIncludeOverflow = useCallback(
     (enabled: boolean) => {
-      trackFeatureUsed('include_overflow', { enabled });
+      trackFeatureUsed("include_overflow", { enabled });
       store.setIncludeOverflow(enabled);
     },
-    [store.setIncludeOverflow],
+    [store.setIncludeOverflow]
   );
   const handleSetPriorProgress = useCallback(
     (patch: PriorProgressPatch) => {
-      trackFeatureUsed('prior_progress');
+      trackFeatureUsed("prior_progress");
       store.setPriorProgress(patch);
     },
-    [store.setPriorProgress],
+    [store.setPriorProgress]
   );
   const handleSelectKey = useCallback(
     (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => {
       noteCourseSelection(offerKey, effectiveActiveTab);
       store.selectKey(offerKey, rowId, allowCrossScope);
     },
-    [effectiveActiveTab, store.selectKey],
+    [effectiveActiveTab, store.selectKey]
   );
   const handleAddKey = useCallback(
     (offerKey: string, allowCrossScope?: boolean) => {
       noteCourseSelection(offerKey, effectiveActiveTab);
       store.addKey(offerKey, allowCrossScope);
     },
-    [effectiveActiveTab, store.addKey],
+    [effectiveActiveTab, store.addKey]
   );
   const handleRemoveKey = useCallback(
     (offerKey: string) => {
-      checkCourseQuickRevert('remove', { targetKey: offerKey });
+      checkCourseQuickRevert("remove", { targetKey: offerKey });
       store.removeKey(offerKey);
     },
-    [store.removeKey],
+    [store.removeKey]
   );
   const handleAddMooc = useCallback(
     (gid: string) => {
       noteCourseSelection(gid, effectiveActiveTab);
       store.addMooc(gid);
     },
-    [effectiveActiveTab, store.addMooc],
+    [effectiveActiveTab, store.addMooc]
   );
   const handleRemoveMooc = useCallback(
     (gid: string) => {
-      checkCourseQuickRevert('remove', { targetKey: gid });
+      checkCourseQuickRevert("remove", { targetKey: gid });
       store.removeMooc(gid);
     },
-    [store.removeMooc],
+    [store.removeMooc]
   );
   const handleSelectAdminPartner = useCallback(
     (offerKey: string, rowId?: string | number) => {
-      trackFeatureUsed('admin_partner_swap');
+      trackFeatureUsed("admin_partner_swap");
       noteCourseSelection(offerKey, effectiveActiveTab);
       store.selectAdminPartner(offerKey, rowId);
     },
-    [effectiveActiveTab, store.selectAdminPartner],
+    [effectiveActiveTab, store.selectAdminPartner]
   );
   const handleUiUndo = useCallback(() => {
-    const quickRevert = checkCourseQuickRevert('undo');
-    trackEvent('undo_triggered', { source: 'ui', quick_revert: quickRevert });
+    const quickRevert = checkCourseQuickRevert("undo");
+    trackEvent("undo_triggered", { source: "ui", quick_revert: quickRevert });
     store.undo();
   }, [store.undo]);
 
@@ -227,54 +271,71 @@ export function App() {
         e.altKey ||
         !(e.ctrlKey || e.metaKey) ||
         e.shiftKey ||
-        e.key.toLowerCase() !== 'z'
+        e.key.toLowerCase() !== "z"
       ) {
         return;
       }
       if (
         needsOnboarding ||
         setupOpen ||
-        drawer.kind !== 'closed' ||
+        drawer.kind !== "closed" ||
         document.querySelector('[role="dialog"]')
       ) {
         return;
       }
       const el = document.activeElement as HTMLElement | null;
-      const tag = (el?.tagName || '').toUpperCase();
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || el?.isContentEditable) return;
+      const tag = (el?.tagName || "").toUpperCase();
+      if (
+        ["INPUT", "TEXTAREA", "SELECT"].includes(tag) ||
+        el?.isContentEditable
+      )
+        return;
       if (store.state.history.length === 0) return;
       e.preventDefault();
-      const quickRevert = checkCourseQuickRevert('undo');
-      trackEvent('undo_triggered', { source: 'keyboard', quick_revert: quickRevert });
+      const quickRevert = checkCourseQuickRevert("undo");
+      trackEvent("undo_triggered", {
+        source: "keyboard",
+        quick_revert: quickRevert,
+      });
       store.undo();
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [drawer.kind, needsOnboarding, setupOpen, store.state.history.length, store.undo]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    drawer.kind,
+    needsOnboarding,
+    setupOpen,
+    store.state.history.length,
+    store.undo,
+  ]);
 
   if (store.datasetLoading) {
-    return <div className="min-h-screen bg-canvas" />;
+    return <div className="bg-canvas min-h-screen" />;
   }
 
   const mobileGate = !bypassMobileNotice ? (
-    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-canvas px-6 text-center md:hidden">
-      <div className="grid h-12 w-12 place-items-center rounded-2xl border border-line bg-surface text-brand shadow-2xs">
+    <div className="bg-canvas fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 px-6 text-center md:hidden">
+      <div className="border-line bg-surface text-brand grid h-12 w-12 place-items-center rounded-2xl border shadow-2xs">
         <Monitor className="h-6 w-6" />
       </div>
       <div className="space-y-1.5">
-        <h1 className="text-base font-semibold text-ink">本工具仅推荐在电脑打开</h1>
-        <p className="text-xs text-muted">请使用电脑浏览器访问以获得完整排课体验</p>
+        <h1 className="text-ink text-base font-semibold">
+          本工具仅推荐在电脑打开
+        </h1>
+        <p className="text-muted text-xs">
+          请使用电脑浏览器访问以获得完整排课体验
+        </p>
       </div>
       <button
         type="button"
         onClick={() => {
-          trackEvent('mobile_gate_bypassed', {
+          trackEvent("mobile_gate_bypassed", {
             viewport_w: window.innerWidth,
             viewport_h: window.innerHeight,
           });
           setBypassMobileNotice(true);
         }}
-        className="mt-1 text-xs text-muted underline underline-offset-4 transition hover:text-ink cursor-pointer"
+        className="text-muted hover:text-ink mt-1 cursor-pointer text-xs underline underline-offset-4 transition"
       >
         仍要继续
       </button>
@@ -282,7 +343,9 @@ export function App() {
   ) : null;
 
   const effectiveSlotFilter =
-    effectiveActiveTab !== 'online' && effectiveActiveTab !== 'locked' ? slotFilter : null;
+    effectiveActiveTab !== "online" && effectiveActiveTab !== "locked"
+      ? slotFilter
+      : null;
 
   return (
     <TooltipProvider delayDuration={150}>
@@ -302,7 +365,7 @@ export function App() {
           />
         </>
       ) : (
-        <div className="min-h-screen bg-canvas text-ink min-[1180px]:flex min-[1180px]:h-dvh min-[1180px]:flex-col min-[1180px]:overflow-hidden">
+        <div className="bg-canvas text-ink min-h-screen min-[1180px]:flex min-[1180px]:h-dvh min-[1180px]:flex-col min-[1180px]:overflow-hidden">
           {mobileGate}
           <TopBar
             dataset={store.dataset}
@@ -355,7 +418,7 @@ export function App() {
               onSetWeek={store.setWeek}
               onUndo={handleUiUndo}
               onSelectSlotFilter={handleSelectSlotFilter}
-              onOpenRow={(rowId) => setDrawer({ kind: 'row', rowId })}
+              onOpenRow={(rowId) => setDrawer({ kind: "row", rowId })}
               onRemoveKey={handleRemoveKey}
               onRemoveMooc={handleRemoveMooc}
               onRemoveBackup={store.removeBackup}
@@ -365,38 +428,48 @@ export function App() {
             />
           </main>
 
-          <DetailSheet
-            drawer={drawer}
-            dataset={store.dataset}
-            state={store.state}
-            onClose={() => setDrawer({ kind: 'closed' })}
-            onRemoveSelectedRow={store.removeSelectedRow}
-          />
+          {drawer.kind !== "closed" ? (
+            <Suspense fallback={null}>
+              <LazyDetailSheet
+                drawer={drawer}
+                dataset={store.dataset}
+                state={store.state}
+                onClose={() => setDrawer({ kind: "closed" })}
+                onRemoveSelectedRow={store.removeSelectedRow}
+              />
+            </Suspense>
+          ) : null}
 
-          <SetupDialog
-            open={setupOpen}
-            currentClass={store.state.currentClass}
-            hasSelectedCourses={(() => {
-              if (store.state.selectedMooc.length > 0) return true;
-              const presetSet = new Set(keysForClass(store.dataset, store.state.currentClass));
-              return (
-                store.state.selectedKeys.some((k) => !presetSet.has(k)) ||
-                store.state.lockedKeys.length !== presetSet.size
-              );
-            })()}
-            dataset={store.dataset}
-            importing={store.importing}
-            error={store.importError}
-            remoteUrl={store.remoteUrl}
-            onClose={() => setSetupOpen(false)}
-            onSelectClass={(className, append) => {
-              store.loadClassByInput(className, append);
-            }}
-            onImportFile={store.importFile}
-            onLoadRemote={store.loadRemote}
-            onExportJson={store.exportJson}
-            onClearDataset={store.clearDataset}
-          />
+          {setupOpen ? (
+            <Suspense fallback={null}>
+              <LazySetupDialog
+                open={setupOpen}
+                currentClass={store.state.currentClass}
+                hasSelectedCourses={(() => {
+                  if (store.state.selectedMooc.length > 0) return true;
+                  const presetSet = new Set(
+                    keysForClass(store.dataset, store.state.currentClass)
+                  );
+                  return (
+                    store.state.selectedKeys.some((k) => !presetSet.has(k)) ||
+                    store.state.lockedKeys.length !== presetSet.size
+                  );
+                })()}
+                dataset={store.dataset}
+                importing={store.importing}
+                error={store.importError}
+                remoteUrl={store.remoteUrl}
+                onClose={() => setSetupOpen(false)}
+                onSelectClass={(className, append) => {
+                  store.loadClassByInput(className, append);
+                }}
+                onImportFile={store.importFile}
+                onLoadRemote={store.loadRemote}
+                onExportJson={store.exportJson}
+                onClearDataset={store.clearDataset}
+              />
+            </Suspense>
+          ) : null}
         </div>
       )}
       <Toaster
@@ -405,8 +478,8 @@ export function App() {
         duration={2600}
         toastOptions={{
           classNames: {
-            toast: '!border-line !bg-surface !text-ink !shadow-lg !text-xs',
-            actionButton: '!bg-brand !text-white !text-xs !font-semibold',
+            toast: "!border-line !bg-surface !text-ink !shadow-lg !text-xs",
+            actionButton: "!bg-brand !text-white !text-xs !font-semibold",
           },
         }}
       />

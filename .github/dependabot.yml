@@ -8,10 +8,27 @@ updates:
       timezone: "Asia/Shanghai"
     open-pull-requests-limit: 5
     groups:
+      toolchain:
+        patterns:
+          - "vite-plus"
+          - "vite"
+          - "vitest"
+          - "ultracite"
+          - "@interfere/landmines"
+          - "oxlint-plugin-react-doctor"
+          - "dependency-cruiser"
       minor-and-patch:
         update-types:
           - "minor"
           - "patch"
+        exclude-patterns:
+          - "vite-plus"
+          - "vite"
+          - "vitest"
+          - "ultracite"
+          - "@interfere/landmines"
+          - "oxlint-plugin-react-doctor"
+          - "dependency-cruiser"
 
   - package-ecosystem: "github-actions"
     directory: "/"

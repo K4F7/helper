@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from "react";
+
 import {
   loadDismissedCards,
   loadStarredCards,
   saveDismissedCards,
   saveStarredCards,
-} from '@/services/cardMarksStorage';
+} from "@/services/cardMarksStorage";
 
 export function useCardMarks() {
-  const [dismissedCards, setDismissedCards] = useState<Set<string>>(loadDismissedCards);
-  const [starredCards, setStarredCards] = useState<Set<string>>(loadStarredCards);
+  const [dismissedCards, setDismissedCards] =
+    useState<Set<string>>(loadDismissedCards);
+  const [starredCards, setStarredCards] =
+    useState<Set<string>>(loadStarredCards);
 
   useEffect(() => {
     saveDismissedCards(dismissedCards);
@@ -36,7 +39,7 @@ export function useCardMarks() {
         });
       }
     },
-    [dismissedCards, starredCards],
+    [dismissedCards, starredCards]
   );
 
   const toggleStarCard = useCallback(
@@ -57,7 +60,7 @@ export function useCardMarks() {
         });
       }
     },
-    [dismissedCards, starredCards],
+    [dismissedCards, starredCards]
   );
 
   const clearDismissCard = useCallback((cardKey: string) => {
@@ -90,7 +93,7 @@ export function useCardMarks() {
       if (!picked && dismissedCards.has(key)) return 1;
       return 0;
     },
-    [dismissedCards, starredCards],
+    [dismissedCards, starredCards]
   );
 
   return {

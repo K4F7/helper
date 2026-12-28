@@ -1,37 +1,42 @@
 export function norm(value: unknown): string {
-  return String(value ?? '')
+  return String(value ?? "")
     .toLowerCase()
-    .replace(/\s+/g, '');
+    .replace(/\s+/g, "");
 }
 
 export function uniq(list: readonly (string | undefined | null)[]): string[] {
-  return [...new Set(list.filter((x): x is string => Boolean(x)))].sort((a, b) =>
-    a.localeCompare(b, 'zh-Hans-CN'),
+  return [...new Set(list.filter((x): x is string => Boolean(x)))].sort(
+    (a, b) => a.localeCompare(b, "zh-Hans-CN")
   );
 }
 
 export function uniqNumbers(list: readonly number[]): number[] {
-  return [...new Set(list.filter((n) => Number.isFinite(n)))].sort((a, b) => a - b);
+  return [...new Set(list.filter((n) => Number.isFinite(n)))].sort(
+    (a, b) => a - b
+  );
 }
 
 export function queryTokens(query: unknown): string[] {
-  return String(query ?? '')
+  return String(query ?? "")
     .split(/[,;\s，；、/]+/)
     .map(norm)
     .filter(Boolean);
 }
 
-export function hasAllQ(fields: readonly (string | undefined | null)[], query: string): boolean {
+export function hasAllQ(
+  fields: readonly (string | undefined | null)[],
+  query: string
+): boolean {
   const tokens = queryTokens(query);
   if (!tokens.length) return true;
-  const hay = norm(fields.filter(Boolean).join(' '));
+  const hay = norm(fields.filter(Boolean).join(" "));
   return tokens.every((token) => hay.includes(token));
 }
 
 export function fmtCredit(num: number | undefined | null): string {
   return Number(num || 0)
     .toFixed(1)
-    .replace(/\.0$/, '');
+    .replace(/\.0$/, "");
 }
 
 export function compactPeriods(periods: readonly number[]): string {
@@ -57,5 +62,5 @@ export function compactPeriods(periods: readonly number[]): string {
     ranges.push(start === last ? String(start) : `${start}-${last}`);
   }
 
-  return ranges.join('、');
+  return ranges.join("、");
 }

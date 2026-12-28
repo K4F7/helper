@@ -1,4 +1,4 @@
-import * as z from 'zod/mini';
+import * as z from "zod/mini";
 
 export const ScheduleRowSchema = z.object({
   id: z.union([z.number(), z.string()]),
@@ -60,7 +60,7 @@ export const ClassEntrySchema = z.object({
 
 export const DatasetMetaSchema = z.object({
   label: z.string(),
-  source: z.enum(['empty', 'local-excel', 'local-json', 'remote-json']),
+  source: z.enum(["empty", "local-excel", "local-json", "remote-json"]),
   updatedAt: z.string(),
   fileName: z.optional(z.string()),
 });
@@ -98,7 +98,7 @@ export interface PriorProgressPatch {
 }
 
 export interface BackupTarget {
-  readonly kind: 'course' | 'general';
+  readonly kind: "course" | "general";
   readonly key: string;
 }
 
@@ -118,8 +118,10 @@ export interface UserStateSnapshot {
   readonly req: Readonly<Record<string, number>>;
 }
 
-export interface UserState
-  extends Omit<UserStateSnapshot, 'creditLimit' | 'lockedKeys' | 'backups'> {
+export interface UserState extends Omit<
+  UserStateSnapshot,
+  "creditLimit" | "lockedKeys" | "backups"
+> {
   readonly creditLimit: number;
   readonly lockedKeys: readonly string[];
   readonly backups: Readonly<Record<string, readonly BackupTarget[]>>;
@@ -198,7 +200,7 @@ export interface SessionPart {
 }
 
 export interface CandidateItem {
-  readonly kind: 'course' | 'general';
+  readonly kind: "course" | "general";
   readonly key: string;
   readonly code: string;
   readonly name: string;
@@ -209,7 +211,7 @@ export interface CandidateItem {
   readonly exam: string;
   readonly option: string;
   readonly online: boolean;
-  readonly webType: '' | '校内网课' | '校外网课';
+  readonly webType: "" | "校内网课" | "校外网课";
   readonly sessions: readonly SessionPart[];
   readonly place: string;
   readonly classText: string;

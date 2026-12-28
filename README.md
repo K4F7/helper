@@ -1,6 +1,6 @@
 # 课表助手
 
-React 19 + TypeScript + Vite 7 + Tailwind v4 + Zustand v5 + Zod v4 (`zod/mini`) + Cloudflare Workers (`cf` CLI)。线上地址：<https://pick.sein.moe/>
+React 19 + TypeScript + Vite+ (Vite 8 + Oxlint/Oxfmt + Vitest) + Tailwind v4 + Zustand v5 + Zod v4 (`zod/mini`) + Cloudflare Workers (`cf` CLI)。线上地址：<https://pick.sein.moe/>
 
 ## 开发
 
@@ -12,10 +12,12 @@ pnpm dev          # 本地开发（若本地存在 public/courses-262.json，Wor
 常用校验（提交前全部需通过）：
 
 ```bash
-pnpm test         # Vitest（vitest.config.ts，含真实数据集不变量测试，若无 JSON 自动跳过）
-pnpm exec biome check .
-pnpm exec cf workers types  # 首次克隆/改绑定后生成 .cloudflare/types/index.d.ts
-pnpm run build    # tsc（前端 + worker）&& vite build -> .cloudflare/output/
+pnpm run types:worker  # 首次克隆/改绑定后前置生成 .cloudflare/types/index.d.ts
+pnpm test              # Vite+ Vitest（vite.config.ts，含真实数据集不变量测试，若无 JSON 自动跳过）
+pnpm run check         # Vite+ / Ultracite（Oxfmt + Oxlint + Type-aware + Type-check）
+pnpm run fix           # 自动修复可安全修复的格式与 lint 问题
+pnpm run deps:check    # dependency-cruiser 模块依赖边界与循环依赖检查（src/worker/scripts/tests）
+pnpm run build         # 三段式 tsc（app/worker/node）&& vp build -> .cloudflare/output/
 ```
 
 新增或修改 `src/domain/` 筛选、归类、换班逻辑前，先读 [docs/rules-262.md](docs/rules-262.md)；字段映射与 JSON 格式见 [docs/data-schema.md](docs/data-schema.md)。

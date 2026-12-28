@@ -1,28 +1,66 @@
-import { cloudflare } from '@cloudflare/vite-plugin';
-import tailwindcss from '@tailwindcss/vite';
-import react from '@vitejs/plugin-react';
-import { defineConfig, type Plugin } from 'vite';
+import { cloudflare } from "@cloudflare/vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import oxfmtConfig from "ultracite/oxfmt";
+import antiSlop from "ultracite/oxlint/anti-slop";
+import core from "ultracite/oxlint/core";
+import { jsPluginSettings, selectJsPlugins } from "ultracite/oxlint/js-plugins";
+import landmines from "ultracite/oxlint/landmines";
+import reactPreset from "ultracite/oxlint/react";
+import vitestPreset from "ultracite/oxlint/vitest";
+import type { Plugin } from "vite";
+import { defineConfig } from "vite-plus";
+
+import {
+  deferredLegacyRules,
+  deferredTestRules,
+} from "./config/deferred-lint-rules.ts";
+
+const reactDoctor = selectJsPlugins(["react-doctor"]);
+
+const sharedIgnores = [
+  ...core.ignorePatterns,
+  ".cloudflare/**",
+  ".wrangler/**",
+  ".vitest/**",
+  "public/courses-*.json",
+  "**/*.md",
+];
+
+const scopedVitestPreset = {
+  ...vitestPreset,
+  overrides: vitestPreset.overrides?.map((override) => ({
+    ...override,
+    rules: {
+      ...override.rules,
+      ...deferredTestRules,
+    },
+  })),
+};
 
 const appVersion =
-  process.env.APP_VERSION || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  process.env.APP_VERSION ||
+  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 function versionManifestPlugin(version: string): Plugin {
   const payload = JSON.stringify({ version });
   return {
-    name: 'app-version-manifest',
+    name: "app-version-manifest",
     configurePreviewServer(server) {
       server.middlewares.use((req, res, next) => {
-        if (req.url?.split('?')[0] === '/version.json') {
-          res.setHeader('Cache-Control', 'no-store');
+        if (req.url?.split("?")[0] === "/version.json") {
+          res.setHeader("Cache-Control", "no-store");
         }
         next();
       });
     },
     generateBundle() {
-      if (this.environment && this.environment.name !== 'client') return;
+      if (this.environment && this.environment.name !== "client") {
+        return;
+      }
       this.emitFile({
-        type: 'asset',
-        fileName: 'version.json',
+        type: "asset",
+        fileName: "version.json",
         source: payload,
       });
     },
@@ -33,10 +71,104 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
   },
-  plugins: [react(), tailwindcss(), cloudflare(), versionManifestPlugin(appVersion)],
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: {
+              groups: [
+                {
+                  name: "react-vendor",
+                  priority: 30,
+                  test: /node_modules[/\\](?:react|react-dom|scheduler)[/\\]/,
+                },
+                {
+                  name: "ui-vendor",
+                  priority: 20,
+                  test: /node_modules[/\\](?:@radix-ui|lucide-react|sonner|clsx|tailwind-merge)[/\\]/,
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  },
+  fmt: {
+    ...oxfmtConfig,
+    ignorePatterns: [...oxfmtConfig.ignorePatterns, ...sharedIgnores],
+  },
+  lint: {
+    env: core.env,
+    extends: [
+      core,
+      reactPreset,
+      scopedVitestPreset,
+      antiSlop,
+      landmines,
+      reactDoctor,
+    ],
+    ignorePatterns: sharedIgnores,
+    jsPlugins: [
+      ...(landmines.jsPlugins ?? []),
+      ...(reactDoctor.jsPlugins ?? []),
+    ],
+    options: {
+      typeAware: true,
+      typeCheck: true,
+    },
+    overrides: [
+      {
+        files: [
+          "scripts/**/*.{js,mjs,cjs,ts}",
+          "config/**/*.ts",
+          "vite.config.ts",
+          "cloudflare.config.ts",
+          ".dependency-cruiser.mjs",
+        ],
+        env: {
+          node: true,
+        },
+      },
+    ],
+    rules: {
+      ...deferredLegacyRules,
+      "landmines/no-conditional-expect": "off",
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              message:
+                "Use 'zod/mini' instead of classic 'zod' to keep the Worker and client bundles tree-shaken.",
+              name: "zod",
+            },
+            {
+              message:
+                "Use 'zod/mini' instead of 'zod/v3' to keep the Worker and client bundles tree-shaken.",
+              name: "zod/v3",
+            },
+            {
+              message:
+                "Use 'zod/mini' instead of 'zod/v4' to keep the Worker and client bundles tree-shaken.",
+              name: "zod/v4",
+            },
+          ],
+        },
+      ],
+    },
+    settings: jsPluginSettings,
+  },
+  plugins: [
+    react(),
+    tailwindcss(),
+    cloudflare(),
+    versionManifestPlugin(appVersion),
+  ],
   resolve: {
     alias: {
-      '@': decodeURIComponent(new URL('./src', import.meta.url).pathname),
+      "@": decodeURIComponent(new URL("./src", import.meta.url).pathname),
     },
   },
 });

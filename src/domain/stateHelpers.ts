@@ -1,13 +1,13 @@
-import { DEFAULT_BLOCKS, DEFAULT_CREDIT_LIMIT } from './constants';
+import { DEFAULT_BLOCKS, DEFAULT_CREDIT_LIMIT } from "./constants";
 import type {
   BackupTarget,
   CandidateFilters,
   CourseDataset,
   UserState,
   UserStateSnapshot,
-} from './types';
+} from "./types";
 
-export const EMPTY_FILTERS: CandidateFilters = { campus: '', exam: '' };
+export const EMPTY_FILTERS: CandidateFilters = { campus: "", exam: "" };
 
 export function createEmptyDataset(): CourseDataset {
   return {
@@ -16,9 +16,9 @@ export function createEmptyDataset(): CourseDataset {
     schedule: [],
     generalCourses: [],
     meta: {
-      label: '未导入课表',
-      source: 'empty',
-      updatedAt: '',
+      label: "未导入课表",
+      source: "empty",
+      updatedAt: "",
     },
   };
 }
@@ -27,8 +27,8 @@ export function createDefaultState(): UserState {
   return {
     week: 1,
     creditLimit: DEFAULT_CREDIT_LIMIT,
-    currentClass: '',
-    requiredSeededClass: '',
+    currentClass: "",
+    requiredSeededClass: "",
     lockedKeys: [],
     selectedKeys: [],
     selectedRowIds: [],
@@ -46,24 +46,27 @@ export function createDefaultState(): UserState {
   };
 }
 
-export function backupPrimaryId(kind: 'course' | 'general', key: string): string {
+export function backupPrimaryId(
+  kind: "course" | "general",
+  key: string
+): string {
   return `${kind}:${key}`;
 }
 
 export function parseBackupPrimaryId(primaryId: string): BackupTarget | null {
-  if (primaryId.startsWith('course:')) {
-    const key = primaryId.slice('course:'.length);
-    return key ? { kind: 'course', key } : null;
+  if (primaryId.startsWith("course:")) {
+    const key = primaryId.slice("course:".length);
+    return key ? { kind: "course", key } : null;
   }
-  if (primaryId.startsWith('general:')) {
-    const key = primaryId.slice('general:'.length);
-    return key ? { kind: 'general', key } : null;
+  if (primaryId.startsWith("general:")) {
+    const key = primaryId.slice("general:".length);
+    return key ? { kind: "general", key } : null;
   }
   return null;
 }
 
 export function cloneBackups(
-  backups: Readonly<Record<string, readonly BackupTarget[]>>,
+  backups: Readonly<Record<string, readonly BackupTarget[]>>
 ): Record<string, BackupTarget[]> {
   const out: Record<string, BackupTarget[]> = {};
   for (const [k, list] of Object.entries(backups)) {
@@ -77,20 +80,23 @@ export function cloneBackups(
 export function pruneOrphanBackups(
   backups: Readonly<Record<string, readonly BackupTarget[]>>,
   selectedKeys: readonly string[],
-  selectedMooc: readonly string[],
+  selectedMooc: readonly string[]
 ): Record<string, BackupTarget[]> {
   const validPrimaries = new Set<string>([
-    ...selectedKeys.map((k) => backupPrimaryId('course', k)),
-    ...selectedMooc.map((g) => backupPrimaryId('general', g)),
+    ...selectedKeys.map((k) => backupPrimaryId("course", k)),
+    ...selectedMooc.map((g) => backupPrimaryId("general", g)),
   ]);
   const out: Record<string, BackupTarget[]> = {};
   for (const [primaryId, list] of Object.entries(backups)) {
     if (!validPrimaries.has(primaryId) || list.length === 0) continue;
     const filtered = list.filter(
-      (item) => !validPrimaries.has(backupPrimaryId(item.kind, item.key)),
+      (item) => !validPrimaries.has(backupPrimaryId(item.kind, item.key))
     );
     if (filtered.length > 0) {
-      out[primaryId] = filtered.map((item) => ({ kind: item.kind, key: item.key }));
+      out[primaryId] = filtered.map((item) => ({
+        kind: item.kind,
+        key: item.key,
+      }));
     }
   }
   return out;

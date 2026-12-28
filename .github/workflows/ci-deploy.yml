@@ -23,26 +23,27 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
-        with:
-          version: 11
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Lint (Biome)
-        run: pnpm exec biome check .
+      - name: Generate Worker binding types
+        run: pnpm exec cf workers types
+
+      - name: Check (Vite+ / Ultracite)
+        run: pnpm run check
+
+      - name: Dependency Boundaries (dependency-cruiser)
+        run: pnpm run deps:check
 
       - name: Test (Vitest)
         run: pnpm test
-
-      - name: Generate Worker binding types
-        run: pnpm exec cf workers types
 
       - name: Build & Typecheck
         env:
@@ -72,13 +73,11 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
-        with:
-          version: 11
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - name: Install dependencies

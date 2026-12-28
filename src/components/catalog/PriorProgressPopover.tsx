@@ -1,5 +1,6 @@
-import { Check, SlidersHorizontal } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Check, SlidersHorizontal } from "lucide-react";
+import { useRef, useState } from "react";
+
 import {
   EXTERNAL_ONLINE_CREDIT_LIMIT,
   MAJOR_ELECTIVE_BLOCK,
@@ -8,11 +9,12 @@ import {
   OPEN_ELECTIVE_BLOCK,
   SCHOOL_MOOC_CREDIT_LIMIT,
   SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT,
-} from '@/domain/constants';
-import type { CreditDimensionLedger } from '@/domain/creditDimensions';
-import { fmtCredit } from '@/domain/format';
-import type { PriorProgressPatch } from '@/domain/types';
-import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
+} from "@/domain/constants";
+import type { CreditDimensionLedger } from "@/domain/creditDimensions";
+import { fmtCredit } from "@/domain/format";
+import type { PriorProgressPatch } from "@/domain/types";
+
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 
 interface PriorProgressPopoverProps {
   ledger: CreditDimensionLedger;
@@ -29,13 +31,13 @@ interface PriorProgressPopoverProps {
 
 function parseClampedCredits(raw: string, max: number): number {
   const trimmed = raw.trim();
-  if (trimmed === '') return 0;
+  if (trimmed === "") return 0;
   const val = Number(trimmed);
   return Number.isFinite(val) ? Math.max(0, Math.min(max, val)) : 0;
 }
 
 function formatNumInput(value: number | null | undefined): string {
-  return value && value > 0 ? String(value) : '';
+  return value && value > 0 ? String(value) : "";
 }
 
 export function PriorProgressPopover({
@@ -52,17 +54,17 @@ export function PriorProgressPopover({
 }: PriorProgressPopoverProps) {
   const [open, setOpen] = useState(false);
   const [editingOpenTarget, setEditingOpenTarget] = useState(false);
-  const [extDraft, setExtDraft] = useState('');
-  const [moocDraft, setMoocDraft] = useState('');
-  const [majorPriorDraft, setMajorPriorDraft] = useState('');
-  const [majorReqDraft, setMajorReqDraft] = useState('');
-  const [openReqDraft, setOpenReqDraft] = useState('');
+  const [extDraft, setExtDraft] = useState("");
+  const [moocDraft, setMoocDraft] = useState("");
+  const [majorPriorDraft, setMajorPriorDraft] = useState("");
+  const [majorReqDraft, setMajorReqDraft] = useState("");
+  const [openReqDraft, setOpenReqDraft] = useState("");
 
-  const extDraftRef = useRef('');
-  const moocDraftRef = useRef('');
-  const majorPriorDraftRef = useRef('');
-  const majorReqDraftRef = useRef('');
-  const openReqDraftRef = useRef('');
+  const extDraftRef = useRef("");
+  const moocDraftRef = useRef("");
+  const majorPriorDraftRef = useRef("");
+  const majorReqDraftRef = useRef("");
+  const openReqDraftRef = useRef("");
 
   const toggleableRows = ledger.rows.filter((r) => r.toggleable);
   const majorRow = ledger.rows.find((r) => r.block === MAJOR_ELECTIVE_BLOCK);
@@ -74,10 +76,13 @@ export function PriorProgressPopover({
   const buildTargetReqPatch = (
     block: string,
     raw: string,
-    presetRequired: number | null,
+    presetRequired: number | null
   ): Record<string, number | null> => {
     const val = parseClampedCredits(raw, MAX_MODULE_CREDITS);
-    if (val <= 0 || (presetRequired !== null && Math.abs(val - presetRequired) < 1e-6)) {
+    if (
+      val <= 0 ||
+      (presetRequired !== null && Math.abs(val - presetRequired) < 1e-6)
+    ) {
       return { [block]: null };
     }
     return { [block]: val };
@@ -109,12 +114,23 @@ export function PriorProgressPopover({
         priorModuleCredits?: Record<string, number | null>;
         req?: Record<string, number | null>;
       } = {};
-      const nextExt = parseClampedCredits(extDraftRef.current, MAX_PRIOR_CREDITS);
-      const nextMooc = parseClampedCredits(moocDraftRef.current, MAX_PRIOR_CREDITS);
-      if (nextExt !== priorExternalOnlineCredits) patch.priorExternalOnlineCredits = nextExt;
-      if (nextMooc !== priorSchoolMoocCredits) patch.priorSchoolMoocCredits = nextMooc;
+      const nextExt = parseClampedCredits(
+        extDraftRef.current,
+        MAX_PRIOR_CREDITS
+      );
+      const nextMooc = parseClampedCredits(
+        moocDraftRef.current,
+        MAX_PRIOR_CREDITS
+      );
+      if (nextExt !== priorExternalOnlineCredits)
+        patch.priorExternalOnlineCredits = nextExt;
+      if (nextMooc !== priorSchoolMoocCredits)
+        patch.priorSchoolMoocCredits = nextMooc;
 
-      const nextMajorPrior = parseClampedCredits(majorPriorDraftRef.current, MAX_MODULE_CREDITS);
+      const nextMajorPrior = parseClampedCredits(
+        majorPriorDraftRef.current,
+        MAX_MODULE_CREDITS
+      );
       if (nextMajorPrior !== currentMajorPrior) {
         patch.priorModuleCredits = {
           [MAJOR_ELECTIVE_BLOCK]: nextMajorPrior > 0 ? nextMajorPrior : null,
@@ -125,7 +141,7 @@ export function PriorProgressPopover({
       const nextMajorTarget = buildTargetReqPatch(
         MAJOR_ELECTIVE_BLOCK,
         majorReqDraftRef.current,
-        majorRow?.presetRequired ?? null,
+        majorRow?.presetRequired ?? null
       );
       const existingMajorCustom = req[MAJOR_ELECTIVE_BLOCK] ?? null;
       if (nextMajorTarget[MAJOR_ELECTIVE_BLOCK] !== existingMajorCustom) {
@@ -135,7 +151,7 @@ export function PriorProgressPopover({
         const nextOpenTarget = buildTargetReqPatch(
           OPEN_ELECTIVE_BLOCK,
           openReqDraftRef.current,
-          openRow?.presetRequired ?? null,
+          openRow?.presetRequired ?? null
         );
         const existingOpenCustom = req[OPEN_ELECTIVE_BLOCK] ?? null;
         if (nextOpenTarget[OPEN_ELECTIVE_BLOCK] !== existingOpenCustom) {
@@ -152,38 +168,44 @@ export function PriorProgressPopover({
   };
 
   const updateOnlineDraft = (
-    kind: 'ext' | 'mooc',
+    kind: "ext" | "mooc",
     raw: string,
     formatOnBlur: boolean,
-    badInput = false,
+    badInput = false
   ) => {
     if (!formatOnBlur && badInput) return;
     const clamped = parseClampedCredits(raw, MAX_PRIOR_CREDITS);
     const nextValue = formatOnBlur ? formatNumInput(clamped) : raw;
-    if (kind === 'ext') {
+    if (kind === "ext") {
       extDraftRef.current = nextValue;
       setExtDraft(nextValue);
-      if (formatOnBlur || raw.trim() === '' || Number.isFinite(Number(raw))) {
+      if (formatOnBlur || raw.trim() === "" || Number.isFinite(Number(raw))) {
         onChange({ priorExternalOnlineCredits: clamped });
       }
     } else {
       moocDraftRef.current = nextValue;
       setMoocDraft(nextValue);
-      if (formatOnBlur || raw.trim() === '' || Number.isFinite(Number(raw))) {
+      if (formatOnBlur || raw.trim() === "" || Number.isFinite(Number(raw))) {
         onChange({ priorSchoolMoocCredits: clamped });
       }
     }
   };
 
-  const updateMajorPriorDraft = (raw: string, formatOnBlur: boolean, badInput = false) => {
+  const updateMajorPriorDraft = (
+    raw: string,
+    formatOnBlur: boolean,
+    badInput = false
+  ) => {
     if (!formatOnBlur && badInput) return;
     const clamped = parseClampedCredits(raw, MAX_MODULE_CREDITS);
     const nextValue = formatOnBlur ? formatNumInput(clamped) : raw;
     majorPriorDraftRef.current = nextValue;
     setMajorPriorDraft(nextValue);
-    if (formatOnBlur || raw.trim() === '' || Number.isFinite(Number(raw))) {
+    if (formatOnBlur || raw.trim() === "" || Number.isFinite(Number(raw))) {
       onChange({
-        priorModuleCredits: { [MAJOR_ELECTIVE_BLOCK]: clamped > 0 ? clamped : null },
+        priorModuleCredits: {
+          [MAJOR_ELECTIVE_BLOCK]: clamped > 0 ? clamped : null,
+        },
       });
     }
   };
@@ -193,12 +215,14 @@ export function PriorProgressPopover({
     raw: string,
     presetRequired: number | null,
     formatOnBlur: boolean,
-    badInput = false,
+    badInput = false
   ) => {
     if (!formatOnBlur && badInput) return;
     const trimmed = raw.trim();
     const val = parseClampedCredits(raw, MAX_MODULE_CREDITS);
-    const formatted = formatOnBlur ? formatNumInput(val > 0 ? val : presetRequired) : raw;
+    const formatted = formatOnBlur
+      ? formatNumInput(val > 0 ? val : presetRequired)
+      : raw;
     if (block === MAJOR_ELECTIVE_BLOCK) {
       majorReqDraftRef.current = formatted;
       setMajorReqDraft(formatted);
@@ -206,7 +230,7 @@ export function PriorProgressPopover({
       openReqDraftRef.current = formatted;
       setOpenReqDraft(formatted);
     }
-    if (formatOnBlur || trimmed === '' || Number.isFinite(Number(trimmed))) {
+    if (formatOnBlur || trimmed === "" || Number.isFinite(Number(trimmed))) {
       onChange({ req: buildTargetReqPatch(block, raw, presetRequired) });
     }
   };
@@ -221,7 +245,9 @@ export function PriorProgressPopover({
 
   const hasModulePrior = completedModules.length > 0 || currentMajorPrior > 0;
   const hasVisiblePrior = showOnlineQuotas
-    ? priorExternalOnlineCredits > 0 || priorSchoolMoocCredits > 0 || hasModulePrior
+    ? priorExternalOnlineCredits > 0 ||
+      priorSchoolMoocCredits > 0 ||
+      hasModulePrior
     : hasModulePrior;
   const hasCustomReq = Object.keys(req).length > 0;
 
@@ -229,9 +255,12 @@ export function PriorProgressPopover({
   const totalMooc = priorSchoolMoocCredits + currentSchoolMoocCredits;
   const quotaExceeded =
     showOnlineQuotas &&
-    (totalExt > EXTERNAL_ONLINE_CREDIT_LIMIT || totalMooc > SCHOOL_MOOC_CREDIT_LIMIT);
+    (totalExt > EXTERNAL_ONLINE_CREDIT_LIMIT ||
+      totalMooc > SCHOOL_MOOC_CREDIT_LIMIT);
   const postgradWarn =
-    showOnlineQuotas && !quotaExceeded && totalMooc > SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT;
+    showOnlineQuotas &&
+    !quotaExceeded &&
+    totalMooc > SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT;
 
   const majorPriorPct =
     majorRow?.required && majorRow.required > 0
@@ -239,14 +268,17 @@ export function PriorProgressPopover({
       : 0;
   const majorCurrentPct =
     majorRow?.required && majorRow.required > 0
-      ? Math.min(100 - majorPriorPct, (majorRow.current / majorRow.required) * 100)
+      ? Math.min(
+          100 - majorPriorPct,
+          (majorRow.current / majorRow.required) * 100
+        )
       : 0;
 
   const triggerTooltip = showOnlineQuotas
     ? `外校网课累计 ${fmtCredit(totalExt)} 分（加权折 ${EXTERNAL_ONLINE_CREDIT_LIMIT} 分）；校级慕课累计 ${fmtCredit(totalMooc)} 分（课程加权折 ${SCHOOL_MOOC_CREDIT_LIMIT} 分、推免折 ${SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT} 分）`
     : majorRow?.required !== null && majorRow
-      ? `已修模块 ${satisfiedToggleCount}/${toggleableRows.length} · 专业选修 ${fmtCredit(majorRow.earned)}/${fmtCredit(majorRow.required)} 分（${majorRow.satisfied ? '已满' : `差 ${fmtCredit(majorRow.remaining ?? 0)} 分`}）`
-      : '标记已修模块与配置培养方案学分要求';
+      ? `已修模块 ${satisfiedToggleCount}/${toggleableRows.length} · 专业选修 ${fmtCredit(majorRow.earned)}/${fmtCredit(majorRow.required)} 分（${majorRow.satisfied ? "已满" : `差 ${fmtCredit(majorRow.remaining ?? 0)} 分`}）`
+      : "标记已修模块与配置培养方案学分要求";
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -254,37 +286,41 @@ export function PriorProgressPopover({
         <button
           type="button"
           title={triggerTooltip}
-          className={`inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 text-[11px] font-medium transition cursor-pointer ${
+          className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-medium whitespace-nowrap transition ${
             quotaExceeded || postgradWarn
-              ? 'border-warn-border bg-warn-soft text-warn'
+              ? "border-warn-border bg-warn-soft text-warn"
               : open || hasVisiblePrior || satisfiedToggleCount > 0
-                ? 'border-brand/60 bg-brand-soft text-brand'
-                : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink'
+                ? "border-brand/60 bg-brand-soft text-brand"
+                : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink"
           }`}
         >
           <SlidersHorizontal className="h-3 w-3 shrink-0" />
           <span>已修</span>
           {showOnlineQuotas ? (
-            <span className="tabular-nums text-[10px] font-semibold">
-              · 外{fmtCredit(totalExt)}/{EXTERNAL_ONLINE_CREDIT_LIMIT} 校{fmtCredit(totalMooc)}/
-              {SCHOOL_MOOC_CREDIT_LIMIT}
+            <span className="text-[10px] font-semibold tabular-nums">
+              · 外{fmtCredit(totalExt)}/{EXTERNAL_ONLINE_CREDIT_LIMIT} 校
+              {fmtCredit(totalMooc)}/{SCHOOL_MOOC_CREDIT_LIMIT}
             </span>
           ) : satisfiedToggleCount > 0 ? (
-            <span className="tabular-nums text-[10px] font-semibold">
+            <span className="text-[10px] font-semibold tabular-nums">
               · {satisfiedToggleCount}/{toggleableRows.length}
             </span>
           ) : null}
         </button>
       </PopoverTrigger>
 
-      <PopoverContent align="end" aria-label="已修进度" className="w-80 space-y-2.5 p-3">
+      <PopoverContent
+        align="end"
+        aria-label="已修进度"
+        className="w-80 space-y-2.5 p-3"
+      >
         {/* 6 Toggleable Module Pills (学科开放 + 公共外语 + 4 General Modules) */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2 text-[11px]">
             <div className="flex min-w-0 items-center gap-1.5">
-              <span className="font-semibold text-ink">已修模块</span>
+              <span className="text-ink font-semibold">已修模块</span>
               {ledger.planLabel ? (
-                <span className="truncate rounded bg-subtle px-1.5 py-px text-[10px] text-muted">
+                <span className="bg-subtle text-muted truncate rounded px-1.5 py-px text-[10px]">
                   {ledger.planLabel}
                 </span>
               ) : null}
@@ -299,9 +335,9 @@ export function PriorProgressPopover({
                 }
                 setEditingOpenTarget((v) => !v);
               }}
-              className="shrink-0 rounded text-[10px] text-muted outline-none transition hover:text-brand focus-visible:ring-2 focus-visible:ring-brand/40 cursor-pointer"
+              className="text-muted hover:text-brand focus-visible:ring-brand/40 shrink-0 cursor-pointer rounded text-[10px] transition outline-none focus-visible:ring-2"
             >
-              {editingOpenTarget ? '收起' : '改要求'}
+              {editingOpenTarget ? "收起" : "改要求"}
             </button>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
@@ -318,28 +354,30 @@ export function PriorProgressPopover({
                     lockedByCurrent && target !== null
                       ? `本学期已选满 ${fmtCredit(target)} 分`
                       : row.manualDone
-                        ? '取消标记已修满'
-                        : '标记为已修满'
+                        ? "取消标记已修满"
+                        : "标记为已修满"
                   }
                   className={`inline-flex h-7 items-center justify-between gap-1 rounded-md border px-2 text-[11px] font-medium transition ${
                     lockedByCurrent
-                      ? 'cursor-default border-brand bg-brand-soft text-brand'
+                      ? "border-brand bg-brand-soft text-brand cursor-default"
                       : row.satisfied
-                        ? 'cursor-pointer border-brand bg-brand-soft text-brand hover:border-brand-hover'
-                        : 'cursor-pointer border-line bg-subtle/50 text-ink hover:border-line-strong'
+                        ? "border-brand bg-brand-soft text-brand hover:border-brand-hover cursor-pointer"
+                        : "border-line bg-subtle/50 text-ink hover:border-line-strong cursor-pointer"
                   }`}
                 >
                   <span className="inline-flex min-w-0 items-center gap-1">
-                    {row.satisfied ? <Check className="h-3 w-3 shrink-0" /> : null}
+                    {row.satisfied ? (
+                      <Check className="h-3 w-3 shrink-0" />
+                    ) : null}
                     <span className="truncate">{row.short}</span>
                   </span>
                   <span
-                    className={`tabular-nums shrink-0 text-[10px] ${
-                      row.satisfied ? 'font-semibold text-brand' : 'text-muted'
+                    className={`shrink-0 text-[10px] tabular-nums ${
+                      row.satisfied ? "text-brand font-semibold" : "text-muted"
                     }`}
                   >
                     {row.manualDone && row.current === 0
-                      ? '已修'
+                      ? "已修"
                       : target !== null
                         ? `${fmtCredit(row.current)}/${fmtCredit(target)}`
                         : `${fmtCredit(row.current)}分`}
@@ -350,8 +388,8 @@ export function PriorProgressPopover({
           </div>
 
           {editingOpenTarget && openRow ? (
-            <div className="flex items-center justify-between gap-2 rounded-md border border-line/80 bg-subtle/40 px-2 py-1.5 text-[11px]">
-              <label className="inline-flex items-center gap-1.5 text-muted">
+            <div className="border-line/80 bg-subtle/40 flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-[11px]">
+              <label className="text-muted inline-flex items-center gap-1.5">
                 <span>学科开放要求</span>
                 <input
                   type="number"
@@ -359,7 +397,9 @@ export function PriorProgressPopover({
                   max={MAX_MODULE_CREDITS}
                   step="0.5"
                   placeholder={
-                    openRow.presetRequired !== null ? String(openRow.presetRequired) : '未设'
+                    openRow.presetRequired !== null
+                      ? String(openRow.presetRequired)
+                      : "未设"
                   }
                   value={openReqDraft}
                   onChange={(e) =>
@@ -368,7 +408,7 @@ export function PriorProgressPopover({
                       e.target.value,
                       openRow.presetRequired,
                       false,
-                      e.target.validity.badInput,
+                      e.target.validity.badInput
                     )
                   }
                   onBlur={(e) =>
@@ -376,13 +416,13 @@ export function PriorProgressPopover({
                       OPEN_ELECTIVE_BLOCK,
                       e.target.value,
                       openRow.presetRequired,
-                      true,
+                      true
                     )
                   }
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') e.currentTarget.blur();
+                    if (e.key === "Enter") e.currentTarget.blur();
                   }}
-                  className="tabular-nums h-6 w-12 rounded border border-line bg-surface px-1.5 text-center text-[11px] font-semibold text-ink outline-none focus:border-brand"
+                  className="border-line bg-surface text-ink focus:border-brand h-6 w-12 rounded border px-1.5 text-center text-[11px] font-semibold tabular-nums outline-none"
                 />
                 <span>分</span>
               </label>
@@ -400,7 +440,7 @@ export function PriorProgressPopover({
                     setMajorReqDraft(resetMajor);
                     setOpenReqDraft(resetOpen);
                   }}
-                  className="text-[10px] text-muted transition hover:text-brand cursor-pointer"
+                  className="text-muted hover:text-brand cursor-pointer text-[10px] transition"
                 >
                   恢复默认
                 </button>
@@ -411,41 +451,47 @@ export function PriorProgressPopover({
 
         {/* Major Elective Cumulative Progress (Preset for 25 软件工程; self-configurable for other majors) */}
         {majorRow ? (
-          <div className="space-y-1.5 border-t border-line/70 pt-2.5">
+          <div className="border-line/70 space-y-1.5 border-t pt-2.5">
             <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="font-semibold text-ink">{majorRow.short}</span>
-              <span className="tabular-nums text-[11px]">
+              <span className="text-ink font-semibold">{majorRow.short}</span>
+              <span className="text-[11px] tabular-nums">
                 {majorRow.required !== null ? (
                   majorRow.satisfied ? (
-                    <span className="font-semibold text-brand">
-                      已满 · {fmtCredit(majorRow.earned)}/{fmtCredit(majorRow.required)}分
+                    <span className="text-brand font-semibold">
+                      已满 · {fmtCredit(majorRow.earned)}/
+                      {fmtCredit(majorRow.required)}分
                     </span>
                   ) : (
                     <span className="text-muted">
-                      差 <strong className="text-ink">{fmtCredit(majorRow.remaining ?? 0)}</strong>{' '}
+                      差{" "}
+                      <strong className="text-ink">
+                        {fmtCredit(majorRow.remaining ?? 0)}
+                      </strong>{" "}
                       分
                     </span>
                   )
                 ) : (
-                  <span className="text-[10px] text-muted">按本专业培养方案填写</span>
+                  <span className="text-muted text-[10px]">
+                    按本专业培养方案填写
+                  </span>
                 )}
               </span>
             </div>
 
             {majorRow.required !== null ? (
-              <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-line">
+              <div className="bg-line flex h-1.5 w-full overflow-hidden rounded-full">
                 <div
-                  className="h-full bg-stone-500 transition-all"
+                  className="h-full bg-stone-500 transition-[width]"
                   style={{ width: `${majorPriorPct}%` }}
                 />
                 <div
-                  className="h-full bg-brand transition-all"
+                  className="bg-brand h-full transition-[width]"
                   style={{ width: `${majorCurrentPct}%` }}
                 />
               </div>
             ) : null}
 
-            <div className="tabular-nums flex items-center justify-between gap-1 text-[11px] text-muted">
+            <div className="text-muted flex items-center justify-between gap-1 text-[11px] tabular-nums">
               <div className="flex items-center gap-1">
                 <span>已修</span>
                 <input
@@ -457,16 +503,22 @@ export function PriorProgressPopover({
                   placeholder="0"
                   value={majorPriorDraft}
                   onChange={(e) =>
-                    updateMajorPriorDraft(e.target.value, false, e.target.validity.badInput)
+                    updateMajorPriorDraft(
+                      e.target.value,
+                      false,
+                      e.target.validity.badInput
+                    )
                   }
                   onBlur={(e) => updateMajorPriorDraft(e.target.value, true)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') e.currentTarget.blur();
+                    if (e.key === "Enter") e.currentTarget.blur();
                   }}
-                  className="tabular-nums h-6 w-11 rounded border border-line bg-subtle px-1 text-center text-[11px] font-semibold text-ink outline-none focus:border-brand focus:bg-surface"
+                  className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-11 rounded border px-1 text-center text-[11px] font-semibold tabular-nums outline-none"
                 />
                 <span>+ 本选</span>
-                <strong className={majorRow.current > 0 ? 'text-brand' : 'text-ink'}>
+                <strong
+                  className={majorRow.current > 0 ? "text-brand" : "text-ink"}
+                >
                   {fmtCredit(majorRow.current)}
                 </strong>
               </div>
@@ -479,7 +531,9 @@ export function PriorProgressPopover({
                   max={MAX_MODULE_CREDITS}
                   step="0.5"
                   placeholder={
-                    majorRow.presetRequired !== null ? String(majorRow.presetRequired) : '未设'
+                    majorRow.presetRequired !== null
+                      ? String(majorRow.presetRequired)
+                      : "未设"
                   }
                   value={majorReqDraft}
                   onChange={(e) =>
@@ -488,7 +542,7 @@ export function PriorProgressPopover({
                       e.target.value,
                       majorRow.presetRequired,
                       false,
-                      e.target.validity.badInput,
+                      e.target.validity.badInput
                     )
                   }
                   onBlur={(e) =>
@@ -496,13 +550,13 @@ export function PriorProgressPopover({
                       MAJOR_ELECTIVE_BLOCK,
                       e.target.value,
                       majorRow.presetRequired,
-                      true,
+                      true
                     )
                   }
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') e.currentTarget.blur();
+                    if (e.key === "Enter") e.currentTarget.blur();
                   }}
-                  className="tabular-nums h-6 w-11 rounded border border-line bg-subtle px-1 text-center text-[11px] font-semibold text-ink outline-none focus:border-brand focus:bg-surface"
+                  className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-11 rounded border px-1 text-center text-[11px] font-semibold tabular-nums outline-none"
                 />
                 <span>分</span>
               </div>
@@ -512,8 +566,8 @@ export function PriorProgressPopover({
 
         {/* Online GPA-Weighting Inputs (Online Tab Only) */}
         {showOnlineQuotas ? (
-          <div className="grid grid-cols-2 gap-2 border-t border-line/70 pt-2">
-            <label className="space-y-1 text-[10px] text-muted">
+          <div className="border-line/70 grid grid-cols-2 gap-2 border-t pt-2">
+            <label className="text-muted space-y-1 text-[10px]">
               <span className="tabular-nums">
                 外校已修 ({fmtCredit(totalExt)}/{EXTERNAL_ONLINE_CREDIT_LIMIT})
               </span>
@@ -525,16 +579,21 @@ export function PriorProgressPopover({
                 placeholder="0"
                 value={extDraft}
                 onChange={(e) =>
-                  updateOnlineDraft('ext', e.target.value, false, e.target.validity.badInput)
+                  updateOnlineDraft(
+                    "ext",
+                    e.target.value,
+                    false,
+                    e.target.validity.badInput
+                  )
                 }
-                onBlur={(e) => updateOnlineDraft('ext', e.target.value, true)}
+                onBlur={(e) => updateOnlineDraft("ext", e.target.value, true)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') e.currentTarget.blur();
+                  if (e.key === "Enter") e.currentTarget.blur();
                 }}
-                className="tabular-nums h-6 w-full rounded border border-line bg-subtle px-1.5 text-[11px] font-semibold text-ink outline-none focus:border-brand focus:bg-surface"
+                className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-full rounded border px-1.5 text-[11px] font-semibold tabular-nums outline-none"
               />
             </label>
-            <label className="space-y-1 text-[10px] text-muted">
+            <label className="text-muted space-y-1 text-[10px]">
               <span className="tabular-nums">
                 慕课已修 ({fmtCredit(totalMooc)}/{SCHOOL_MOOC_CREDIT_LIMIT})
               </span>
@@ -546,32 +605,40 @@ export function PriorProgressPopover({
                 placeholder="0"
                 value={moocDraft}
                 onChange={(e) =>
-                  updateOnlineDraft('mooc', e.target.value, false, e.target.validity.badInput)
+                  updateOnlineDraft(
+                    "mooc",
+                    e.target.value,
+                    false,
+                    e.target.validity.badInput
+                  )
                 }
-                onBlur={(e) => updateOnlineDraft('mooc', e.target.value, true)}
+                onBlur={(e) => updateOnlineDraft("mooc", e.target.value, true)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') e.currentTarget.blur();
+                  if (e.key === "Enter") e.currentTarget.blur();
                 }}
-                className="tabular-nums h-6 w-full rounded border border-line bg-subtle px-1.5 text-[11px] font-semibold text-ink outline-none focus:border-brand focus:bg-surface"
+                className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-full rounded border px-1.5 text-[11px] font-semibold tabular-nums outline-none"
               />
             </label>
           </div>
         ) : null}
 
         {hasVisiblePrior ? (
-          <div className="flex justify-end border-t border-line/60 pt-1.5">
+          <div className="border-line/60 flex justify-end border-t pt-1.5">
             <button
               type="button"
               onClick={() => {
-                majorPriorDraftRef.current = '';
-                setMajorPriorDraft('');
-                const clearModulePrior: Record<string, null> = { [MAJOR_ELECTIVE_BLOCK]: null };
-                for (const k of Object.keys(priorModuleCredits)) clearModulePrior[k] = null;
+                majorPriorDraftRef.current = "";
+                setMajorPriorDraft("");
+                const clearModulePrior: Record<string, null> = {
+                  [MAJOR_ELECTIVE_BLOCK]: null,
+                };
+                for (const k of Object.keys(priorModuleCredits))
+                  clearModulePrior[k] = null;
                 if (showOnlineQuotas) {
-                  extDraftRef.current = '';
-                  moocDraftRef.current = '';
-                  setExtDraft('');
-                  setMoocDraft('');
+                  extDraftRef.current = "";
+                  moocDraftRef.current = "";
+                  setExtDraft("");
+                  setMoocDraft("");
                   onChange({
                     priorExternalOnlineCredits: 0,
                     priorSchoolMoocCredits: 0,
@@ -585,7 +652,7 @@ export function PriorProgressPopover({
                   });
                 }
               }}
-              className="text-[11px] text-muted transition hover:text-danger cursor-pointer"
+              className="text-muted hover:text-danger cursor-pointer text-[11px] transition"
             >
               清空已修
             </button>

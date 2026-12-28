@@ -10,9 +10,9 @@ import {
   isRequiredCourse,
   isSchoolMoocCode,
   rowOptionLabel,
-} from './classification';
-import { courseIdentity, formatPeriod } from './courseMeta';
-import { offeringDimensionLabel } from './creditDimensions';
+} from "./classification";
+import { courseIdentity, formatPeriod } from "./courseMeta";
+import { offeringDimensionLabel } from "./creditDimensions";
 import {
   backupPrimaryId,
   EMPTY_FILTERS,
@@ -23,17 +23,17 @@ import {
   selectedGeneral,
   selectedOfferings,
   unlockedAdminCourseIds,
-} from './selector';
+} from "./selector";
 import type {
   BackupTarget,
   CourseOffering,
   GeneralCourse,
   IndexedDataset,
   UserState,
-} from './types';
+} from "./types";
 
 export interface SelectionEntry {
-  readonly kind: 'course' | 'general';
+  readonly kind: "course" | "general";
   readonly key: string;
   readonly code: string;
   readonly classCode: string;
@@ -46,7 +46,7 @@ export interface SelectionEntry {
   readonly isOverflow?: boolean;
 }
 
-export type SelectionRoundTag = '大一' | '一轮' | '二轮' | '网课' | '辅修';
+export type SelectionRoundTag = "大一" | "一轮" | "二轮" | "网课" | "辅修";
 
 export interface SelfPickedEntry extends SelectionEntry {
   readonly primaryId: string;
@@ -59,7 +59,7 @@ export interface SelfPickedEntry extends SelectionEntry {
 }
 
 export interface SwappedAdminEntry extends SelectionEntry {
-  readonly kind: 'course';
+  readonly kind: "course";
   readonly oldOfferKey: string;
   readonly oldCode: string;
   readonly oldClassCode: string;
@@ -69,31 +69,39 @@ export interface SwappedAdminEntry extends SelectionEntry {
 }
 
 function offeringTimeLabel(offer: CourseOffering): string {
-  return [...new Set(offer.rows.map((r) => formatPeriod(r)))].filter(Boolean).join(' / ') || '线上';
+  return (
+    [...new Set(offer.rows.map((r) => formatPeriod(r)))]
+      .filter(Boolean)
+      .join(" / ") || "线上"
+  );
 }
 
 function offeringPlaceLabel(offer: CourseOffering): string {
-  return [...new Set(offer.rows.map((r) => r.place).filter(Boolean))].join('、');
+  return [...new Set(offer.rows.map((r) => r.place).filter(Boolean))].join(
+    "、"
+  );
 }
 
 function offeringToEntry(
   dataset: IndexedDataset,
   o: CourseOffering,
   state?: UserState,
-  unlockedIds?: ReadonlySet<string>,
+  unlockedIds?: ReadonlySet<string>
 ): SelectionEntry {
   const firstRow = o.rows[0];
   const isOverflow = state
-    ? o.rows.some((r) => rowMatchesMajorOverflow(dataset, r, state, unlockedIds))
+    ? o.rows.some((r) =>
+        rowMatchesMajorOverflow(dataset, r, state, unlockedIds)
+      )
     : false;
   return {
-    kind: 'course',
+    kind: "course",
     key: o.offerKey,
-    code: o.code || '',
-    classCode: String(firstRow?.classCode || '').trim(),
+    code: o.code || "",
+    classCode: String(firstRow?.classCode || "").trim(),
     name: o.name,
-    option: firstRow ? rowOptionLabel(firstRow) : '',
-    teacher: o.teacher || '—',
+    option: firstRow ? rowOptionLabel(firstRow) : "",
+    teacher: o.teacher || "—",
     credit: o.credit,
     time: offeringTimeLabel(o),
     place: offeringPlaceLabel(o),
@@ -103,16 +111,16 @@ function offeringToEntry(
 
 function generalToEntry(g: GeneralCourse): SelectionEntry {
   return {
-    kind: 'general',
+    kind: "general",
     key: g.gid,
-    code: g.code || '',
-    classCode: '',
+    code: g.code || "",
+    classCode: "",
     name: g.name,
-    option: '',
-    teacher: g.owner || '网课',
+    option: "",
+    teacher: g.owner || "网课",
     credit: g.credit,
-    time: '线上',
-    place: '',
+    time: "线上",
+    place: "",
   };
 }
 
@@ -121,7 +129,7 @@ function resolveBackups(
   generalByGid: ReadonlyMap<string, GeneralCourse>,
   targets: readonly BackupTarget[] | undefined,
   state: UserState,
-  unlockedIds: ReadonlySet<string>,
+  unlockedIds: ReadonlySet<string>
 ): SelectionEntry[] {
   if (!targets?.length) return [];
   const out: SelectionEntry[] = [];
@@ -129,7 +137,7 @@ function resolveBackups(
   for (const t of targets) {
     const id = backupPrimaryId(t.kind, t.key);
     if (seen.has(id)) continue;
-    if (t.kind === 'course') {
+    if (t.kind === "course") {
       const offer = dataset.offerMap.get(t.key);
       if (!offer) continue;
       seen.add(id);
@@ -148,32 +156,41 @@ function classifySelfPickedRound(
   offering: CourseOffering,
   cohortPolicy: ReturnType<typeof getCohortPolicy>,
   inActiveClassScope: boolean,
-  isOverflow: boolean,
+  isOverflow: boolean
 ): {
   readonly roundTag: SelectionRoundTag;
   readonly roundOrder: number;
   readonly isCrossScope?: boolean;
 } {
-  const isFreshman = cohortPolicy.kind === 'regular_freshman';
-  if (isFreshman && inActiveClassScope && isFreshmanNationalSecurityCode(offering.code)) {
-    return { roundTag: '大一', roundOrder: 0 };
+  const isFreshman = cohortPolicy.kind === "regular_freshman";
+  if (
+    isFreshman &&
+    inActiveClassScope &&
+    isFreshmanNationalSecurityCode(offering.code)
+  ) {
+    return { roundTag: "大一", roundOrder: 0 };
   }
-  if (offering.rows.length > 0 && offering.rows.every((r) => isMinorCourseRow(r))) {
-    return { roundTag: '辅修', roundOrder: 1 };
+  if (
+    offering.rows.length > 0 &&
+    offering.rows.every((r) => isMinorCourseRow(r))
+  ) {
+    return { roundTag: "辅修", roundOrder: 1 };
   }
   if (isOverflow) {
-    return { roundTag: '二轮', roundOrder: 3 };
+    return { roundTag: "二轮", roundOrder: 3 };
   }
   if (isSchoolMoocCode(offering.code) || isExternalOnlineCode(offering.code)) {
     return {
-      roundTag: '网课',
+      roundTag: "网课",
       roundOrder: 3,
-      ...(!inActiveClassScope || !cohortPolicy.allowOnline ? { isCrossScope: true } : {}),
+      ...(!inActiveClassScope || !cohortPolicy.allowOnline
+        ? { isCrossScope: true }
+        : {}),
     };
   }
   if (inActiveClassScope && cohortPolicy.allowRound2) {
     if (offering.rows.some(isPeRow)) {
-      return { roundTag: '一轮', roundOrder: 0 };
+      return { roundTag: "一轮", roundOrder: 0 };
     }
     if (
       isFreshmanNationalSecurityCode(offering.code) ||
@@ -181,16 +198,16 @@ function classifySelfPickedRound(
       offering.rows.some(isPublicForeignLangElectiveRow) ||
       offering.rows.some((r) => isRequiredCourse(r))
     ) {
-      return { roundTag: '一轮', roundOrder: 1 };
+      return { roundTag: "一轮", roundOrder: 1 };
     }
-    return { roundTag: '二轮', roundOrder: 2 };
+    return { roundTag: "二轮", roundOrder: 2 };
   }
-  return { roundTag: '二轮', roundOrder: 2, isCrossScope: true };
+  return { roundTag: "二轮", roundOrder: 2, isCrossScope: true };
 }
 
 export function buildSelectionSummary(
   dataset: IndexedDataset,
-  state: UserState,
+  state: UserState
 ): {
   selfPicked: SelfPickedEntry[];
   swappedAdmin: SwappedAdminEntry[];
@@ -238,11 +255,11 @@ export function buildSelectionSummary(
       if (!presetKeySet.has(o.offerKey)) {
         swappedAdmin.push({
           ...base,
-          kind: 'course',
+          kind: "course",
           oldOfferKey: presetOffer.offerKey,
-          oldCode: presetOffer.code || '',
-          oldClassCode: String(presetOffer.rows[0]?.classCode || '').trim(),
-          oldTeacher: presetOffer.teacher || '—',
+          oldCode: presetOffer.code || "",
+          oldClassCode: String(presetOffer.rows[0]?.classCode || "").trim(),
+          oldTeacher: presetOffer.teacher || "—",
           oldTime: offeringTimeLabel(presetOffer),
           oldPlace: offeringPlaceLabel(presetOffer),
         });
@@ -251,16 +268,26 @@ export function buildSelectionSummary(
     }
 
     if (!lockedSet.has(o.offerKey)) {
-      const primaryId = backupPrimaryId('course', o.offerKey);
-      const inActiveClassScope = offerAllowedForActiveClass(dataset, o, state, EMPTY_FILTERS);
+      const primaryId = backupPrimaryId("course", o.offerKey);
+      const inActiveClassScope = offerAllowedForActiveClass(
+        dataset,
+        o,
+        state,
+        EMPTY_FILTERS
+      );
       const { roundTag, roundOrder, isCrossScope } = classifySelfPickedRound(
         o,
         cohortPolicy,
         inActiveClassScope,
-        Boolean(base.isOverflow),
+        Boolean(base.isOverflow)
       );
       const dupEquivalent = dupByCode.get(o.code.trim());
-      const dimensionLabel = offeringDimensionLabel(dataset, state, o, unlockedIds);
+      const dimensionLabel = offeringDimensionLabel(
+        dataset,
+        state,
+        o,
+        unlockedIds
+      );
       selfPicked.push({
         ...base,
         primaryId,
@@ -274,7 +301,7 @@ export function buildSelectionSummary(
           generalByGid,
           state.backups[primaryId],
           state,
-          unlockedIds,
+          unlockedIds
         ),
       });
     }
@@ -284,21 +311,28 @@ export function buildSelectionSummary(
     const id = `mooc|${g.code || g.gid}|${g.name}`;
     if (seen.has(id)) continue;
     seen.add(id);
-    const primaryId = backupPrimaryId('general', g.gid);
-    const dimLabel = dimensionShortLabel(g.block) || '公共任选';
+    const primaryId = backupPrimaryId("general", g.gid);
+    const dimLabel = dimensionShortLabel(g.block) || "公共任选";
     selfPicked.push({
       ...generalToEntry(g),
       primaryId,
-      roundTag: '网课',
+      roundTag: "网课",
       roundOrder: 3,
       dimensionLabel: dimLabel,
-      backups: resolveBackups(dataset, generalByGid, state.backups[primaryId], state, unlockedIds),
+      backups: resolveBackups(
+        dataset,
+        generalByGid,
+        state.backups[primaryId],
+        state,
+        unlockedIds
+      ),
     });
   }
 
   selfPicked.sort(
     (a, b) =>
-      (a.roundOrder ?? 9) - (b.roundOrder ?? 9) || a.name.localeCompare(b.name, 'zh-Hans-CN'),
+      (a.roundOrder ?? 9) - (b.roundOrder ?? 9) ||
+      a.name.localeCompare(b.name, "zh-Hans-CN")
   );
 
   for (const [id, presetOffer] of presetById) {
@@ -306,11 +340,14 @@ export function buildSelectionSummary(
     droppedAdmin.push(offeringToEntry(dataset, presetOffer));
   }
 
-  const selfPickedCredits = selfPicked.reduce((sum, item) => sum + (Number(item.credit) || 0), 0);
+  const selfPickedCredits = selfPicked.reduce(
+    (sum, item) => sum + (Number(item.credit) || 0),
+    0
+  );
   return { selfPicked, swappedAdmin, droppedAdmin, selfPickedCredits };
 }
 
 export function formatCourseCode(code: string, classCode: string): string {
-  if (!code) return '';
+  if (!code) return "";
   return classCode ? `${code}-${classCode}` : code;
 }

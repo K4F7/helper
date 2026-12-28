@@ -1,26 +1,30 @@
 export interface ExcelParseError {
-  readonly kind: 'ExcelParseError';
+  readonly kind: "ExcelParseError";
   readonly message: string;
   readonly cause?: unknown;
 }
 
 export interface DatasetStorageError {
-  readonly kind: 'DatasetStorageError';
+  readonly kind: "DatasetStorageError";
   readonly message: string;
   readonly cause?: unknown;
 }
 
 export interface RemoteDatasetError {
-  readonly kind: 'RemoteDatasetError';
+  readonly kind: "RemoteDatasetError";
   readonly message: string;
   readonly status?: number;
   readonly cause?: unknown;
 }
 
-export type AppError = ExcelParseError | DatasetStorageError | RemoteDatasetError;
+export type AppError =
+  | ExcelParseError
+  | DatasetStorageError
+  | RemoteDatasetError;
 
 export type Result<T, E = AppError> =
-  { readonly ok: true; readonly data: T } | { readonly ok: false; readonly error: E };
+  | { readonly ok: true; readonly data: T }
+  | { readonly ok: false; readonly error: E };
 
 export function ok<T>(data: T): Result<T, never> {
   return { ok: true, data };
