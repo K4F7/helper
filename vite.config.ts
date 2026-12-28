@@ -11,8 +11,6 @@ import vitestPreset from "ultracite/oxlint/vitest";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite-plus";
 
-import { deferredLegacyRules, deferredTestRules } from "./config/deferred-lint-rules.ts";
-
 const reactDoctor = selectJsPlugins(["react-doctor"]);
 
 const sharedIgnores = [
@@ -36,7 +34,6 @@ const scopedVitestPreset = {
     rules: {
       ...override.rules,
       ...vitestPolicyRules,
-      ...deferredTestRules,
     },
   })),
 };
@@ -120,7 +117,6 @@ export default defineConfig({
       {
         files: [
           "scripts/**/*.{js,mjs,cjs,ts}",
-          "config/**/*.ts",
           "vite.config.ts",
           "cloudflare.config.ts",
           ".dependency-cruiser.mjs",
@@ -131,7 +127,6 @@ export default defineConfig({
       },
     ],
     rules: {
-      ...deferredLegacyRules,
       "anti-slop/require-readable-spacing": "off",
       "landmines/colocated-tests": "off",
       "landmines/max-file-lines": "error",

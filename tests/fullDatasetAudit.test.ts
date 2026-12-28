@@ -443,15 +443,22 @@ describe.skipIf(!hasRealDataset)("whole-university exhaustive 262 dataset audit"
     }
 
     expect(invalidCampusClasses).toStrictEqual([]);
-  }, 15_000);
+  });
 
-  it("3. all 663 classes have 0 minor leakage and strictly satisfy cohort & campus invariants", () => {
-    const minorOfferKeys = collectMinorOfferKeys(dataset);
+  const minorOfferKeys = collectMinorOfferKeys(dataset);
+  const shardCount = 6;
+  const shardSize = Math.ceil(dataset.classes.length / shardCount);
 
-    const violations = dataset.classes.flatMap((cls) =>
-      auditClassInvariants(dataset, cls.name, minorOfferKeys)
-    );
+  it.each([0, 1, 2, 3, 4, 5])(
+    "3.%i all classes in shard have 0 minor leakage and satisfy cohort & campus invariants",
+    (shardIndex) => {
+      const slice = dataset.classes.slice(shardIndex * shardSize, (shardIndex + 1) * shardSize);
 
-    expect(violations).toStrictEqual([]);
-  }, 30_000);
+      const violations = slice.flatMap((cls) =>
+        auditClassInvariants(dataset, cls.name, minorOfferKeys)
+      );
+
+      expect(violations).toStrictEqual([]);
+    }
+  );
 });

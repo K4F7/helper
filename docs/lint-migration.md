@@ -7,7 +7,7 @@
 - `ultracite/oxlint/anti-slop`
 - `ultracite/oxlint/landmines`（`@interfere/landmines`）
 - `selectJsPlugins(["react-doctor"])`（含 React 19、Zod v4、Zustand v5 规则；刻意排除限制 AI 使用报告的 `sonarjs`）
-- 暂缓规则表独立维护在 `config/deferred-lint-rules.ts`（`deferredTestRules` 已清零为 `{}`）
+- 暂缓规则表 `config/deferred-lint-rules.ts` 已全部清零并移除（零待还技术债）
 
 ## 架构边界（`pnpm run deps:check`）
 
@@ -60,7 +60,8 @@
 - `react-doctor/js-set-map-lookups` (1)：`src/domain/format.ts:30` 误报（`string.includes()` 子串匹配，非数组查找）。
 - `react-doctor/no-fetch-in-effect` (1)：`src/services/useAppUpdate.ts:134` 误报（追踪到 `/version.json` 轮询辅助函数中的 `fetch`）。
 
-## 保留待修的暂缓规则（`config/deferred-lint-rules.ts`，2 条）
+## 暂缓规则清零记录（0 条剩余）
 
-- `landmines/no-flake-masking` (2)：待优化 `tests/fullDatasetAudit.test.ts` 全校 663 班穷举审计超 5s 用例（实测 4.7s–6.1s）后开启。
-- `landmines/no-test-doubles` (8)：待重构 `tests/telemetryAndFeedback.test.ts` 中 Worker `fetch` 与控制台静音桩后开启。
+原 `config/deferred-lint-rules.ts` 中最后 2 条已修复并删除该文件：
+- `landmines/no-flake-masking`：移除 `tests/fullDatasetAudit.test.ts` 中测试 2 的 `15_000` 超时，并将测试 3（全校 663 班）拆为 6 个并行分片（`it.each([0, 1, 2, 3, 4, 5])`），每片均远低于 Vitest 默认 5s 超时。
+- `landmines/no-test-doubles`：移除 `tests/telemetryAndFeedback.test.ts` 中 7 处未做断言的 `vi.spyOn(console, ...).mockImplementation(...)` 静音桩（以及无用的 `vi` 导入），并将 PostHog 代理与飞书 Webhook 的 `fetch` 桩替换为 `msw/node`（`setupServer` + `onUnhandledFrame: "error"`），直接覆盖真实 `globalThis.fetch` 链路且同时通过 `landmines/strict-msw`。

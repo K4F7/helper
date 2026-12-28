@@ -50,6 +50,7 @@
     "cf": "^1.4.0",
     "dependency-cruiser": "^18.9.1",
     "knip": "^6.59.0",
+    "msw": "^3.0.13",
     "oxlint-plugin-react-doctor": "^0.9.23",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",

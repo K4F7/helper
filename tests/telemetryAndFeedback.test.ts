@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpResponse, http } from "msw";
+import { setupServer } from "msw/node";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod/mini";
 
 import {
@@ -115,38 +117,55 @@ const postFeedbackRequest = (body: BodyInit, extraHeaders?: Record<string, strin
     body,
   });
 
-const requestUrlOf = (input: RequestInfo | URL) => {
-  if (input instanceof Request) {
-    return input.url;
-  }
+interface CapturedProxyRequest {
+  readonly url: string;
+  readonly headers: Headers;
+  readonly bytes: Uint8Array;
+}
 
-  if (input instanceof URL) {
-    return input.href;
-  }
+const capturedProxyRequests: CapturedProxyRequest[] = [];
+const capturedWebhooks: { url: string; body: unknown }[] = [];
 
-  return input;
-};
+const mswServer = setupServer(
+  http.post(`https://${POSTHOG_API_HOST}/*`, async ({ request }) => {
+    capturedProxyRequests.push({
+      url: request.url,
+      headers: new Headers(request.headers),
+      bytes: new Uint8Array(await request.arrayBuffer()),
+    });
 
-const createProxyCapture = () => {
-  const capturedRequests: Request[] = [];
-
-  const fakeFetch: typeof fetch = async (input) => {
-    const req = input instanceof Request ? input : new Request(input);
-    capturedRequests.push(req);
-
-    return await Promise.resolve(
-      new Response('{"status":1}', {
-        status: 200,
+    return HttpResponse.json(
+      { status: 1 },
+      {
         headers: {
-          "Content-Type": "application/json",
           "Set-Cookie": "ph_cookie=should_be_stripped; Path=/",
         },
-      })
+      }
     );
-  };
+  }),
+  http.get(`https://${POSTHOG_ASSETS_HOST}/*`, async ({ request }) => {
+    capturedProxyRequests.push({
+      url: request.url,
+      headers: new Headers(request.headers),
+      bytes: new Uint8Array(await request.arrayBuffer()),
+    });
 
-  return { capturedRequests, fakeFetch };
-};
+    return HttpResponse.json(
+      { status: 1 },
+      {
+        headers: {
+          "Set-Cookie": "ph_cookie=should_be_stripped; Path=/",
+        },
+      }
+    );
+  }),
+  http.post("https://open.feishu.cn/open-apis/bot/v2/hook/mock", async ({ request }) => {
+    const body: unknown = await request.json();
+    capturedWebhooks.push({ url: request.url, body });
+
+    return HttpResponse.json({ code: 0 });
+  })
+);
 
 const buildValidFeedbackBody = () =>
   JSON.stringify({
@@ -170,7 +189,6 @@ const buildValidFeedbackBody = () =>
 const submitValidFeedback = async (maxHits = 2) => {
   const { store, kv } = createMockFeedbackKv();
   const limiter = makeCounterLimiter(maxHits);
-  const webhookCalls: { url: string; body: unknown }[] = [];
   const waited: Promise<unknown>[] = [];
 
   const validRes = await handleFeedbackRequest(
@@ -185,313 +203,284 @@ const submitValidFeedback = async (maxHits = 2) => {
           waited.push(p);
         },
       },
-      fetchImpl: async (input, init) => {
-        const req = new Request(input, init);
-        const body: unknown = await req.json();
-
-        webhookCalls.push({
-          url: requestUrlOf(input),
-          body,
-        });
-
-        return new Response('{"code":0}', { status: 200 });
-      },
     }
   );
 
   await Promise.all(waited);
 
-  return { store, kv, limiter, webhookCalls, validRes };
+  return { store, kv, limiter, webhookCalls: [...capturedWebhooks], validRes };
 };
 
-describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
-  it("matches only /api/s and /api/s/* paths", () => {
-    expect(isPosthogProxyPath("/api/s")).toBeTruthy();
-    expect(isPosthogProxyPath("/api/s/e/")).toBeTruthy();
-    expect(isPosthogProxyPath("/api/s/static/recorder.js")).toBeTruthy();
-    expect(isPosthogProxyPath("/api/sync/abc")).toBeFalsy();
-    expect(isPosthogProxyPath("/api/feedback")).toBeFalsy();
+describe("Worker HTTP handlers (MSW)", () => {
+  beforeAll(() => {
+    mswServer.listen({ onUnhandledFrame: "error" });
   });
 
-  it("strips response Set-Cookie and forwards ingestion POSTs with ip=0", async () => {
-    const { capturedRequests, fakeFetch } = createProxyCapture();
+  afterEach(() => {
+    mswServer.resetHandlers();
+    capturedProxyRequests.length = 0;
+    capturedWebhooks.length = 0;
+  });
 
-    const binaryPayload = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef]);
+  afterAll(() => {
+    mswServer.close();
+  });
 
-    const ingestReq = new Request(`${SAME_ORIGIN}/api/s/s/?v=1`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/octet-stream",
-        "Content-Encoding": "gzip",
-        Cookie: "local_cookie=secret",
-        "CF-Connecting-IP": "203.0.113.42",
-        "X-Forwarded-For": "203.0.113.42",
-      },
-      body: binaryPayload,
+  describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
+    it("matches only /api/s and /api/s/* paths", () => {
+      expect(isPosthogProxyPath("/api/s")).toBeTruthy();
+      expect(isPosthogProxyPath("/api/s/e/")).toBeTruthy();
+      expect(isPosthogProxyPath("/api/s/static/recorder.js")).toBeTruthy();
+      expect(isPosthogProxyPath("/api/sync/abc")).toBeFalsy();
+      expect(isPosthogProxyPath("/api/feedback")).toBeFalsy();
     });
 
-    const ingestRes = await handlePosthogProxy(ingestReq, fakeFetch);
-    const [forwardedIngest] = capturedRequests;
-    const forwardedUrl = new URL(forwardedIngest.url);
+    it("strips response Set-Cookie and forwards ingestion POSTs with ip=0", async () => {
+      const binaryPayload = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef]);
 
-    expect(ingestRes.status).toBe(200);
-    expect(ingestRes.headers.get("set-cookie")).toBeNull();
-    expect(capturedRequests).toHaveLength(1);
-    expect(forwardedUrl.hostname).toBe(POSTHOG_API_HOST);
-    expect(forwardedUrl.pathname).toBe("/s/");
-  });
-
-  it("preserves ingestion query params and raw binary body", async () => {
-    const { capturedRequests, fakeFetch } = createProxyCapture();
-
-    const binaryPayload = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef]);
-
-    const ingestReq = new Request(`${SAME_ORIGIN}/api/s/s/?v=1`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/octet-stream",
-        "Content-Encoding": "gzip",
-        Cookie: "local_cookie=secret",
-        "CF-Connecting-IP": "203.0.113.42",
-        "X-Forwarded-For": "203.0.113.42",
-      },
-      body: binaryPayload,
-    });
-
-    await handlePosthogProxy(ingestReq, fakeFetch);
-
-    const [forwardedIngest] = capturedRequests;
-    const forwardedUrl = new URL(forwardedIngest.url);
-    const forwardedBytes = new Uint8Array(await forwardedIngest.arrayBuffer());
-
-    expect(forwardedUrl.searchParams.get("v")).toBe("1");
-    expect(forwardedUrl.searchParams.get("ip")).toBe("0");
-    expect([...forwardedBytes]).toStrictEqual([...binaryPayload]);
-  });
-
-  it("strips client IP and cookie headers on forwarded ingestion requests", async () => {
-    const { capturedRequests, fakeFetch } = createProxyCapture();
-
-    const binaryPayload = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef]);
-
-    const ingestReq = new Request(`${SAME_ORIGIN}/api/s/s/?v=1`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/octet-stream",
-        "Content-Encoding": "gzip",
-        Cookie: "local_cookie=secret",
-        "CF-Connecting-IP": "203.0.113.42",
-        "X-Forwarded-For": "203.0.113.42",
-      },
-      body: binaryPayload,
-    });
-
-    await handlePosthogProxy(ingestReq, fakeFetch);
-
-    const [forwardedIngest] = capturedRequests;
-
-    expect(forwardedIngest.headers.get("cookie")).toBeNull();
-    expect(forwardedIngest.headers.get("cf-connecting-ip")).toBeNull();
-    expect(forwardedIngest.headers.get("x-forwarded-for")).toBeNull();
-  });
-
-  it("routes static assets and remote array config to us-assets without adding ip param", async () => {
-    const { capturedRequests, fakeFetch } = createProxyCapture();
-
-    const assetRes = await handlePosthogProxy(
-      new Request(`${SAME_ORIGIN}/api/s/static/recorder.js?v=1.467.13`),
-      fakeFetch
-    );
-
-    await handlePosthogProxy(
-      new Request(`${SAME_ORIGIN}/api/s/array/phc_test/config.js`),
-      fakeFetch
-    );
-
-    const forwardedAssetUrl = new URL(capturedRequests[0].url);
-
-    expect(assetRes.status).toBe(200);
-    expect(forwardedAssetUrl.hostname).toBe(POSTHOG_ASSETS_HOST);
-    expect(forwardedAssetUrl.pathname).toBe("/static/recorder.js");
-    expect(forwardedAssetUrl.searchParams.has("ip")).toBeFalsy();
-    expect(new URL(capturedRequests[1].url).hostname).toBe(POSTHOG_ASSETS_HOST);
-  });
-
-  it("rejects disallowed methods, oversized payloads, and handles upstream failures cleanly", async () => {
-    const methodRes = await handlePosthogProxy(
-      new Request(`${SAME_ORIGIN}/api/s/e/`, { method: "DELETE" })
-    );
-
-    const largeRes = await handlePosthogProxy(
-      new Request(`${SAME_ORIGIN}/api/s/s/`, {
-        method: "POST",
-        headers: { "Content-Length": String(POSTHOG_MAX_PROXY_BYTES + 1) },
-        body: "x",
-      })
-    );
-
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    const failRes = await handlePosthogProxy(
-      new Request(`${SAME_ORIGIN}/api/s/e/`, { method: "POST", body: "{}" }),
-      async () => await Promise.reject(new Error("network down"))
-    );
-
-    errSpy.mockRestore();
-
-    expect(methodRes.status).toBe(405);
-    expect(largeRes.status).toBe(413);
-    expect(failRes.status).toBe(502);
-  });
-});
-
-describe("In-app micro-feedback Worker API (/api/feedback)", () => {
-  it("rejects wrong method, cross-origin POST, and whitespace-only message", async () => {
-    const { kv } = createMockFeedbackKv();
-    const limiter = makeCounterLimiter(2);
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
-
-    const getRes = await handleFeedbackRequest(
-      new Request(`${SAME_ORIGIN}${FEEDBACK_PATH}`),
-      kv,
-      limiter
-    );
-
-    const crossOriginRes = await handleFeedbackRequest(
-      new Request(`${SAME_ORIGIN}${FEEDBACK_PATH}`, {
+      const ingestReq = new Request(`${SAME_ORIGIN}/api/s/s/?v=1`, {
         method: "POST",
         headers: {
-          Origin: "https://evil.example",
-          "Sec-Fetch-Site": "cross-site",
+          "Content-Type": "application/octet-stream",
+          "Content-Encoding": "gzip",
+          Cookie: "local_cookie=secret",
+          "CF-Connecting-IP": "203.0.113.42",
+          "X-Forwarded-For": "203.0.113.42",
         },
-        body: JSON.stringify({ category: "ux", message: "test" }),
-      }),
-      kv,
-      limiter
-    );
+        body: binaryPayload,
+      });
 
-    const shortRes = await handleFeedbackRequest(
-      postFeedbackRequest(JSON.stringify({ category: "ux", message: "   " })),
-      kv,
-      limiter
-    );
+      const ingestRes = await handlePosthogProxy(ingestReq);
+      const [forwardedIngest] = capturedProxyRequests;
+      const forwardedUrl = new URL(forwardedIngest.url);
 
-    infoSpy.mockRestore();
+      expect(ingestRes.status).toBe(200);
+      expect(ingestRes.headers.get("set-cookie")).toBeNull();
+      expect(capturedProxyRequests).toHaveLength(1);
+      expect(forwardedUrl.hostname).toBe(POSTHOG_API_HOST);
+      expect(forwardedUrl.pathname).toBe("/s/");
+    });
 
-    expect(getRes.status).toBe(405);
-    expect(crossOriginRes.status).toBe(403);
-    expect(shortRes.status).toBe(400);
+    it("preserves ingestion query params and raw binary body", async () => {
+      const binaryPayload = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef]);
+
+      const ingestReq = new Request(`${SAME_ORIGIN}/api/s/s/?v=1`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "Content-Encoding": "gzip",
+          Cookie: "local_cookie=secret",
+          "CF-Connecting-IP": "203.0.113.42",
+          "X-Forwarded-For": "203.0.113.42",
+        },
+        body: binaryPayload,
+      });
+
+      await handlePosthogProxy(ingestReq);
+
+      const [forwardedIngest] = capturedProxyRequests;
+      const forwardedUrl = new URL(forwardedIngest.url);
+
+      expect(forwardedUrl.searchParams.get("v")).toBe("1");
+      expect(forwardedUrl.searchParams.get("ip")).toBe("0");
+      expect([...forwardedIngest.bytes]).toStrictEqual([...binaryPayload]);
+    });
+
+    it("strips client IP and cookie headers on forwarded ingestion requests", async () => {
+      const binaryPayload = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef]);
+
+      const ingestReq = new Request(`${SAME_ORIGIN}/api/s/s/?v=1`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "Content-Encoding": "gzip",
+          Cookie: "local_cookie=secret",
+          "CF-Connecting-IP": "203.0.113.42",
+          "X-Forwarded-For": "203.0.113.42",
+        },
+        body: binaryPayload,
+      });
+
+      await handlePosthogProxy(ingestReq);
+
+      const [forwardedIngest] = capturedProxyRequests;
+
+      expect(forwardedIngest.headers.get("cookie")).toBeNull();
+      expect(forwardedIngest.headers.get("cf-connecting-ip")).toBeNull();
+      expect(forwardedIngest.headers.get("x-forwarded-for")).toBeNull();
+    });
+
+    it("routes static assets and remote array config to us-assets without adding ip param", async () => {
+      const assetRes = await handlePosthogProxy(
+        new Request(`${SAME_ORIGIN}/api/s/static/recorder.js?v=1.467.13`)
+      );
+
+      await handlePosthogProxy(new Request(`${SAME_ORIGIN}/api/s/array/phc_test/config.js`));
+
+      const forwardedAssetUrl = new URL(capturedProxyRequests[0].url);
+
+      expect(assetRes.status).toBe(200);
+      expect(forwardedAssetUrl.hostname).toBe(POSTHOG_ASSETS_HOST);
+      expect(forwardedAssetUrl.pathname).toBe("/static/recorder.js");
+      expect(forwardedAssetUrl.searchParams.has("ip")).toBeFalsy();
+      expect(new URL(capturedProxyRequests[1].url).hostname).toBe(POSTHOG_ASSETS_HOST);
+    });
+
+    it("rejects disallowed methods, oversized payloads, and handles upstream failures cleanly", async () => {
+      const methodRes = await handlePosthogProxy(
+        new Request(`${SAME_ORIGIN}/api/s/e/`, { method: "DELETE" })
+      );
+
+      const largeRes = await handlePosthogProxy(
+        new Request(`${SAME_ORIGIN}/api/s/s/`, {
+          method: "POST",
+          headers: { "Content-Length": String(POSTHOG_MAX_PROXY_BYTES + 1) },
+          body: "x",
+        })
+      );
+
+      mswServer.use(http.post(`https://${POSTHOG_API_HOST}/e/`, () => HttpResponse.error()));
+
+      const failRes = await handlePosthogProxy(
+        new Request(`${SAME_ORIGIN}/api/s/e/`, { method: "POST", body: "{}" })
+      );
+
+      expect(methodRes.status).toBe(405);
+      expect(largeRes.status).toBe(413);
+      expect(failRes.status).toBe(502);
+    });
   });
 
-  it("returns ok response with generated id for valid feedback submission", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
-    const { validRes } = await submitValidFeedback();
+  describe("In-app micro-feedback Worker API (/api/feedback)", () => {
+    it("rejects wrong method, cross-origin POST, and whitespace-only message", async () => {
+      const { kv } = createMockFeedbackKv();
+      const limiter = makeCounterLimiter(2);
 
-    infoSpy.mockRestore();
+      const getRes = await handleFeedbackRequest(
+        new Request(`${SAME_ORIGIN}${FEEDBACK_PATH}`),
+        kv,
+        limiter
+      );
 
-    const json = FeedbackResponseSchema.parse(await validRes.json());
+      const crossOriginRes = await handleFeedbackRequest(
+        new Request(`${SAME_ORIGIN}${FEEDBACK_PATH}`, {
+          method: "POST",
+          headers: {
+            Origin: "https://evil.example",
+            "Sec-Fetch-Site": "cross-site",
+          },
+          body: JSON.stringify({ category: "ux", message: "test" }),
+        }),
+        kv,
+        limiter
+      );
 
-    expect(validRes.status).toBe(200);
-    expect(json.ok).toBeTruthy();
-    expect(json.id.length).toBeGreaterThan(10);
-  });
+      const shortRes = await handleFeedbackRequest(
+        postFeedbackRequest(JSON.stringify({ category: "ux", message: "   " })),
+        kv,
+        limiter
+      );
 
-  it("stores feedback records to KV with expected key prefix and TTL", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
-    const { store } = await submitValidFeedback();
+      expect(getRes.status).toBe(405);
+      expect(crossOriginRes.status).toBe(403);
+      expect(shortRes.status).toBe(400);
+    });
 
-    infoSpy.mockRestore();
+    it("returns ok response with generated id for valid feedback submission", async () => {
+      const { validRes } = await submitValidFeedback();
 
-    const [[kvKey, entry]] = [...store.entries()];
+      const json = FeedbackResponseSchema.parse(await validRes.json());
 
-    expect(store.size).toBe(1);
-    expect(kvKey.startsWith(`${FEEDBACK_KV_PREFIX}1766838000000:`)).toBeTruthy();
-    expect(entry.expirationTtl).toBe(FEEDBACK_TTL_SECONDS);
-  });
+      expect(validRes.status).toBe(200);
+      expect(json.ok).toBeTruthy();
+      expect(json.id.length).toBeGreaterThan(10);
+    });
 
-  it("persists trimmed feedback fields and context to KV", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
-    const { store } = await submitValidFeedback();
+    it("stores feedback records to KV with expected key prefix and TTL", async () => {
+      const { store } = await submitValidFeedback();
 
-    infoSpy.mockRestore();
+      const [[kvKey, entry]] = [...store.entries()];
 
-    const [[, entry]] = [...store.entries()];
-    const stored = StoredFeedbackRecordSchema.parse(JSON.parse(entry.value));
+      expect(store.size).toBe(1);
+      expect(kvKey.startsWith(`${FEEDBACK_KV_PREFIX}1766838000000:`)).toBeTruthy();
+      expect(entry.expirationTtl).toBe(FEEDBACK_TTL_SECONDS);
+    });
 
-    expect(stored.message).toBe("第一轮搜不到博弈论通识课");
-    expect(stored.contact).toBe("123456@qq.com");
-    expect(stored.posthogSessionId).toBe("0195f000-1111-7000-8000-abcdef123456");
-    expect(stored.context?.activeTab).toBe("round1");
-  });
+    it("persists trimmed feedback fields and context to KV", async () => {
+      const { store } = await submitValidFeedback();
 
-  it("dispatches Feishu webhook with category label and replay link", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
-    const { webhookCalls } = await submitValidFeedback();
+      const [[, entry]] = [...store.entries()];
+      const stored = StoredFeedbackRecordSchema.parse(JSON.parse(entry.value));
 
-    infoSpy.mockRestore();
+      expect(stored.message).toBe("第一轮搜不到博弈论通识课");
+      expect(stored.contact).toBe("123456@qq.com");
+      expect(stored.posthogSessionId).toBe("0195f000-1111-7000-8000-abcdef123456");
+      expect(stored.context?.activeTab).toBe("round1");
+    });
 
-    const feishuBody = FeishuPayloadSchema.parse(webhookCalls[0].body);
+    it("dispatches Feishu webhook with category label and replay link", async () => {
+      const { webhookCalls } = await submitValidFeedback();
 
-    expect(webhookCalls).toHaveLength(1);
-    expect(feishuBody.msg_type).toBe("text");
-    expect(feishuBody.content.text).toContain("找不到课");
-    expect(feishuBody.content.text).toContain(
-      "https://us.posthog.com/replay/0195f000-1111-7000-8000-abcdef123456"
-    );
-  });
+      const feishuBody = FeishuPayloadSchema.parse(webhookCalls[0].body);
 
-  it("enforces rate limit 429 and oversized payload 413", async () => {
-    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
-    const { kv, limiter } = await submitValidFeedback(2);
+      expect(webhookCalls).toHaveLength(1);
+      expect(feishuBody.msg_type).toBe("text");
+      expect(feishuBody.content.text).toContain("找不到课");
+      expect(feishuBody.content.text).toContain(
+        "https://us.posthog.com/replay/0195f000-1111-7000-8000-abcdef123456"
+      );
+    });
 
-    await handleFeedbackRequest(
-      postFeedbackRequest(JSON.stringify({ category: "ux", message: "   " })),
-      kv,
-      limiter
-    );
+    it("enforces rate limit 429 and oversized payload 413", async () => {
+      const { kv, limiter } = await submitValidFeedback(2);
 
-    const limitedRes = await handleFeedbackRequest(
-      postFeedbackRequest(JSON.stringify({ category: "ux", message: "第三条触发限流" })),
-      kv,
-      limiter
-    );
+      await handleFeedbackRequest(
+        postFeedbackRequest(JSON.stringify({ category: "ux", message: "   " })),
+        kv,
+        limiter
+      );
 
-    const hugeRes = await handleFeedbackRequest(
-      postFeedbackRequest("a".repeat(FEEDBACK_MAX_BYTES + 100)),
-      kv,
-      makeCounterLimiter(5)
-    );
+      const limitedRes = await handleFeedbackRequest(
+        postFeedbackRequest(JSON.stringify({ category: "ux", message: "第三条触发限流" })),
+        kv,
+        limiter
+      );
 
-    infoSpy.mockRestore();
+      const hugeRes = await handleFeedbackRequest(
+        postFeedbackRequest("a".repeat(FEEDBACK_MAX_BYTES + 100)),
+        kv,
+        makeCounterLimiter(5)
+      );
 
-    expect(limitedRes.status).toBe(429);
-    expect(hugeRes.status).toBe(413);
-  });
+      expect(limitedRes.status).toBe(429);
+      expect(hugeRes.status).toBe(413);
+    });
 
-  it("adapts webhook payloads for WeCom, Discord, and generic JSON endpoints", () => {
-    const sample: StoredFeedbackRecord = {
-      version: 1,
-      id: "test-id",
-      createdAt: "2026-12-27T12:00:00.000Z",
-      category: "suggestion",
-      message: "希望能导出日历 ICS",
-    };
+    it("adapts webhook payloads for WeCom, Discord, and generic JSON endpoints", () => {
+      const sample: StoredFeedbackRecord = {
+        version: 1,
+        id: "test-id",
+        createdAt: "2026-12-27T12:00:00.000Z",
+        category: "suggestion",
+        message: "希望能导出日历 ICS",
+      };
 
-    const wecom = WecomPayloadSchema.parse(
-      buildWebhookPayload("https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=1", sample)
-    );
+      const wecom = WecomPayloadSchema.parse(
+        buildWebhookPayload("https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=1", sample)
+      );
 
-    const discord = DiscordPayloadSchema.parse(
-      buildWebhookPayload("https://discord.com/api/webhooks/1/abc", sample)
-    );
+      const discord = DiscordPayloadSchema.parse(
+        buildWebhookPayload("https://discord.com/api/webhooks/1/abc", sample)
+      );
 
-    const generic = GenericPayloadSchema.parse(
-      buildWebhookPayload("https://hooks.example.com/notify", sample)
-    );
+      const generic = GenericPayloadSchema.parse(
+        buildWebhookPayload("https://hooks.example.com/notify", sample)
+      );
 
-    expect(wecom.msgtype === "text" && wecom.text.content.includes("功能建议")).toBeTruthy();
-    expect(discord.content).toContain("希望能导出日历 ICS");
-    expect(generic.feedback.id).toBe("test-id");
+      expect(wecom.msgtype === "text" && wecom.text.content.includes("功能建议")).toBeTruthy();
+      expect(discord.content).toContain("希望能导出日历 ICS");
+      expect(generic.feedback.id).toBe("test-id");
+    });
   });
 });
 

@@ -12,7 +12,6 @@
     "cloudflare.config.ts",
     "playwright.config.ts",
     ".dependency-cruiser.mjs",
-    "config",
     "scripts",
     "e2e"
   ]
