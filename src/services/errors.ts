@@ -26,10 +26,8 @@ export type Result<T, E = AppError> =
   | { readonly ok: true; readonly data: T }
   | { readonly ok: false; readonly error: E };
 
-export function ok<T>(data: T): Result<T, never> {
-  return { ok: true, data };
-}
+export const ok = <T>(data: T) =>
+  ({ ok: true, data }) satisfies Result<T, never>;
 
-export function err<E>(error: E): Result<never, E> {
-  return { ok: false, error };
-}
+export const err = <E>(error: E) =>
+  ({ ok: false, error }) satisfies Result<never, E>;

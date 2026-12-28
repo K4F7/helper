@@ -4,25 +4,24 @@ import {
   handleDatasetRequest,
   matchDatasetKey,
 } from "../worker/datasetHandler";
-import type {
-  DatasetBucketObject,
-  DatasetR2Bucket,
-} from "../worker/datasetHandler";
+import type { DatasetR2Bucket } from "../worker/datasetHandler";
 
-function makeBucket(
+const makeBucket = (
   objects: Record<string, { etag: string; body: string }>
-): DatasetR2Bucket {
-  return {
-    async head(key: string): Promise<DatasetBucketObject | null> {
-      const hit = objects[key];
+) => {
+  const entries = new Map(Object.entries(objects));
 
-      return hit ? { httpEtag: hit.etag } : null;
+  return {
+    async head(key: string) {
+      const hit = entries.get(key);
+
+      return await Promise.resolve(hit ? { httpEtag: hit.etag } : null);
     },
-    async get(key: string): Promise<DatasetBucketObject | null> {
-      const hit = objects[key];
+    async get(key: string) {
+      const hit = entries.get(key);
 
       if (!hit) {
-        return null;
+        return await Promise.resolve(null);
       }
 
       const bytes = new TextEncoder().encode(hit.body);
@@ -34,10 +33,29 @@ function makeBucket(
         },
       });
 
-      return { httpEtag: hit.etag, body };
+      return await Promise.resolve({ httpEtag: hit.etag, body });
+    },
+  } satisfies DatasetR2Bucket;
+};
+
+const createTrackedBucket = () => {
+  let getCalls = 0;
+
+  const baseBucket = makeBucket({
+    "courses-262.json": { etag: '"abc123"', body: '{"ok":true}' },
+  });
+
+  const bucket: DatasetR2Bucket = {
+    head: async (key) => await baseBucket.head(key),
+    get: async (key) => {
+      getCalls += 1;
+
+      return await baseBucket.get(key);
     },
   };
-}
+
+  return { bucket, getCount: () => getCalls };
+};
 
 describe("datasetHandler", () => {
   it("matches only flat courses-*.json keys and rejects traversal", () => {
@@ -47,21 +65,8 @@ describe("datasetHandler", () => {
     expect(matchDatasetKey("/api/sync/abc")).toBeNull();
   });
 
-  it("serves R2 JSON with ETag and returns 304 without calling bucket.get on matching If-None-Match", async () => {
-    let getCalls = 0;
-
-    const baseBucket = makeBucket({
-      "courses-262.json": { etag: '"abc123"', body: '{"ok":true}' },
-    });
-
-    const bucket: DatasetR2Bucket = {
-      head: (key) => baseBucket.head(key),
-      get: (key) => {
-        getCalls += 1;
-
-        return baseBucket.get(key);
-      },
-    };
+  it("serves R2 JSON with ETag and Cache-Control headers on GET", async () => {
+    const { bucket } = createTrackedBucket();
 
     const res = await handleDatasetRequest(
       new Request("https://pick.sein.moe/courses-262.json"),
@@ -74,8 +79,22 @@ describe("datasetHandler", () => {
       "public, max-age=0, must-revalidate"
     );
     expect(res.headers.get("content-type")).toContain("application/json");
-    expect(await res.text()).toBe('{"ok":true}');
-    expect(getCalls).toBe(1);
+  });
+
+  it("streams R2 JSON body and calls bucket.get once on GET", async () => {
+    const { bucket, getCount } = createTrackedBucket();
+
+    const res = await handleDatasetRequest(
+      new Request("https://pick.sein.moe/courses-262.json"),
+      bucket
+    );
+
+    await expect(res.text()).resolves.toBe('{"ok":true}');
+    expect(getCount()).toBe(1);
+  });
+
+  it("returns 304 without calling bucket.get on matching If-None-Match", async () => {
+    const { bucket, getCount } = createTrackedBucket();
 
     const notModified = await handleDatasetRequest(
       new Request("https://pick.sein.moe/courses-262.json", {
@@ -86,8 +105,12 @@ describe("datasetHandler", () => {
 
     expect(notModified.status).toBe(304);
     expect(notModified.headers.get("content-type")).toBeNull();
-    expect(await notModified.text()).toBe("");
-    expect(getCalls).toBe(1);
+    await expect(notModified.text()).resolves.toBe("");
+    expect(getCount()).toBe(0);
+  });
+
+  it("handles HEAD requests with ETag without calling bucket.get", async () => {
+    const { bucket, getCount } = createTrackedBucket();
 
     const headRes = await handleDatasetRequest(
       new Request("https://pick.sein.moe/courses-262.json", { method: "HEAD" }),
@@ -96,19 +119,20 @@ describe("datasetHandler", () => {
 
     expect(headRes.status).toBe(200);
     expect(headRes.headers.get("etag")).toBe('"abc123"');
-    expect(getCalls).toBe(1);
+    expect(getCount()).toBe(0);
   });
 
   it("passes through 304 responses from static assets fallback on R2 miss", async () => {
     const bucket = makeBucket({});
 
     const assets304 = {
-      async fetch() {
-        return new Response(null, {
-          status: 304,
-          headers: { ETag: '"local-1"' },
-        });
-      },
+      fetch: async () =>
+        await Promise.resolve(
+          new Response(null, {
+            status: 304,
+            headers: { ETag: '"local-1"' },
+          })
+        ),
     };
 
     const res = await handleDatasetRequest(
@@ -139,12 +163,13 @@ describe("datasetHandler", () => {
     const bucket = makeBucket({});
 
     const jsonAssets = {
-      async fetch() {
-        return new Response('{"local":true}', {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
-      },
+      fetch: async () =>
+        await Promise.resolve(
+          new Response('{"local":true}', {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        ),
     };
 
     const hitFallback = await handleDatasetRequest(
@@ -154,15 +179,16 @@ describe("datasetHandler", () => {
     );
 
     expect(hitFallback.status).toBe(200);
-    expect(await hitFallback.text()).toBe('{"local":true}');
+    await expect(hitFallback.text()).resolves.toBe('{"local":true}');
 
     const spaAssets = {
-      async fetch() {
-        return new Response("<!doctype html>", {
-          status: 200,
-          headers: { "Content-Type": "text/html; charset=utf-8" },
-        });
-      },
+      fetch: async () =>
+        await Promise.resolve(
+          new Response("<!doctype html>", {
+            status: 200,
+            headers: { "Content-Type": "text/html; charset=utf-8" },
+          })
+        ),
     };
 
     const missFallback = await handleDatasetRequest(
@@ -172,7 +198,7 @@ describe("datasetHandler", () => {
     );
 
     expect(missFallback.status).toBe(404);
-    expect(await missFallback.json()).toEqual({
+    await expect(missFallback.json()).resolves.toStrictEqual({
       ok: false,
       error: "not_found",
     });

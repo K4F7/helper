@@ -1,32 +1,24 @@
-export function norm(value: unknown): string {
-  return String(value ?? "")
-    .toLowerCase()
-    .replaceAll(/\s+/g, "");
-}
+export const norm = (value: string | null | undefined) =>
+  (value ?? "").toLowerCase().replaceAll(/\s+/gu, "");
 
-export function uniq(list: readonly (string | undefined | null)[]): string[] {
-  return [...new Set(list.filter((x): x is string => Boolean(x)))].sort(
-    (a, b) => a.localeCompare(b, "zh-Hans-CN")
+export const uniq = (list: readonly (string | undefined | null)[]) =>
+  [...new Set(list.filter((x): x is string => Boolean(x)))].sort((a, b) =>
+    a.localeCompare(b, "zh-Hans-CN")
   );
-}
 
-export function uniqNumbers(list: readonly number[]): number[] {
-  return [...new Set(list.filter((n) => Number.isFinite(n)))].sort(
-    (a, b) => a - b
-  );
-}
+export const uniqNumbers = (list: readonly number[]) =>
+  [...new Set(list.filter((n) => Number.isFinite(n)))].sort((a, b) => a - b);
 
-export function queryTokens(query: unknown): string[] {
-  return String(query ?? "")
-    .split(/[,;\s，；、/]+/)
+export const queryTokens = (query: string | null | undefined) =>
+  (query ?? "")
+    .split(/[,;\s，；、/]+/u)
     .map(norm)
     .filter(Boolean);
-}
 
-export function hasAllQ(
+export const hasAllQ = (
   fields: readonly (string | undefined | null)[],
   query: string
-): boolean {
+) => {
   const tokens = queryTokens(query);
 
   if (!tokens.length) {
@@ -36,15 +28,16 @@ export function hasAllQ(
   const hay = norm(fields.filter(Boolean).join(" "));
 
   return tokens.every((token) => hay.includes(token));
-}
+};
 
-export function fmtCredit(num: number | undefined | null): string {
-  return Number(num || 0)
-    .toFixed(1)
-    .replace(/\.0$/, "");
-}
+export const fmtCredit = (num: number | undefined | null) => {
+  const safe =
+    num !== null && num !== undefined && Number.isFinite(num) ? num : 0;
 
-export function compactPeriods(periods: readonly number[]): string {
+  return safe.toFixed(1).replace(/\.0$/u, "");
+};
+
+export const compactPeriods = (periods: readonly number[]) => {
   const nums = uniqNumbers(periods);
   const ranges: string[] = [];
   let start: number | null = null;
@@ -53,14 +46,12 @@ export function compactPeriods(periods: readonly number[]): string {
   for (const p of nums) {
     if (start === null) {
       start = p;
-      last = p;
-    } else if (last !== null && p === last + 1) {
-      last = p;
-    } else {
+    } else if (last === null || p !== last + 1) {
       ranges.push(start === last ? String(start) : `${start}-${last}`);
       start = p;
-      last = p;
     }
+
+    last = p;
   }
 
   if (start !== null) {
@@ -68,4 +59,4 @@ export function compactPeriods(periods: readonly number[]): string {
   }
 
   return ranges.join("、");
-}
+};

@@ -21,10 +21,10 @@ export { RATE_LIMIT_WINDOW_SECONDS as SYNC_RATE_LIMIT_WINDOW_SECONDS } from "./h
 
 export { JSON_HEADERS, jsonResponse } from "./httpUtils";
 
-function corruptedRecordResponse(
+const corruptedRecordResponse = (
   reason: "invalid_json" | "schema_mismatch",
   keyHash: string
-) {
+) => {
   console.error(
     JSON.stringify({
       event: "sync_corrupted_record",
@@ -34,9 +34,9 @@ function corruptedRecordResponse(
   );
 
   return jsonResponse({ ok: false, error: "corrupted_record" }, 500);
-}
+};
 
-function parseExpectedUpdatedAt(request: Request): number | null {
+const parseExpectedUpdatedAt = (request: Request) => {
   const raw = request.headers.get("x-expected-updated-at");
 
   if (raw === null || raw.trim() === "") {
@@ -46,9 +46,9 @@ function parseExpectedUpdatedAt(request: Request): number | null {
   const num = Number(raw);
 
   return Number.isInteger(num) && num >= 0 ? num : null;
-}
+};
 
-function parseSyncHash(pathname: string): string | null {
+const parseSyncHash = (pathname: string) => {
   if (!pathname.startsWith(SYNC_PATH_PREFIX)) {
     return null;
   }
@@ -56,30 +56,51 @@ function parseSyncHash(pathname: string): string | null {
   const keyHash = pathname.slice(SYNC_PATH_PREFIX.length);
 
   return SYNC_HASH_RE.test(keyHash) ? keyHash : null;
-}
+};
 
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== "object") {
-    return JSON.stringify(value);
+const compareStrings = (a: string, b: string) => {
+  if (a < b) {
+    return -1;
   }
 
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
-  }
+  return a > b ? 1 : 0;
+};
 
-  const entries = Object.entries(value as Record<string, unknown>).sort(
-    ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
+const sortedNumberRecord = (record: Readonly<Record<string, number>>) =>
+  Object.fromEntries(
+    Object.entries(record).sort(([a], [b]) => compareStrings(a, b))
   );
 
-  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
-}
-
-function syncContentEquals(a: SyncEnvelope, b: SyncEnvelope): boolean {
-  return (
-    a.includeOverflow === b.includeOverflow &&
-    canonicalJson(a.state) === canonicalJson(b.state)
+const sortedBackupsRecord = (backups: SyncEnvelope["state"]["backups"]) =>
+  Object.fromEntries(
+    Object.entries(backups)
+      .sort(([a], [b]) => compareStrings(a, b))
+      .map(([k, list]) => [k, list.map(({ kind, key }) => ({ key, kind }))])
   );
-}
+
+const canonicalSnapshotJson = (state: SyncEnvelope["state"]) =>
+  JSON.stringify({
+    backups: sortedBackupsRecord(state.backups),
+    completedModules: state.completedModules,
+    creditLimit: state.creditLimit,
+    currentClass: state.currentClass,
+    hiddenPendingRowIds: state.hiddenPendingRowIds,
+    lockedKeys: state.lockedKeys,
+    pendingKeys: state.pendingKeys,
+    priorExternalOnlineCredits: state.priorExternalOnlineCredits,
+    priorModuleCredits: sortedNumberRecord(state.priorModuleCredits),
+    priorSchoolMoocCredits: state.priorSchoolMoocCredits,
+    req: sortedNumberRecord(state.req),
+    requiredSeededClass: state.requiredSeededClass,
+    selectedKeys: state.selectedKeys,
+    selectedMooc: state.selectedMooc,
+    selectedRowIds: state.selectedRowIds,
+    week: state.week,
+  });
+
+const syncContentEquals = (a: SyncEnvelope, b: SyncEnvelope) =>
+  a.includeOverflow === b.includeOverflow &&
+  canonicalSnapshotJson(a.state) === canonicalSnapshotJson(b.state);
 
 export interface SyncKvStore {
   get: (key: string, type: "text") => Promise<string | null>;
@@ -98,11 +119,137 @@ export interface SyncRateLimiters {
   readonly writeByIp: SyncRateLimiter;
 }
 
-export async function handleSyncRequest(
+const handleSyncGet = async (
+  kv: SyncKvStore,
+  limiters: SyncRateLimiters,
+  kvKey: string,
+  keyHash: string,
+  ip: string
+) => {
+  const { success } = await limiters.readByIp.limit({ key: ip });
+
+  if (!success) {
+    return rateLimitedResponse();
+  }
+
+  const raw = await kv.get(kvKey, "text");
+
+  if (raw === null) {
+    return jsonResponse({ ok: false, error: "not_found" }, 404);
+  }
+
+  let parsedJson: unknown;
+
+  try {
+    parsedJson = JSON.parse(raw);
+  } catch {
+    return corruptedRecordResponse("invalid_json", keyHash);
+  }
+
+  const validated = SyncEnvelopeSchema.safeParse(parsedJson);
+
+  if (!validated.success) {
+    return corruptedRecordResponse("schema_mismatch", keyHash);
+  }
+
+  return jsonResponse({ ok: true, record: validated.data }, 200);
+};
+
+const readExistingSyncRecord = async (kv: SyncKvStore, kvKey: string) => {
+  const existingRaw = await kv.get(kvKey, "text");
+
+  if (existingRaw === null) {
+    return null;
+  }
+
+  try {
+    const existingParsed = SyncEnvelopeSchema.safeParse(
+      JSON.parse(existingRaw)
+    );
+
+    return existingParsed.success ? existingParsed.data : null;
+  } catch {
+    return null;
+  }
+};
+
+const handleSyncPut = async (
+  request: Request,
+  origin: string,
+  kv: SyncKvStore,
+  limiters: SyncRateLimiters,
+  kvKey: string,
+  keyHash: string,
+  ip: string
+) => {
+  if (!isSameOriginWrite(request, origin)) {
+    return jsonResponse({ ok: false, error: "forbidden_origin" }, 403);
+  }
+
+  const keyLimit = await limiters.writeByKey.limit({ key: keyHash });
+
+  if (!keyLimit.success) {
+    return rateLimitedResponse();
+  }
+
+  const ipLimit = await limiters.writeByIp.limit({ key: ip });
+
+  if (!ipLimit.success) {
+    return rateLimitedResponse();
+  }
+
+  const bodyResult = await readBoundedText(request, SYNC_MAX_BYTES);
+
+  if (!bodyResult.ok) {
+    return jsonResponse({ ok: false, error: "payload_too_large" }, 413);
+  }
+
+  let parsedJson: unknown;
+
+  try {
+    parsedJson = JSON.parse(bodyResult.text);
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400);
+  }
+
+  const validated = SyncEnvelopeSchema.safeParse(parsedJson);
+
+  if (!validated.success) {
+    return jsonResponse({ ok: false, error: "invalid_payload" }, 400);
+  }
+
+  const incoming: SyncEnvelope = validated.data;
+  const expectedUpdatedAt = parseExpectedUpdatedAt(request);
+  const existing = await readExistingSyncRecord(kv, kvKey);
+
+  if (existing !== null) {
+    if (syncContentEquals(existing, incoming)) {
+      return jsonResponse(
+        { ok: true, updatedAt: existing.updatedAt, unchanged: true },
+        200
+      );
+    }
+
+    const staleBase =
+      expectedUpdatedAt !== null && existing.updatedAt > expectedUpdatedAt;
+
+    if (existing.updatedAt > incoming.updatedAt || staleBase) {
+      return jsonResponse({ ok: false, conflict: true, record: existing }, 409);
+    }
+  }
+
+  await kv.put(kvKey, JSON.stringify(incoming), {
+    expirationTtl: SYNC_TTL_SECONDS,
+  });
+
+  return jsonResponse({ ok: true, updatedAt: incoming.updatedAt }, 200);
+};
+
+export const handleSyncRequest = async (
   request: Request,
   kv: SyncKvStore,
   limiters: SyncRateLimiters
-): Promise<Response> {
+) => {
   const url = new URL(request.url);
 
   if (!url.pathname.startsWith(SYNC_PATH_PREFIX)) {
@@ -111,7 +258,7 @@ export async function handleSyncRequest(
 
   const keyHash = parseSyncHash(url.pathname);
 
-  if (!keyHash) {
+  if (keyHash === null) {
     return jsonResponse({ ok: false, error: "invalid_key" }, 400);
   }
 
@@ -119,119 +266,26 @@ export async function handleSyncRequest(
   const ip = clientIp(request);
 
   if (request.method === "GET") {
-    const { success } = await limiters.readByIp.limit({ key: ip });
+    const response = await handleSyncGet(kv, limiters, kvKey, keyHash, ip);
 
-    if (!success) {
-      return rateLimitedResponse();
-    }
-
-    const raw = await kv.get(kvKey, "text");
-
-    if (raw === null) {
-      return jsonResponse({ ok: false, error: "not_found" }, 404);
-    }
-
-    let parsedJson: unknown;
-
-    try {
-      parsedJson = JSON.parse(raw);
-    } catch {
-      return corruptedRecordResponse("invalid_json", keyHash);
-    }
-
-    const validated = SyncEnvelopeSchema.safeParse(parsedJson);
-
-    if (!validated.success) {
-      return corruptedRecordResponse("schema_mismatch", keyHash);
-    }
-
-    return jsonResponse({ ok: true, record: validated.data }, 200);
+    return response;
   }
 
   if (request.method === "PUT") {
-    if (!isSameOriginWrite(request, url.origin)) {
-      return jsonResponse({ ok: false, error: "forbidden_origin" }, 403);
-    }
+    const response = await handleSyncPut(
+      request,
+      url.origin,
+      kv,
+      limiters,
+      kvKey,
+      keyHash,
+      ip
+    );
 
-    // Check per-key limit first so one noisy sync link cannot burn a shared campus NAT's IP budget
-    const keyLimit = await limiters.writeByKey.limit({ key: keyHash });
-
-    if (!keyLimit.success) {
-      return rateLimitedResponse();
-    }
-
-    const ipLimit = await limiters.writeByIp.limit({ key: ip });
-
-    if (!ipLimit.success) {
-      return rateLimitedResponse();
-    }
-
-    const bodyResult = await readBoundedText(request, SYNC_MAX_BYTES);
-
-    if (!bodyResult.ok) {
-      return jsonResponse({ ok: false, error: "payload_too_large" }, 413);
-    }
-
-    let parsedJson: unknown;
-
-    try {
-      parsedJson = JSON.parse(bodyResult.text);
-    } catch {
-      return jsonResponse({ ok: false, error: "invalid_json" }, 400);
-    }
-
-    const validated = SyncEnvelopeSchema.safeParse(parsedJson);
-
-    if (!validated.success) {
-      return jsonResponse({ ok: false, error: "invalid_payload" }, 400);
-    }
-
-    const incoming: SyncEnvelope = validated.data;
-    const expectedUpdatedAt = parseExpectedUpdatedAt(request);
-
-    // Optimistic concurrency + no-op write deduplication (saves KV write quota)
-    const existingRaw = await kv.get(kvKey, "text");
-
-    if (existingRaw !== null) {
-      try {
-        const existingParsed = SyncEnvelopeSchema.safeParse(
-          JSON.parse(existingRaw)
-        );
-
-        if (existingParsed.success) {
-          const existing = existingParsed.data;
-
-          if (syncContentEquals(existing, incoming)) {
-            return jsonResponse(
-              { ok: true, updatedAt: existing.updatedAt, unchanged: true },
-              200
-            );
-          }
-
-          const staleBase =
-            expectedUpdatedAt !== null &&
-            existing.updatedAt > expectedUpdatedAt;
-
-          if (existing.updatedAt > incoming.updatedAt || staleBase) {
-            return jsonResponse(
-              { ok: false, conflict: true, record: existing },
-              409
-            );
-          }
-        }
-      } catch {
-        // Corrupted legacy record can be safely overwritten
-      }
-    }
-
-    await kv.put(kvKey, JSON.stringify(incoming), {
-      expirationTtl: SYNC_TTL_SECONDS,
-    });
-
-    return jsonResponse({ ok: true, updatedAt: incoming.updatedAt }, 200);
+    return response;
   }
 
   return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, {
     Allow: "GET, PUT",
   });
-}
+};

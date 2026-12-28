@@ -1,3 +1,4 @@
+import * as z from "zod/mini";
 import type { StateStorage } from "zustand/middleware";
 
 import {
@@ -8,18 +9,66 @@ import {
   STORAGE_KEY,
 } from "@/domain/constants";
 import { createDefaultState, pruneOrphanBackups } from "@/domain/stateHelpers";
-import type {
-  BackupTarget,
-  PriorProgressPatch,
-  UserState,
-} from "@/domain/types";
+import type { BackupTarget, DoneCourse, UserState } from "@/domain/types";
 
 export const LEGACY_CAP26_KEY = `${STORAGE_KEY}:cap26-migrated`;
 export const LEGACY_STRICT_SCOPE_KEY = `${STORAGE_KEY}:strict-class-scope-v1`;
 export const LEGACY_PRIOR_PROGRESS_KEY = `${STORAGE_KEY}:prior-progress`;
 export const STORE_VERSION = 2;
 
-export function clearLegacyStorageKeys() {
+const NumberSchema = z.number();
+const NumberOrStringSchema = z.union([z.number(), z.string()]);
+const StringSchema = z.string();
+const UnknownArraySchema = z.array(z.unknown());
+const UnknownRecordSchema = z.record(z.string(), z.unknown());
+
+const BackupEntrySchema = z.object({
+  kind: z.enum(["course", "general"]),
+  key: z.string(),
+});
+
+const DoneCourseSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  credit: z.number(),
+  block: z.string(),
+  note: z.string(),
+});
+
+const LegacyPriorProgressSchema = z.object({
+  priorExternalOnlineCredits: z.optional(z.unknown()),
+  priorSchoolMoocCredits: z.optional(z.unknown()),
+  completedModules: z.optional(z.unknown()),
+});
+
+const WrappedPersistedSchema = z.object({
+  state: z.unknown(),
+  version: z.unknown(),
+});
+
+export const LooseUserStateSchema = z.object({
+  week: z.optional(z.unknown()),
+  creditLimit: z.optional(z.unknown()),
+  currentClass: z.optional(z.unknown()),
+  requiredSeededClass: z.optional(z.unknown()),
+  lockedKeys: z.optional(z.unknown()),
+  selectedKeys: z.optional(z.unknown()),
+  selectedRowIds: z.optional(z.unknown()),
+  hiddenPendingRowIds: z.optional(z.unknown()),
+  pendingKeys: z.optional(z.unknown()),
+  selectedMooc: z.optional(z.unknown()),
+  backups: z.optional(z.unknown()),
+  done: z.optional(z.unknown()),
+  req: z.optional(z.unknown()),
+  priorExternalOnlineCredits: z.optional(z.unknown()),
+  priorSchoolMoocCredits: z.optional(z.unknown()),
+  completedModules: z.optional(z.unknown()),
+  priorModuleCredits: z.optional(z.unknown()),
+});
+
+export type LooseUserState = z.infer<typeof LooseUserStateSchema>;
+
+export const clearLegacyStorageKeys = () => {
   if (typeof window === "undefined") {
     return;
   }
@@ -29,32 +78,44 @@ export function clearLegacyStorageKeys() {
     window.localStorage.removeItem(LEGACY_STRICT_SCOPE_KEY);
     window.localStorage.removeItem(LEGACY_PRIOR_PROGRESS_KEY);
   } catch {
-    // Ignore cleanup errors
+    void 0;
   }
-}
+};
 
-export function clampCredits(value: unknown, max: number): number {
-  const num = typeof value === "number" ? value : Number(value);
+export const clampCredits = (value: number, max: number) =>
+  Number.isFinite(value) ? Math.max(0, Math.min(max, value)) : 0;
 
-  return Number.isFinite(num) ? Math.max(0, Math.min(max, num)) : 0;
-}
+const clampUnknownCredit = (
+  raw: LooseUserState["priorExternalOnlineCredits"],
+  max: number
+) => {
+  const parsed = NumberOrStringSchema.safeParse(raw);
 
-export function parseCreditRecord(v: unknown): Record<string, number> {
-  if (!v || typeof v !== "object" || Array.isArray(v)) {
-    return {};
+  if (!parsed.success) {
+    return 0;
   }
 
+  return clampCredits(Number(parsed.data), max);
+};
+
+export const parseCreditRecord = (raw: LooseUserState["req"]) => {
   const out: Record<string, number> = {};
+  const parsed = UnknownRecordSchema.safeParse(raw);
+
+  if (!parsed.success) {
+    return out;
+  }
+
   let count = 0;
 
-  for (const [key, rawVal] of Object.entries(v as Record<string, unknown>)) {
+  for (const [key, rawVal] of Object.entries(parsed.data)) {
     const trimmed = key.trim();
 
     if (!trimmed || trimmed.length > 64) {
       continue;
     }
 
-    const clamped = clampCredits(rawVal, MAX_MODULE_CREDITS);
+    const clamped = clampUnknownCredit(rawVal, MAX_MODULE_CREDITS);
 
     if (clamped <= 0) {
       continue;
@@ -69,12 +130,12 @@ export function parseCreditRecord(v: unknown): Record<string, number> {
   }
 
   return out;
-}
+};
 
-export function applyCreditRecordPatch(
+export const applyCreditRecordPatch = (
   prev: Readonly<Record<string, number>>,
   patch: Readonly<Record<string, number | null>>
-): Record<string, number> {
+) => {
   const removedKeys = new Set<string>();
   const additions: [string, number][] = [];
 
@@ -105,40 +166,70 @@ export function applyCreditRecordPatch(
   }
 
   return next;
-}
+};
 
-export function strArr(v: unknown): string[] {
-  return Array.isArray(v)
-    ? v.filter((x): x is string => typeof x === "string")
-    : [];
-}
+export const strArr = (raw: LooseUserState["lockedKeys"]) => {
+  const out: string[] = [];
+  const parsed = UnknownArraySchema.safeParse(raw);
 
-function parseBackups(v: unknown): Record<string, BackupTarget[]> {
-  if (!v || typeof v !== "object" || Array.isArray(v)) {
-    return {};
+  if (!parsed.success) {
+    return out;
   }
 
-  const out: Record<string, BackupTarget[]> = {};
+  for (const item of parsed.data) {
+    const itemParsed = StringSchema.safeParse(item);
 
-  for (const [k, rawList] of Object.entries(v as Record<string, unknown>)) {
-    if (!Array.isArray(rawList)) {
+    if (itemParsed.success) {
+      out.push(itemParsed.data);
+    }
+  }
+
+  return out;
+};
+
+const parseDoneCourses = (raw: LooseUserState["done"]) => {
+  const out: DoneCourse[] = [];
+  const listParsed = UnknownArraySchema.safeParse(raw);
+
+  if (!listParsed.success) {
+    return out;
+  }
+
+  for (const item of listParsed.data) {
+    const parsed = DoneCourseSchema.safeParse(item);
+
+    if (parsed.success) {
+      out.push(parsed.data);
+    }
+  }
+
+  return out;
+};
+
+const parseBackups = (raw: LooseUserState["backups"]) => {
+  const out: Record<string, BackupTarget[]> = {};
+  const parsed = UnknownRecordSchema.safeParse(raw);
+
+  if (!parsed.success) {
+    return out;
+  }
+
+  for (const [k, rawList] of Object.entries(parsed.data)) {
+    const listParsed = UnknownArraySchema.safeParse(rawList);
+
+    if (!listParsed.success) {
       continue;
     }
 
     const items: BackupTarget[] = [];
 
-    for (const entry of rawList) {
-      if (
-        entry &&
-        typeof entry === "object" &&
-        ((entry as { kind?: unknown }).kind === "course" ||
-          (entry as { kind?: unknown }).kind === "general") &&
-        typeof (entry as { key?: unknown }).key === "string" &&
-        (entry as { key: string }).key.trim()
-      ) {
+    for (const entry of listParsed.data) {
+      const entryParsed = BackupEntrySchema.safeParse(entry);
+
+      if (entryParsed.success && entryParsed.data.key.trim().length > 0) {
         items.push({
-          kind: (entry as { kind: "course" | "general" }).kind,
-          key: (entry as { key: string }).key,
+          kind: entryParsed.data.kind,
+          key: entryParsed.data.key,
         });
 
         if (items.length >= MAX_BACKUPS_PER_COURSE) {
@@ -153,107 +244,125 @@ function parseBackups(v: unknown): Record<string, BackupTarget[]> {
   }
 
   return out;
-}
+};
 
-export function readLegacyPriorProgress(): Pick<
+type LegacyPriorProgress = Pick<
   Partial<UserState>,
   "priorExternalOnlineCredits" | "priorSchoolMoocCredits" | "completedModules"
-> {
+>;
+
+export const readLegacyPriorProgress = () => {
+  const empty: LegacyPriorProgress = {};
+
   if (typeof window === "undefined") {
-    return {};
+    return empty;
   }
 
   try {
     const raw = window.localStorage.getItem(LEGACY_PRIOR_PROGRESS_KEY);
 
-    if (!raw) {
-      return {};
+    if (raw === null || raw.length === 0) {
+      return empty;
     }
 
-    const parsed = JSON.parse(raw) as PriorProgressPatch;
+    const parsed = LegacyPriorProgressSchema.safeParse(JSON.parse(raw));
+
+    if (!parsed.success) {
+      return empty;
+    }
 
     return {
-      priorExternalOnlineCredits: clampCredits(
-        parsed.priorExternalOnlineCredits,
+      priorExternalOnlineCredits: clampUnknownCredit(
+        parsed.data.priorExternalOnlineCredits,
         MAX_PRIOR_CREDITS
       ),
-      priorSchoolMoocCredits: clampCredits(
-        parsed.priorSchoolMoocCredits,
+      priorSchoolMoocCredits: clampUnknownCredit(
+        parsed.data.priorSchoolMoocCredits,
         MAX_PRIOR_CREDITS
       ),
-      completedModules: [...new Set(strArr(parsed.completedModules))],
-    };
+      completedModules: [...new Set(strArr(parsed.data.completedModules))],
+    } satisfies LegacyPriorProgress;
   } catch {
-    return {};
+    return empty;
   }
-}
+};
 
-export function sanitizeUserState(
-  raw: Partial<UserState> | undefined
-): UserState {
-  if (!raw || typeof raw !== "object") {
+export const sanitizeUserState = (raw: LooseUserState | undefined) => {
+  const parsedRaw = LooseUserStateSchema.safeParse(raw);
+
+  if (!parsedRaw.success) {
     return createDefaultState();
   }
 
+  const weekParsed = NumberSchema.safeParse(parsedRaw.data.week);
+
   const safeWeek =
-    typeof raw.week === "number" && Number.isFinite(raw.week)
-      ? Math.max(1, Math.min(20, Math.round(raw.week)))
+    weekParsed.success && Number.isFinite(weekParsed.data)
+      ? Math.max(1, Math.min(20, Math.round(weekParsed.data)))
       : 1;
 
+  const limitParsed = NumberSchema.safeParse(parsedRaw.data.creditLimit);
+
   const creditLimit =
-    typeof raw.creditLimit === "number" && Number.isFinite(raw.creditLimit)
-      ? Math.max(0, Math.min(60, raw.creditLimit))
+    limitParsed.success && Number.isFinite(limitParsed.data)
+      ? Math.max(0, Math.min(60, limitParsed.data))
       : DEFAULT_CREDIT_LIMIT;
 
-  const selectedKeys = strArr(raw.selectedKeys);
-  const selectedMooc = strArr(raw.selectedMooc);
+  const currentClassParsed = StringSchema.safeParse(
+    parsedRaw.data.currentClass
+  );
+
+  const requiredSeededParsed = StringSchema.safeParse(
+    parsedRaw.data.requiredSeededClass
+  );
+
+  const selectedKeys = strArr(parsedRaw.data.selectedKeys);
+  const selectedMooc = strArr(parsedRaw.data.selectedMooc);
 
   return {
     ...createDefaultState(),
     week: safeWeek,
     creditLimit,
-    currentClass: typeof raw.currentClass === "string" ? raw.currentClass : "",
-    requiredSeededClass:
-      typeof raw.requiredSeededClass === "string"
-        ? raw.requiredSeededClass
-        : "",
-    lockedKeys: strArr(raw.lockedKeys),
+    currentClass: currentClassParsed.success ? currentClassParsed.data : "",
+    requiredSeededClass: requiredSeededParsed.success
+      ? requiredSeededParsed.data
+      : "",
+    lockedKeys: strArr(parsedRaw.data.lockedKeys),
     selectedKeys,
-    selectedRowIds: strArr(raw.selectedRowIds),
-    hiddenPendingRowIds: strArr(raw.hiddenPendingRowIds),
-    pendingKeys: strArr(raw.pendingKeys),
+    selectedRowIds: strArr(parsedRaw.data.selectedRowIds),
+    hiddenPendingRowIds: strArr(parsedRaw.data.hiddenPendingRowIds),
+    pendingKeys: strArr(parsedRaw.data.pendingKeys),
     selectedMooc,
     backups: pruneOrphanBackups(
-      parseBackups(raw.backups),
+      parseBackups(parsedRaw.data.backups),
       selectedKeys,
       selectedMooc
     ),
-    done: Array.isArray(raw.done) ? raw.done : [],
-    req: parseCreditRecord(raw.req),
-    priorExternalOnlineCredits: clampCredits(
-      raw.priorExternalOnlineCredits,
+    done: parseDoneCourses(parsedRaw.data.done),
+    req: parseCreditRecord(parsedRaw.data.req),
+    priorExternalOnlineCredits: clampUnknownCredit(
+      parsedRaw.data.priorExternalOnlineCredits,
       MAX_PRIOR_CREDITS
     ),
-    priorSchoolMoocCredits: clampCredits(
-      raw.priorSchoolMoocCredits,
+    priorSchoolMoocCredits: clampUnknownCredit(
+      parsedRaw.data.priorSchoolMoocCredits,
       MAX_PRIOR_CREDITS
     ),
-    completedModules: [...new Set(strArr(raw.completedModules))],
-    priorModuleCredits: parseCreditRecord(raw.priorModuleCredits),
+    completedModules: [...new Set(strArr(parsedRaw.data.completedModules))],
+    priorModuleCredits: parseCreditRecord(parsedRaw.data.priorModuleCredits),
     history: [],
-  };
-}
+  } satisfies UserState;
+};
 
-export function resetKeepPrior(prev: UserState): UserState {
-  return {
+export const resetKeepPrior = (prev: UserState) =>
+  ({
     ...createDefaultState(),
     req: prev.req,
     priorExternalOnlineCredits: prev.priorExternalOnlineCredits,
     priorSchoolMoocCredits: prev.priorSchoolMoocCredits,
     completedModules: prev.completedModules,
     priorModuleCredits: prev.priorModuleCredits,
-  };
-}
+  }) satisfies UserState;
 
 /**
  * 兼容旧版未包 `{ state, version }` 的裸 localStorage 快照，使其平滑进入 Zustand `migrate` 管线。
@@ -267,14 +376,13 @@ export const legacyCompatStateStorage: StateStorage = {
     try {
       const raw = window.localStorage.getItem(name);
 
-      if (!raw) {
+      if (raw === null || raw.length === 0) {
         const legacyPrior = readLegacyPriorProgress();
+        const hasExternal = (legacyPrior.priorExternalOnlineCredits ?? 0) > 0;
+        const hasSchool = (legacyPrior.priorSchoolMoocCredits ?? 0) > 0;
+        const hasModules = (legacyPrior.completedModules?.length ?? 0) > 0;
 
-        if (
-          legacyPrior.priorExternalOnlineCredits ||
-          legacyPrior.priorSchoolMoocCredits ||
-          legacyPrior.completedModules?.length
-        ) {
+        if (hasExternal || hasSchool || hasModules) {
           return JSON.stringify({
             state: {
               state: { ...createDefaultState(), ...legacyPrior },
@@ -287,24 +395,23 @@ export const legacyCompatStateStorage: StateStorage = {
         return null;
       }
 
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const parsedJson: unknown = JSON.parse(raw);
 
-      if (
-        parsed &&
-        typeof parsed === "object" &&
-        "state" in parsed &&
-        "version" in parsed
-      ) {
+      if (WrappedPersistedSchema.safeParse(parsedJson).success) {
         return raw;
       }
 
-      // Legacy v0 raw UserStateSnapshot
+      const recordParsed = UnknownRecordSchema.safeParse(parsedJson);
+
+      if (!recordParsed.success) {
+        return null;
+      }
+
       return JSON.stringify({
         state: {
-          legacySnapshot: parsed,
-          strictScopePruned: Boolean(
-            window.localStorage.getItem(LEGACY_STRICT_SCOPE_KEY)
-          ),
+          legacySnapshot: recordParsed.data,
+          strictScopePruned:
+            window.localStorage.getItem(LEGACY_STRICT_SCOPE_KEY) !== null,
         },
         version: 0,
       });
@@ -320,7 +427,7 @@ export const legacyCompatStateStorage: StateStorage = {
     try {
       window.localStorage.setItem(name, value);
     } catch {
-      // Ignore storage quota errors
+      void 0;
     }
   },
   removeItem: (name) => {
@@ -331,7 +438,7 @@ export const legacyCompatStateStorage: StateStorage = {
     try {
       window.localStorage.removeItem(name);
     } catch {
-      // Ignore storage errors
+      void 0;
     }
   },
 };

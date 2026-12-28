@@ -9,68 +9,73 @@ import type {
 } from "./types";
 
 const ZH_COLLATOR = new Intl.Collator("zh-Hans-CN");
+
+const PERIOD_RE =
+  /(?<day>[一二三四五六日])\[(?<start>\d+)(?:-(?<end>\d+))?节?\]/u;
+
 const sessionPartsCache = new WeakMap<ScheduleRow, SessionPart>();
 
-export function courseIdentity(
+const firstNonEmpty = (...values: (string | undefined)[]) =>
+  values.find((v) => v !== undefined && v !== "") ?? "";
+
+export const courseIdentity = (
   course: { readonly code?: string; readonly name?: string } | undefined
-): string {
-  return [(course?.code || "").trim(), (course?.name || "").trim()].join("|");
-}
+) => [(course?.code ?? "").trim(), (course?.name ?? "").trim()].join("|");
 
-export function teachingClassRawKey(row: ScheduleRow): string {
-  return String(row.classGroup || row.classCode || row.offerKey || "").trim();
-}
+export const teachingClassRawKey = (row: ScheduleRow) =>
+  firstNonEmpty(row.classGroup, row.classCode, row.offerKey).trim();
 
-export function teachingClassKey(row: ScheduleRow): string {
+export const teachingClassKey = (row: ScheduleRow) => {
   const rawKey = teachingClassRawKey(row);
 
   if (rawKey) {
-    return [(row.code || "").trim(), (row.name || "").trim(), rawKey].join("|");
+    return [row.code.trim(), row.name.trim(), rawKey].join("|");
   }
 
-  return row.offerKey || "";
-}
+  return row.offerKey;
+};
 
-export function isAmbiguousSameCourseGroup(
-  rows: readonly ScheduleRow[]
-): boolean {
-  const teachingGroups = uniq(rows.map(teachingClassKey));
+export const isAmbiguousSameCourseGroup = (rows: readonly ScheduleRow[]) =>
+  uniq(rows.map(teachingClassKey)).length > 1;
 
-  return teachingGroups.length > 1;
-}
-
-export function formatPeriod(
+export const formatPeriod = (
   row: Pick<ScheduleRow, "periodRaw" | "weekday"> &
     Partial<Pick<ScheduleRow, "start" | "end">>
-): string {
+) => {
   const day = DAYS[row.weekday] || "";
 
-  if (day && row.start && row.end) {
+  if (
+    day &&
+    row.start !== undefined &&
+    row.start > 0 &&
+    row.end !== undefined &&
+    row.end > 0
+  ) {
     return row.start === row.end
       ? `${day} 第${row.start}节`
       : `${day} 第${row.start}-${row.end}节`;
   }
 
-  const raw = String(row.periodRaw || "").trim();
+  const raw = row.periodRaw.trim();
 
   if (!raw) {
     return day || "无固定";
   }
 
-  const match = raw.match(/([一二三四五六日])\[(\d+)(?:-(\d+))?节?\]/);
+  const match = PERIOD_RE.exec(raw);
 
-  if (match) {
-    const [, d, s, e] = match;
+  if (match?.groups) {
+    const { day: d, start: s, end: e } = match.groups;
 
-    return e && e !== s ? `周${d} 第${s}-${e}节` : `周${d} 第${s}节`;
+    return e !== undefined && e !== "" && e !== s
+      ? `周${d} 第${s}-${e}节`
+      : `周${d} 第${s}节`;
   }
 
   return day ? `${day} ${raw}` : raw;
-}
+};
 
-export function compactCandidateRows(
-  rows: readonly IndexedScheduleRow[]
-): IndexedScheduleRow[] {
+export const compactCandidateRows = (rows: readonly IndexedScheduleRow[]) => {
   if (rows.length <= 1) {
     return [...rows];
   }
@@ -94,16 +99,14 @@ export function compactCandidateRows(
 
   return [...map.values()].sort(
     (a, b) =>
-      ZH_COLLATOR.compare(String(a.teacher || ""), String(b.teacher || "")) ||
+      ZH_COLLATOR.compare(a.teacher, b.teacher) ||
       (a.weekday || 9) - (b.weekday || 9) ||
       (a.start || 99) - (b.start || 99) ||
-      ZH_COLLATOR.compare(String(a.place || ""), String(b.place || ""))
+      ZH_COLLATOR.compare(a.place, b.place)
   );
-}
+};
 
-export function compactRows(
-  rows: readonly IndexedScheduleRow[]
-): IndexedScheduleRow[] {
+export const compactRows = (rows: readonly IndexedScheduleRow[]) => {
   if (rows.length <= 1) {
     return [...rows];
   }
@@ -123,18 +126,18 @@ export function compactRows(
     (a, b) =>
       (a.weekday || 9) - (b.weekday || 9) ||
       (a.start || 99) - (b.start || 99) ||
-      ZH_COLLATOR.compare(String(a.name), String(b.name))
+      ZH_COLLATOR.compare(a.name, b.name)
   );
-}
+};
 
-export function sessionParts(row: ScheduleRow): SessionPart {
+export const sessionParts = (row: ScheduleRow) => {
   const cached = sessionPartsCache.get(row);
 
   if (cached) {
     return cached;
   }
 
-  const part: SessionPart = {
+  const basePart = {
     rowId: row.id,
     offerKey: row.offerKey,
     teacher: row.teacher || "未列教师",
@@ -143,21 +146,22 @@ export function sessionParts(row: ScheduleRow): SessionPart {
     weeks: row.weeksRaw ? `${row.weeksRaw}周` : "周次待定",
     weekNumbers: row.weeks,
     place: [row.campus, row.place || "地点待定"].filter(Boolean).join(" · "),
-    campus: row.campus || "",
-    weekday: Number(row.weekday) || 0,
-    start: Number(row.start) || 0,
-    end: Number(row.end) || 0,
-    ...(isMinorCourseRow(row) ? { isMinor: true } : {}),
+    campus: row.campus,
+    weekday: Number.isFinite(row.weekday) ? row.weekday : 0,
+    start: Number.isFinite(row.start) ? row.start : 0,
+    end: Number.isFinite(row.end) ? row.end : 0,
   };
+
+  const part: SessionPart = isMinorCourseRow(row)
+    ? { ...basePart, isMinor: true }
+    : basePart;
 
   sessionPartsCache.set(row, part);
 
   return part;
-}
+};
 
-export function assignBlockStacks(
-  blocks: readonly GridScheduleRow[]
-): GridScheduleRow[] {
+export const assignBlockStacks = (blocks: readonly GridScheduleRow[]) => {
   const byDay = new Map<number, GridScheduleRow[]>();
 
   for (const row of blocks) {
@@ -176,14 +180,12 @@ export function assignBlockStacks(
       (a, b) =>
         (a.start || 0) - (b.start || 0) ||
         (b.end || 0) - (a.end || 0) ||
-        String(rowOptionLabel(a) || a.name).localeCompare(
-          String(rowOptionLabel(b) || b.name),
+        (rowOptionLabel(a) || a.name).localeCompare(
+          rowOptionLabel(b) || b.name,
           "zh-Hans-CN"
         )
     );
 
-    // Split into connected overlap clusters so non-overlapping slots stay full-width
-    // while staggered overlapping slots (e.g. 2-5 vs 3-5) split cleanly into columns.
     const clusters: GridScheduleRow[][] = [];
     let currentCluster: GridScheduleRow[] = [];
     let clusterMaxEnd = -1;
@@ -233,4 +235,4 @@ export function assignBlockStacks(
 
     return info ? { ...row, _stack: info.stack, _stackTotal: info.total } : row;
   });
-}
+};

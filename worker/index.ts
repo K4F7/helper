@@ -9,15 +9,11 @@ interface WorkerRuntimeEnv extends Env {
 }
 
 export default {
-  async fetch(
-    request: Request,
-    env: WorkerRuntimeEnv,
-    ctx: ExecutionContext
-  ): Promise<Response> {
+  async fetch(request: Request, env: WorkerRuntimeEnv, ctx: ExecutionContext) {
     try {
       const url = new URL(request.url);
 
-      if (matchDatasetKey(url.pathname)) {
+      if (matchDatasetKey(url.pathname) !== null) {
         return await handleDatasetRequest(
           request,
           env.DATASET_BUCKET,

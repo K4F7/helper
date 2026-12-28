@@ -54,32 +54,31 @@ const COHORT_POLICIES: Readonly<Record<CohortKind, CohortPolicy>> = {
   },
 };
 
-export function classifyClassCohort(className: string): CohortKind {
-  const s = String(className || "").trim();
+export const classifyClassCohort = (className: string) => {
+  const s = className.trim();
 
   if (!s) {
-    return "regular_undergrad";
+    return "regular_undergrad" as const;
   }
 
   if (s.includes("预科")) {
-    return "yuke";
+    return "yuke" as const;
   }
 
-  if (/[（(][留中][)）]/.test(s)) {
-    return "international";
+  if (/[（(][留中][)）]/u.test(s)) {
+    return "international" as const;
   }
 
-  if (/^\d{2}.+(?:S|UC)\d+班$/i.test(s)) {
-    return "zhuanshengben";
+  if (/^\d{2}.+(?:S|UC)\d+班$/iu.test(s)) {
+    return "zhuanshengben" as const;
   }
 
   if (parseClassMeta(s).grade === SEMESTER_CONFIG.freshman.grade) {
-    return "regular_freshman";
+    return "regular_freshman" as const;
   }
 
-  return "regular_undergrad";
-}
+  return "regular_undergrad" as const;
+};
 
-export function getCohortPolicy(className: string): CohortPolicy {
-  return COHORT_POLICIES[classifyClassCohort(className)];
-}
+export const getCohortPolicy = (className: string) =>
+  COHORT_POLICIES[classifyClassCohort(className)];

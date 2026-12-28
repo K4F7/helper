@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -31,29 +31,24 @@ import {
   selectedRows,
   selectedStats,
 } from "@/domain/selector";
-import type {
-  CandidateItem,
-  CourseDataset,
-  IndexedDataset,
-  UserState,
-} from "@/domain/types";
+import { CourseDatasetSchema } from "@/domain/types";
+import type { CandidateItem, IndexedDataset, UserState } from "@/domain/types";
 
-const REAL_DATASET_PATH = resolve(process.cwd(), "public/courses-262.json");
+const REAL_DATASET_PATH = path.resolve(
+  process.cwd(),
+  "public/courses-262.json"
+);
+
 const hasRealDataset = existsSync(REAL_DATASET_PATH);
 
 const VALID_CAMPUSES = new Set(["蛟桥校区", "麦庐校区", "枫林校区"]);
 
-const EXPECTED_ROUND2_SECTIONS_BY_CAMPUS: Readonly<Record<string, number>> = {
-  蛟桥校区: 248,
-  麦庐校区: 210,
-  枫林校区: 53,
-};
+const EXPECTED_ROUND2_SECTIONS_BY_CAMPUS = new Map<string, number>([
+  ["蛟桥校区", 248],
+  ["麦庐校区", 210],
+  ["枫林校区", 53],
+]);
 
-/**
- * Exhaustive whitelist of known `课程类别` values in 262 pre-arrangement schedule (`附件4`).
- * Any brand-new category in a future semester's Excel will immediately fail this gate with
- * sample course diagnostics instead of silently falling through to `round2`.
- */
 const KNOWN_COURSE_CATEGORIES: ReadonlySet<string> = new Set([
   "公共课/任选课",
   "2022公共课/劳育/必修课",
@@ -102,22 +97,21 @@ const KNOWN_COURSE_CATEGORIES: ReadonlySet<string> = new Set([
   "通识课程/模块六:艺术与体育/必修课",
 ]);
 
-function loadRealDataset(): IndexedDataset {
-  const raw = JSON.parse(
-    readFileSync(REAL_DATASET_PATH, "utf-8")
-  ) as CourseDataset;
+const loadRealDataset = () => {
+  const raw = CourseDatasetSchema.parse(
+    JSON.parse(readFileSync(REAL_DATASET_PATH, "utf-8"))
+  );
 
   return buildIndexedDataset(raw);
-}
+};
 
-function stateForClass(dataset: IndexedDataset, className: string): UserState {
-  return applyLoadClass(dataset, createDefaultState(), className, false);
-}
+const stateForClass = (dataset: IndexedDataset, className: string) =>
+  applyLoadClass(dataset, createDefaultState(), className, false);
 
-function countUniqueSectionPairs(
+const countUniqueSectionPairs = (
   dataset: IndexedDataset,
   items: readonly CandidateItem[]
-): number {
+) => {
   const seen = new Set<string>();
 
   for (const item of items) {
@@ -131,7 +125,317 @@ function countUniqueSectionPairs(
   }
 
   return seen.size;
-}
+};
+
+const collectMinorOfferKeys = (dataset: IndexedDataset) => {
+  const minorOfferKeys = new Set<string>();
+
+  for (const offer of dataset.offerings) {
+    if (
+      offer.rows.some(
+        (r) => isMinorTextRow(r) || isCrossMajorMinorRequiredRow(r)
+      )
+    ) {
+      minorOfferKeys.add(offer.offerKey);
+    }
+  }
+
+  return minorOfferKeys;
+};
+
+const collectMinorLeakViolations = (
+  clsName: string,
+  state: UserState,
+  tabs: readonly (readonly [string, readonly CandidateItem[]])[],
+  minorOfferKeys: ReadonlySet<string>
+) => {
+  const violations: string[] = [];
+
+  for (const key of state.lockedKeys) {
+    if (minorOfferKeys.has(key)) {
+      violations.push(`${clsName}: minor key in lockedKeys (${key})`);
+    }
+  }
+
+  for (const [tabName, list] of tabs) {
+    for (const item of list) {
+      for (const s of item.sessions) {
+        if (minorOfferKeys.has(s.offerKey)) {
+          violations.push(
+            `${clsName}: minor session in ${tabName} (${s.offerKey})`
+          );
+        }
+      }
+    }
+  }
+
+  return violations;
+};
+
+const collectFreshmanViolations = (
+  dataset: IndexedDataset,
+  clsName: string,
+  state: UserState,
+  r1: readonly CandidateItem[],
+  r2: readonly CandidateItem[],
+  online: readonly CandidateItem[]
+) => {
+  const violations: string[] = [];
+
+  for (const key of state.lockedKeys) {
+    if (dataset.offerMap.get(key)?.code === FRESHMAN_PRESET_PE_CODE) {
+      violations.push(`${clsName}: preset 体育2 leaked into lockedKeys`);
+    }
+  }
+
+  const invalidR1 = r1.filter(
+    (c) =>
+      !FRESHMAN_NATIONAL_SECURITY_CODES.has(c.code) ||
+      c.code === FRESHMAN_PRESET_PE_CODE
+  );
+
+  if (invalidR1.length > 0 || r1.length === 0 || r1.length > 2) {
+    violations.push(
+      `${clsName}: freshman round1 expected only national security courses, got [${r1.map((c) => c.code).join(",")}]`
+    );
+  }
+
+  if (r2.length !== 0 || online.length !== 0) {
+    violations.push(
+      `${clsName}: freshman expected empty round2/online, got r2=${r2.length}, online=${online.length}`
+    );
+  }
+
+  const onlineNs = r1.find((c) => c.code === "1002300011")?.sessions[0];
+
+  if (onlineNs) {
+    const picked = applySelectKey(
+      dataset,
+      state,
+      onlineNs.offerKey,
+      onlineNs.rowId,
+      false
+    );
+
+    const cw = crossCampusWarnings(selectedRows(dataset, picked));
+
+    if (cw.length > 0) {
+      violations.push(
+        `${clsName}: false cross-campus warning on 1002300011 (${cw[0]})`
+      );
+    }
+  }
+
+  return violations;
+};
+
+const collectYukeViolations = (
+  dataset: IndexedDataset,
+  clsName: string,
+  state: UserState,
+  r1: readonly CandidateItem[],
+  r2: readonly CandidateItem[],
+  online: readonly CandidateItem[]
+) => {
+  const violations: string[] = [];
+  const stats = selectedStats(dataset, state);
+
+  if (stats.lockedCredits !== 35) {
+    violations.push(
+      `${clsName}: yuke expected 35 lockedCredits, got ${stats.lockedCredits}`
+    );
+  }
+
+  if (r1.length !== 0 || r2.length !== 0 || online.length !== 0) {
+    violations.push(
+      `${clsName}: yuke expected empty r1/r2/online, got ${r1.length}/${r2.length}/${online.length}`
+    );
+  }
+
+  return violations;
+};
+
+const collectFenglinMoocViolations = (
+  dataset: IndexedDataset,
+  clsName: string,
+  moocCourses: readonly CandidateItem[]
+) => {
+  const violations: string[] = [];
+
+  if (moocCourses.length < 22) {
+    violations.push(
+      `${clsName} (枫林校区): expected >= 22 school 15* MOOCs, got ${moocCourses.length}`
+    );
+  }
+
+  let inferredCount = 0;
+
+  for (const item of moocCourses) {
+    const explicitlyListed = item.sessions.some((s) => {
+      const offer = dataset.offerMap.get(s.offerKey);
+
+      return offer?.rows.some((r) => rowMatchesClassQuery(r, clsName)) ?? false;
+    });
+
+    const campusMatched = item.sessions.every((s) => {
+      const offer = dataset.offerMap.get(s.offerKey);
+      const row = offer?.rows[0];
+
+      if (!row) {
+        return false;
+      }
+
+      if (rowMatchesClassQuery(row, clsName)) {
+        return true;
+      }
+
+      return inferMoocRowCampus(dataset, row) === "枫林校区";
+    });
+
+    if (!campusMatched) {
+      violations.push(
+        `${clsName} (枫林校区): mismatched MOOC campus on ${item.code}`
+      );
+    }
+
+    if (!explicitlyListed) {
+      inferredCount += 1;
+    }
+  }
+
+  if (moocCourses.length > 22 && inferredCount > 22) {
+    violations.push(
+      `${clsName} (枫林校区): unexpected non-explicit MOOC count ${inferredCount}`
+    );
+  }
+
+  return violations;
+};
+
+const collectStandardCohortViolations = (
+  dataset: IndexedDataset,
+  clsName: string,
+  campus: string,
+  r2: readonly CandidateItem[],
+  online: readonly CandidateItem[]
+) => {
+  const violations: string[] = [];
+  const expectedR2 = EXPECTED_ROUND2_SECTIONS_BY_CAMPUS.get(campus);
+  const actualR2 = countUniqueSectionPairs(dataset, r2);
+
+  if (actualR2 !== expectedR2) {
+    violations.push(
+      `${clsName} (${campus}): round2 sections expected ${expectedR2}, got ${actualR2}`
+    );
+  }
+
+  for (const item of r2) {
+    for (const s of item.sessions) {
+      if (s.campus && s.campus !== campus) {
+        violations.push(
+          `${clsName} (${campus}): cross-campus round2 session ${s.offerKey} (${s.campus})`
+        );
+      }
+    }
+  }
+
+  const extCourses = online.filter((c) => isExternalOnlineCode(c.code));
+
+  if (extCourses.length !== 135) {
+    violations.push(
+      `${clsName}: expected 135 external 16* courses, got ${extCourses.length}`
+    );
+  }
+
+  const moocCourses = online.filter((c) => isSchoolMoocCode(c.code));
+
+  if (campus === "蛟桥校区" || campus === "麦庐校区") {
+    if (moocCourses.length !== 26) {
+      violations.push(
+        `${clsName} (${campus}): expected 26 school 15* MOOCs, got ${moocCourses.length}`
+      );
+    }
+  } else if (campus === "枫林校区") {
+    violations.push(
+      ...collectFenglinMoocViolations(dataset, clsName, moocCourses)
+    );
+  }
+
+  return violations;
+};
+
+const auditClassInvariants = (
+  dataset: IndexedDataset,
+  clsName: string,
+  minorOfferKeys: ReadonlySet<string>
+) => {
+  const state = stateForClass(dataset, clsName);
+  const cohort = classifyClassCohort(clsName);
+  const campus = primaryCampusForState(dataset, state);
+
+  const r1 = workflowCandidates(
+    dataset,
+    state,
+    "round1",
+    "",
+    EMPTY_FILTERS,
+    false
+  );
+
+  const r2 = workflowCandidates(
+    dataset,
+    state,
+    "round2",
+    "",
+    EMPTY_FILTERS,
+    false
+  );
+
+  const online = workflowCandidates(
+    dataset,
+    state,
+    "online",
+    "",
+    EMPTY_FILTERS,
+    false
+  );
+
+  const violations = collectMinorLeakViolations(
+    clsName,
+    state,
+    [
+      ["round1", r1],
+      ["round2", r2],
+      ["online", online],
+    ],
+    minorOfferKeys
+  );
+
+  const lockedCr = selectedStats(dataset, state).lockedCredits;
+  const requiredFloor = cohort === "regular_freshman" ? lockedCr + 1 : lockedCr;
+
+  if (state.creditLimit < requiredFloor) {
+    violations.push(
+      `${clsName}: creditLimit ${state.creditLimit} < requiredFloor ${requiredFloor}`
+    );
+  }
+
+  if (cohort === "regular_freshman") {
+    violations.push(
+      ...collectFreshmanViolations(dataset, clsName, state, r1, r2, online)
+    );
+  } else if (cohort === "yuke") {
+    violations.push(
+      ...collectYukeViolations(dataset, clsName, state, r1, r2, online)
+    );
+  } else {
+    violations.push(
+      ...collectStandardCohortViolations(dataset, clsName, campus, r2, online)
+    );
+  }
+
+  return violations;
+};
 
 describe.skipIf(!hasRealDataset)(
   "whole-university exhaustive 262 dataset audit",
@@ -152,28 +456,27 @@ describe.skipIf(!hasRealDataset)(
       const unknownCategories = new Map<string, string>();
 
       for (const row of dataset.schedule) {
-        if (String(row.weeksRaw || "").trim() && row.weeks.length === 0) {
+        if (row.weeksRaw.trim() && row.weeks.length === 0) {
           brokenWeeks.push(
             `#${row.id} [${row.code}]${row.name} weeksRaw="${row.weeksRaw}"`
           );
         }
 
-        const cat = String(row.category || "").trim();
+        const cat = row.category.trim();
 
         if (!KNOWN_COURSE_CATEGORIES.has(cat) && !unknownCategories.has(cat)) {
           unknownCategories.set(cat, `[${row.code}]${row.name}`);
         }
       }
 
-      expect(brokenWeeks).toEqual([]);
+      expect(brokenWeeks).toStrictEqual([]);
       expect(
         [...unknownCategories.entries()].map(
           ([cat, sample]) => `${cat} (e.g. ${sample})`
         ),
         "Unrecognized 课程类别 detected; classify explicitly in src/domain/classification.ts before whitelisting"
-      ).toEqual([]);
+      ).toStrictEqual([]);
 
-      // Ensure JWC 考核方式 (考试/考查) enrichment is preserved across >= 5,728 offerings
       const offeringsWithExam = dataset.offerings.filter(
         (o) => o.exam === "考试" || o.exam === "考查"
       );
@@ -196,7 +499,7 @@ describe.skipIf(!hasRealDataset)(
             phantomDashZeroBase(name) !== null || phantomMap.has(norm(name))
         );
 
-      expect(leakedPhantoms).toEqual([]);
+      expect(leakedPhantoms).toStrictEqual([]);
 
       const invalidCampusClasses: string[] = [];
 
@@ -209,247 +512,17 @@ describe.skipIf(!hasRealDataset)(
         }
       }
 
-      expect(invalidCampusClasses).toEqual([]);
+      expect(invalidCampusClasses).toStrictEqual([]);
     }, 15_000);
 
     it("3. all 663 classes have 0 minor leakage and strictly satisfy cohort & campus invariants", () => {
-      // Precompute minor offerKeys once across the dataset for O(1) per-offer check
-      const minorOfferKeys = new Set<string>();
+      const minorOfferKeys = collectMinorOfferKeys(dataset);
 
-      for (const offer of dataset.offerings) {
-        if (
-          offer.rows.some(
-            (r) => isMinorTextRow(r) || isCrossMajorMinorRequiredRow(r)
-          )
-        ) {
-          minorOfferKeys.add(offer.offerKey);
-        }
-      }
+      const violations = dataset.classes.flatMap((cls) =>
+        auditClassInvariants(dataset, cls.name, minorOfferKeys)
+      );
 
-      const violations: string[] = [];
-
-      for (const cls of dataset.classes) {
-        const state = stateForClass(dataset, cls.name);
-        const cohort = classifyClassCohort(cls.name);
-        const campus = primaryCampusForState(dataset, state);
-
-        const r1 = workflowCandidates(
-          dataset,
-          state,
-          "round1",
-          "",
-          EMPTY_FILTERS,
-          false
-        );
-
-        const r2 = workflowCandidates(
-          dataset,
-          state,
-          "round2",
-          "",
-          EMPTY_FILTERS,
-          false
-        );
-
-        const online = workflowCandidates(
-          dataset,
-          state,
-          "online",
-          "",
-          EMPTY_FILTERS,
-          false
-        );
-
-        // 3a. Zero minor leakage across lockedKeys, round1, round2, online
-        for (const key of state.lockedKeys) {
-          if (minorOfferKeys.has(key)) {
-            violations.push(`${cls.name}: minor key in lockedKeys (${key})`);
-          }
-        }
-
-        for (const [tabName, list] of [
-          ["round1", r1],
-          ["round2", r2],
-          ["online", online],
-        ] as const) {
-          for (const item of list) {
-            for (const s of item.sessions) {
-              if (minorOfferKeys.has(s.offerKey)) {
-                violations.push(
-                  `${cls.name}: minor session in ${tabName} (${s.offerKey})`
-                );
-              }
-            }
-          }
-        }
-
-        // 3b. Credit limit never starts below locked presets (+ mandatory 1cr freshman国安)
-        const lockedCr = selectedStats(dataset, state).lockedCredits;
-
-        const requiredFloor =
-          cohort === "regular_freshman" ? lockedCr + 1 : lockedCr;
-
-        if (state.creditLimit < requiredFloor) {
-          violations.push(
-            `${cls.name}: creditLimit ${state.creditLimit} < requiredFloor ${requiredFloor}`
-          );
-        }
-
-        // 3c. Cohort-specific invariants
-        if (cohort === "regular_freshman") {
-          for (const key of state.lockedKeys) {
-            if (dataset.offerMap.get(key)?.code === FRESHMAN_PRESET_PE_CODE) {
-              violations.push(
-                `${cls.name}: preset 体育2 leaked into lockedKeys`
-              );
-            }
-          }
-
-          const invalidR1 = r1.filter(
-            (c) =>
-              !FRESHMAN_NATIONAL_SECURITY_CODES.has(c.code) ||
-              c.code === FRESHMAN_PRESET_PE_CODE
-          );
-
-          if (invalidR1.length > 0 || r1.length === 0 || r1.length > 2) {
-            violations.push(
-              `${cls.name}: freshman round1 expected only national security courses, got [${r1.map((c) => c.code).join(",")}]`
-            );
-          }
-
-          if (r2.length !== 0 || online.length !== 0) {
-            violations.push(
-              `${cls.name}: freshman expected empty round2/online, got r2=${r2.length}, online=${online.length}`
-            );
-          }
-
-          // Selecting online national security (1002300011) must never trigger false cross-campus warnings
-          const onlineNs = r1.find((c) => c.code === "1002300011")?.sessions[0];
-
-          if (onlineNs) {
-            const picked = applySelectKey(
-              dataset,
-              state,
-              onlineNs.offerKey,
-              onlineNs.rowId,
-              false
-            );
-
-            const cw = crossCampusWarnings(selectedRows(dataset, picked));
-
-            if (cw.length > 0) {
-              violations.push(
-                `${cls.name}: false cross-campus warning on 1002300011 (${cw[0]})`
-              );
-            }
-          }
-        } else if (cohort === "yuke") {
-          const stats = selectedStats(dataset, state);
-
-          if (stats.lockedCredits !== 35) {
-            violations.push(
-              `${cls.name}: yuke expected 35 lockedCredits, got ${stats.lockedCredits}`
-            );
-          }
-
-          if (r1.length !== 0 || r2.length !== 0 || online.length !== 0) {
-            violations.push(
-              `${cls.name}: yuke expected empty r1/r2/online, got ${r1.length}/${r2.length}/${online.length}`
-            );
-          }
-        } else {
-          // regular_undergrad | zhuanshengben | international
-          const expectedR2 = EXPECTED_ROUND2_SECTIONS_BY_CAMPUS[campus];
-          const actualR2 = countUniqueSectionPairs(dataset, r2);
-
-          if (actualR2 !== expectedR2) {
-            violations.push(
-              `${cls.name} (${campus}): round2 sections expected ${expectedR2}, got ${actualR2}`
-            );
-          }
-
-          for (const item of r2) {
-            for (const s of item.sessions) {
-              if (s.campus && s.campus !== campus) {
-                violations.push(
-                  `${cls.name} (${campus}): cross-campus round2 session ${s.offerKey} (${s.campus})`
-                );
-              }
-            }
-          }
-
-          const extCourses = online.filter((c) => isExternalOnlineCode(c.code));
-
-          if (extCourses.length !== 135) {
-            violations.push(
-              `${cls.name}: expected 135 external 16* courses, got ${extCourses.length}`
-            );
-          }
-
-          const moocCourses = online.filter((c) => isSchoolMoocCode(c.code));
-
-          if (campus === "蛟桥校区" || campus === "麦庐校区") {
-            if (moocCourses.length !== 26) {
-              violations.push(
-                `${cls.name} (${campus}): expected 26 school 15* MOOCs, got ${moocCourses.length}`
-              );
-            }
-          } else if (campus === "枫林校区") {
-            if (moocCourses.length < 22) {
-              violations.push(
-                `${cls.name} (枫林校区): expected >= 22 school 15* MOOCs, got ${moocCourses.length}`
-              );
-            }
-
-            // Every MOOC above the 22 campus-inferred baseline must explicitly list this class
-            let inferredCount = 0;
-
-            for (const item of moocCourses) {
-              const explicitlyListed = item.sessions.some((s) => {
-                const offer = dataset.offerMap.get(s.offerKey);
-
-                return (
-                  offer?.rows.some((r) => rowMatchesClassQuery(r, cls.name)) ??
-                  false
-                );
-              });
-
-              const campusMatched = item.sessions.every((s) => {
-                const offer = dataset.offerMap.get(s.offerKey);
-                const row = offer?.rows[0];
-
-                if (!row) {
-                  return false;
-                }
-
-                if (rowMatchesClassQuery(row, cls.name)) {
-                  return true;
-                }
-
-                return inferMoocRowCampus(dataset, row) === "枫林校区";
-              });
-
-              if (!campusMatched) {
-                violations.push(
-                  `${cls.name} (枫林校区): mismatched MOOC campus on ${item.code}`
-                );
-              }
-
-              if (!explicitlyListed) {
-                inferredCount += 1;
-              }
-            }
-
-            if (moocCourses.length > 22 && inferredCount > 22) {
-              violations.push(
-                `${cls.name} (枫林校区): unexpected non-explicit MOOC count ${inferredCount}`
-              );
-            }
-          }
-        }
-      }
-
-      expect(violations).toEqual([]);
+      expect(violations).toStrictEqual([]);
     }, 30_000);
   }
 );

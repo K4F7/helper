@@ -27,13 +27,13 @@ interface DetailSheetProps {
   onRemoveSelectedRow: (rowId: string | number) => void;
 }
 
-export function DetailSheet({
+export const DetailSheet = ({
   drawer,
   dataset,
   state,
   onClose,
   onRemoveSelectedRow,
-}: DetailSheetProps) {
+}: DetailSheetProps) => {
   if (drawer.kind === "closed") {
     return null;
   }
@@ -49,20 +49,45 @@ export function DetailSheet({
   const opt = rowOptionLabel(row);
 
   const exam = examLabel({
-    exam: row.exam || "",
+    exam: row.exam ?? "",
     category: row.category,
     online: isOnlineRows([row]),
   });
 
-  const codeStr = formatCourseCode(
-    row.code,
-    String(row.classCode || "").trim()
-  );
+  const codeStr = formatCourseCode(row.code, (row.classCode ?? "").trim());
+
+  let actionFooter = null;
+
+  if (isLocked) {
+    actionFooter = (
+      <div className="border-line text-muted mt-5 border-t pt-4 text-xs">
+        行政预选课
+      </div>
+    );
+  } else if (isSelected) {
+    actionFooter = (
+      <div className="border-line mt-5 border-t pt-4">
+        <Button
+          variant="danger"
+          onClick={() => {
+            onRemoveSelectedRow(row.id);
+            onClose();
+          }}
+        >
+          退选
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <Sheet
       open
-      onOpenChange={(o) => !o && onClose()}
+      onOpenChange={(o) => {
+        if (!o) {
+          onClose();
+        }
+      }}
       title={opt ? `${row.name} · ${opt}` : row.name}
       subtitle={`${row.teacher || "—"} · ${fmtCredit(row.credit)}学分`}
     >
@@ -101,23 +126,7 @@ export function DetailSheet({
         <dd className="text-ink m-0">{blockTitle(rowBlock(row))}</dd>
       </dl>
 
-      {isLocked ? (
-        <div className="border-line text-muted mt-5 border-t pt-4 text-xs">
-          行政预选课
-        </div>
-      ) : isSelected ? (
-        <div className="border-line mt-5 border-t pt-4">
-          <Button
-            variant="danger"
-            onClick={() => {
-              onRemoveSelectedRow(row.id);
-              onClose();
-            }}
-          >
-            退选
-          </Button>
-        </div>
-      ) : null}
+      {actionFooter}
     </Sheet>
   );
-}
+};

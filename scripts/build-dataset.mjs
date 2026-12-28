@@ -9,7 +9,7 @@ const ROOT_DIR = path.resolve(import.meta.dirname, "..");
 
 const DEFAULT_OUT_PATH = path.join(ROOT_DIR, "public/courses-262.json");
 
-function printUsage() {
+const printUsage = () => {
   console.log(`用法:
   pnpm run dataset:build <excel-or-csv-or-json-path> [选项]
 
@@ -19,9 +19,9 @@ function printUsage() {
   --dry-run       仅解析并与现有 JSON 做调课 Diff 对比，不写入文件、不跑测试
   --skip-audit    写入文件后跳过全校不变量审计测试
 `);
-}
+};
 
-function parseArgs(argv) {
+const parseArgs = (argv) => {
   let inputPath = "";
   let outPath = DEFAULT_OUT_PATH;
   let label = "";
@@ -47,13 +47,13 @@ function parseArgs(argv) {
     }
 
     if (arg === "--out") {
-      outPath = path.resolve(argv[i + 1] || "");
+      outPath = path.resolve(argv[i + 1] ?? "");
       i += 1;
       continue;
     }
 
     if (arg === "--label") {
-      label = (argv[i + 1] || "").trim();
+      label = (argv[i + 1] ?? "").trim();
       i += 1;
       continue;
     }
@@ -64,9 +64,9 @@ function parseArgs(argv) {
   }
 
   return { inputPath, outPath, label, dryRun, skipAudit };
-}
+};
 
-async function readExistingDatasetIfPresent(outPath, CourseDatasetSchema) {
+const readExistingDatasetIfPresent = async (outPath, CourseDatasetSchema) => {
   try {
     const raw = await fs.readFile(outPath, "utf-8");
     const parsed = CourseDatasetSchema.safeParse(JSON.parse(raw));
@@ -75,9 +75,9 @@ async function readExistingDatasetIfPresent(outPath, CourseDatasetSchema) {
   } catch {
     return null;
   }
-}
+};
 
-async function main() {
+const main = async () => {
   const { inputPath, outPath, label, dryRun, skipAudit } = parseArgs(
     process.argv.slice(2)
   );
@@ -127,13 +127,17 @@ async function main() {
     }
 
     const nextDataset = parsedResult.data;
+    const rawLabel = label.length > 0 ? label : (nextDataset.meta?.label ?? "");
+
+    const resolvedLabel =
+      rawLabel.length > 0
+        ? rawLabel
+        : fileName.replace(/\.(?<ext>xlsx?|csv|json)$/iu, "");
+
     cleanPayload = compactDataset({
       ...nextDataset,
       meta: {
-        label:
-          label ||
-          nextDataset.meta?.label ||
-          fileName.replace(/\.(xlsx?|csv|json)$/i, ""),
+        label: resolvedLabel,
         source: "remote-json",
         updatedAt: new Date().toISOString(),
         fileName,
@@ -195,9 +199,11 @@ async function main() {
       process.exit(res.status ?? 1);
     }
   }
-}
+};
 
-main().catch((error) => {
+try {
+  await main();
+} catch (error) {
   console.error(error);
   process.exit(1);
-});
+}

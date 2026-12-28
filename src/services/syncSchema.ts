@@ -7,9 +7,9 @@ import {
 } from "@/domain/constants";
 
 export const SYNC_MAX_BYTES = 32_768;
-export const SYNC_HASH_RE = /^[0-9a-f]{64}$/;
-export const SYNC_TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/;
-export const SYNC_TTL_SECONDS = 60 * 60 * 24 * 400; // 400 days (~2+ semesters), refreshed on each write
+export const SYNC_HASH_RE = /^[0-9a-f]{64}$/u;
+export const SYNC_TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/u;
+export const SYNC_TTL_SECONDS = 60 * 60 * 24 * 400;
 
 const SyncBackupTargetSchema = z.object({
   kind: z.enum(["course", "general"]),

@@ -1,3 +1,5 @@
+import * as z from "zod/mini";
+
 interface RawRecoveredState {
   readonly currentClass: string;
   readonly lockedKeys: readonly string[];
@@ -5,40 +7,63 @@ interface RawRecoveredState {
   readonly selectedMooc: readonly string[];
 }
 
-function asStringArray(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter(
-        (item): item is string =>
-          typeof item === "string" && item.trim().length > 0
-      )
-    : [];
-}
+const RawLayerFieldsSchema = z.object({
+  currentClass: z.optional(z.unknown()),
+  lockedKeys: z.optional(z.unknown()),
+  selectedKeys: z.optional(z.unknown()),
+  selectedMooc: z.optional(z.unknown()),
+});
 
-function unwrapPersistedUserState(parsed: unknown): RawRecoveredState | null {
-  if (!parsed || typeof parsed !== "object") {
-    return null;
+const RawInnerSliceSchema = z.object({
+  state: z.optional(RawLayerFieldsSchema),
+  currentClass: z.optional(z.unknown()),
+  lockedKeys: z.optional(z.unknown()),
+  selectedKeys: z.optional(z.unknown()),
+  selectedMooc: z.optional(z.unknown()),
+});
+
+const RawPersistedRootSchema = z.object({
+  state: z.optional(RawInnerSliceSchema),
+  currentClass: z.optional(z.unknown()),
+  lockedKeys: z.optional(z.unknown()),
+  selectedKeys: z.optional(z.unknown()),
+  selectedMooc: z.optional(z.unknown()),
+});
+
+const UnknownArraySchema = z.array(z.unknown());
+const StringSchema = z.string();
+
+type RawPersistedRoot = z.infer<typeof RawPersistedRootSchema>;
+
+const extractNonEmptyStrings = (field: RawPersistedRoot["lockedKeys"]) => {
+  const list = UnknownArraySchema.safeParse(field);
+
+  if (!list.success) {
+    return [];
   }
 
-  const root = parsed as Record<string, unknown>;
+  const out: string[] = [];
 
-  const slice =
-    root.state && typeof root.state === "object"
-      ? (root.state as Record<string, unknown>)
-      : root;
+  for (const item of list.data) {
+    const parsed = StringSchema.safeParse(item);
 
-  const userState =
-    slice.state && typeof slice.state === "object"
-      ? (slice.state as Record<string, unknown>)
-      : slice;
+    if (parsed.success && parsed.data.trim().length > 0) {
+      out.push(parsed.data);
+    }
+  }
 
-  const currentClass =
-    typeof userState.currentClass === "string"
-      ? userState.currentClass.trim()
-      : "";
+  return out;
+};
 
-  const lockedKeys = asStringArray(userState.lockedKeys);
-  const selectedKeys = asStringArray(userState.selectedKeys);
-  const selectedMooc = asStringArray(userState.selectedMooc);
+const unwrapPersistedUserState = (root: RawPersistedRoot) => {
+  const slice = root.state ?? root;
+  const userState = root.state?.state ?? slice;
+
+  const parsedClass = StringSchema.safeParse(userState.currentClass);
+  const currentClass = parsedClass.success ? parsedClass.data.trim() : "";
+  const lockedKeys = extractNonEmptyStrings(userState.lockedKeys);
+  const selectedKeys = extractNonEmptyStrings(userState.selectedKeys);
+  const selectedMooc = extractNonEmptyStrings(userState.selectedMooc);
 
   if (
     !currentClass &&
@@ -49,17 +74,21 @@ function unwrapPersistedUserState(parsed: unknown): RawRecoveredState | null {
     return null;
   }
 
-  return { currentClass, lockedKeys, selectedKeys, selectedMooc };
-}
+  return {
+    currentClass,
+    lockedKeys,
+    selectedKeys,
+    selectedMooc,
+  } satisfies RawRecoveredState;
+};
 
-function humanizeStoredKey(rawKey: string): string {
-  return rawKey.replaceAll(/\|+/g, " · ").trim();
-}
+const humanizeStoredKey = (rawKey: string) =>
+  rawKey.replaceAll(/\|+/gu, " · ").trim();
 
-export function extractEmergencySelectionText(
+export const extractEmergencySelectionText = (
   rawPersistedJson: string | null
-): string {
-  if (!rawPersistedJson?.trim()) {
+) => {
+  if (rawPersistedJson === null || rawPersistedJson.trim().length === 0) {
     return "本地暂未检测到已保存的选课记录。";
   }
 
@@ -71,7 +100,13 @@ export function extractEmergencySelectionText(
     return "本地缓存格式异常，无法解析出结构化清单（可尝试刷新或重置缓存）。";
   }
 
-  const recovered = unwrapPersistedUserState(parsed);
+  const root = RawPersistedRootSchema.safeParse(parsed);
+
+  if (!root.success) {
+    return "本地暂未保存已选班级或自选课程。";
+  }
+
+  const recovered = unwrapPersistedUserState(root.data);
 
   if (!recovered) {
     return "本地暂未保存已选班级或自选课程。";
@@ -108,4 +143,4 @@ export function extractEmergencySelectionText(
   }
 
   return lines.join("\n");
-}
+};

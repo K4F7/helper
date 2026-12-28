@@ -16,19 +16,17 @@ const VARIANT_CLASSES: Record<BadgeVariant, string> = {
   warn: "border-warn-border bg-warn-soft text-warn",
 };
 
-export function Badge({
+export const Badge = ({
   className,
   variant = "neutral",
   ...props
-}: BadgeProps) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-tight font-medium",
-        VARIANT_CLASSES[variant],
-        className
-      )}
-      {...props}
-    />
-  );
-}
+}: BadgeProps) => (
+  <span
+    className={cn(
+      "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-tight font-medium",
+      VARIANT_CLASSES[variant],
+      className
+    )}
+    {...props}
+  />
+);

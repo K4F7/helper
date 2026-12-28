@@ -7,41 +7,37 @@ import {
   saveLocalDataset,
 } from "./datasetRepo";
 import { err, ok } from "./errors";
-import type {
-  DatasetStorageError,
-  ExcelParseError,
-  RemoteDatasetError,
-  Result,
-} from "./errors";
 import { parseUploadedFile } from "./excelParser";
 
-export const REMOTE_DATASET_URL: string =
-  import.meta.env.VITE_REMOTE_DATASET_URL || "/courses-262.json";
+const envRemoteDatasetUrl = import.meta.env.VITE_REMOTE_DATASET_URL;
 
-export function runLoadInitialDataset(): Promise<CourseDataset> {
-  // Prefer user's local IndexedDB dataset; keep onboarding Step 1 optional for remote JSON source
-  return loadInitialDataset(undefined);
-}
+export const REMOTE_DATASET_URL =
+  envRemoteDatasetUrl !== undefined && envRemoteDatasetUrl.length > 0
+    ? envRemoteDatasetUrl
+    : "/courses-262.json";
 
-export async function runImportAndSaveFile(
-  file: File
-): Promise<Result<CourseDataset, ExcelParseError>> {
+export const runLoadInitialDataset = async () => {
+  const dataset = await loadInitialDataset(undefined);
+
+  return dataset;
+};
+
+export const runImportAndSaveFile = async (file: File) => {
   const parsed = await parseUploadedFile(file);
 
   if (!parsed.ok) {
     return err(parsed.error);
   }
 
-  // Best-effort IndexedDB cache write; quota/private-mode errors must not block import
   await saveLocalDataset(parsed.data);
 
   return ok(parsed.data);
-}
+};
 
-export async function runLoadRemoteDataset(
+export const runLoadRemoteDataset = async (
   url: string,
   options?: { revalidate?: boolean; skipSave?: boolean }
-): Promise<Result<CourseDataset, RemoteDatasetError>> {
+) => {
   const loaded = await loadRemoteDataset(url, {
     revalidate: options?.revalidate,
   });
@@ -50,24 +46,21 @@ export async function runLoadRemoteDataset(
     return err(loaded.error);
   }
 
-  if (!options?.skipSave) {
-    // Best-effort IndexedDB cache write; quota/private-mode errors must not block load
+  if (options?.skipSave !== true) {
     await saveLocalDataset(loaded.data);
   }
 
   return ok(loaded.data);
-}
+};
 
-export async function runSaveLocalDataset(
-  dataset: CourseDataset
-): Promise<void> {
+export const runSaveLocalDataset = async (dataset: CourseDataset) => {
   await saveLocalDataset(dataset);
-}
+};
 
 export { shouldRefreshRemoteDataset } from "./datasetRepo";
 
-export function runClearLocalDataset(): Promise<
-  Result<void, DatasetStorageError>
-> {
-  return clearLocalDataset();
-}
+export const runClearLocalDataset = async () => {
+  const result = await clearLocalDataset();
+
+  return result;
+};

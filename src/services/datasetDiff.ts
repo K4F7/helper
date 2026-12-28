@@ -1,14 +1,14 @@
 import type { CourseDataset, ScheduleRow } from "@/domain/types";
 
-const WEEKDAY_LABELS: Readonly<Record<number, string>> = {
-  1: "周一",
-  2: "周二",
-  3: "周三",
-  4: "周四",
-  5: "周五",
-  6: "周六",
-  7: "周日",
-};
+const WEEKDAY_LABELS = new Map<number, string>([
+  [1, "周一"],
+  [2, "周二"],
+  [3, "周三"],
+  [4, "周四"],
+  [5, "周五"],
+  [6, "周六"],
+  [7, "周日"],
+]);
 
 export interface OfferingDigest {
   readonly offerKey: string;
@@ -44,29 +44,27 @@ export interface DatasetDiffReport {
   readonly modifiedOfferings: readonly ModifiedOfferingDiff[];
 }
 
-function formatRowSession(row: ScheduleRow): string {
+const formatRowSession = (row: ScheduleRow) => {
   if (row.weekday <= 0) {
     return row.weeksRaw ? `${row.weeksRaw}(无固定节次)` : "线上/无固定节次";
   }
 
-  const day = WEEKDAY_LABELS[row.weekday] ?? `周${row.weekday}`;
+  const day = WEEKDAY_LABELS.get(row.weekday) ?? `周${row.weekday}`;
 
-  const period =
-    row.start > 0
-      ? row.end > row.start
-        ? `[${row.start}-${row.end}节]`
-        : `[${row.start}节]`
-      : row.periodRaw;
+  let period = row.periodRaw;
+
+  if (row.start > 0) {
+    period =
+      row.end > row.start ? `[${row.start}-${row.end}节]` : `[${row.start}节]`;
+  }
 
   const weeks =
     row.weeksRaw || (row.weeks.length > 0 ? `${row.weeks.join(",")}周` : "");
 
   return [weeks, `${day}${period}`, row.place].filter(Boolean).join(" ");
-}
+};
 
-function buildOfferingDigestMap(
-  rows: readonly ScheduleRow[]
-): Map<string, OfferingDigest> {
+const buildOfferingDigestMap = (rows: readonly ScheduleRow[]) => {
   const grouped = new Map<string, ScheduleRow[]>();
 
   for (const row of rows) {
@@ -82,15 +80,25 @@ function buildOfferingDigestMap(
   const digests = new Map<string, OfferingDigest>();
 
   for (const [offerKey, list] of grouped) {
-    const first = list[0];
+    const [first] = list;
 
     const sessions = [...new Set(list.map(formatRowSession))].sort((a, b) =>
       a.localeCompare(b, "zh-Hans-CN", { numeric: true })
     );
 
-    const adminClasses = [
-      ...new Set(list.map((r) => (r.adminClass ?? "").trim()).filter(Boolean)),
-    ].sort((a, b) => a.localeCompare(b, "zh-Hans-CN", { numeric: true }));
+    const adminClassSet = new Set<string>();
+
+    for (const row of list) {
+      const trimmed = (row.adminClass ?? "").trim();
+
+      if (trimmed.length > 0) {
+        adminClassSet.add(trimmed);
+      }
+    }
+
+    const adminClasses = [...adminClassSet].sort((a, b) =>
+      a.localeCompare(b, "zh-Hans-CN", { numeric: true })
+    );
 
     digests.set(offerKey, {
       offerKey,
@@ -106,18 +114,25 @@ function buildOfferingDigestMap(
   }
 
   return digests;
-}
+};
 
-function formatCodeWithSection(
+const formatCodeWithSection = (
   item: Pick<OfferingDigest, "code" | "classCode">
-): string {
-  return item.classCode ? `${item.code}-${item.classCode}` : item.code;
-}
+) => (item.classCode ? `${item.code}-${item.classCode}` : item.code);
 
-export function diffCourseDatasets(
+const byCode = <T extends { code: string; classCode: string }>(a: T, b: T) =>
+  formatCodeWithSection(a).localeCompare(
+    formatCodeWithSection(b),
+    "zh-Hans-CN",
+    {
+      numeric: true,
+    }
+  );
+
+export const diffCourseDatasets = (
   prev: CourseDataset,
   next: CourseDataset
-): DatasetDiffReport {
+) => {
   const prevMap = buildOfferingDigestMap(prev.schedule);
   const nextMap = buildOfferingDigestMap(next.schedule);
 
@@ -180,15 +195,6 @@ export function diffCourseDatasets(
     }
   }
 
-  const byCode = <T extends { code: string; classCode: string }>(a: T, b: T) =>
-    formatCodeWithSection(a).localeCompare(
-      formatCodeWithSection(b),
-      "zh-Hans-CN",
-      {
-        numeric: true,
-      }
-    );
-
   addedOfferings.sort(byCode);
   removedOfferings.sort(byCode);
   modifiedOfferings.sort(byCode);
@@ -205,20 +211,20 @@ export function diffCourseDatasets(
     addedOfferings,
     removedOfferings,
     modifiedOfferings,
-  };
-}
+  } satisfies DatasetDiffReport;
+};
 
-function fmtDelta(prev: number, next: number): string {
+const fmtDelta = (prev: number, next: number) => {
   const diff = next - prev;
   const sign = diff > 0 ? `+${diff}` : String(diff);
 
   return `${prev} → ${next} (${sign})`;
-}
+};
 
-export function formatDatasetDiffReport(
+export const formatDatasetDiffReport = (
   report: DatasetDiffReport,
   maxItemsPerSection = 20
-): string {
+) => {
   const lines: string[] = [
     "=== 课表数据集变更对比 (Diff) ===",
     `排课记录行: ${fmtDelta(report.prevRowCount, report.nextRowCount)}`,
@@ -291,4 +297,4 @@ export function formatDatasetDiffReport(
   }
 
   return lines.join("\n");
-}
+};

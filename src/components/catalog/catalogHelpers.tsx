@@ -50,19 +50,19 @@ interface TeacherBucket {
 }
 
 export interface SlotFilter {
-  readonly weekday: number; // 0 = any day, 1..7 = Mon..Sun
-  readonly start: number; // 0 = any period
-  readonly end: number; // 0 = any period
+  readonly weekday: number;
+  readonly start: number;
+  readonly end: number;
 }
 
 export type CreditFilter = "all" | "fit" | "le1" | "2" | "ge3";
 
 export type ExamFilter = "all" | "考查" | "考试";
 
-export function sessionMatchesSlot(
+export const sessionMatchesSlot = (
   session: SessionPart,
   slot: SlotFilter | null
-): boolean {
+) => {
   if (!slot || (slot.weekday === 0 && slot.start === 0)) {
     return true;
   }
@@ -82,13 +82,13 @@ export function sessionMatchesSlot(
   }
 
   return true;
-}
+};
 
-export function creditMatchesFilter(
+export const creditMatchesFilter = (
   credit: number,
   filter: CreditFilter,
   remainingCredits: number
-): boolean {
+) => {
   if (filter === "all") {
     return true;
   }
@@ -114,33 +114,32 @@ export function creditMatchesFilter(
       return true;
     }
   }
-}
+};
 
 export type SlotPreset = "all" | "am" | "pm" | "eve" | "custom";
 
-export function slotPresetOf(slot: SlotFilter | null): SlotPreset {
+export const slotPresetOf = (slot: SlotFilter | null) => {
   if (!slot || slot.start === 0) {
-    return "all";
+    return "all" satisfies SlotPreset;
   }
 
   if (slot.start === 1 && slot.end === 5) {
-    return "am";
+    return "am" satisfies SlotPreset;
   }
 
   if (slot.start === 6 && slot.end === 9) {
-    return "pm";
+    return "pm" satisfies SlotPreset;
   }
 
   if (slot.start === 10 && slot.end === 13) {
-    return "eve";
+    return "eve" satisfies SlotPreset;
   }
 
-  return "custom";
-}
+  return "custom" satisfies SlotPreset;
+};
 
-export function formatPeriodRangeLabel(start: number, end: number): string {
-  return start === end ? `第${start}节` : `第${start}-${end}节`;
-}
+export const formatPeriodRangeLabel = (start: number, end: number) =>
+  start === end ? `第${start}节` : `第${start}-${end}节`;
 
 export const TABLE_GRID_COLS =
   "grid-cols-[minmax(210px,1.75fr)_112px_minmax(108px,0.75fr)_232px]";
@@ -148,13 +147,13 @@ export const TABLE_GRID_COLS =
 export const ROW_ACTION_BTN =
   "inline-flex h-7 w-[64px] shrink-0 items-center justify-center rounded-lg border text-xs font-semibold transition";
 
-export function groupByOffer(
+export const groupByOffer = (
   item: Pick<CandidateItem, "code" | "name" | "block" | "sessions">,
   pickedRows: ReturnType<typeof selectedRows>,
   mainCampus: string,
   lockedSet: ReadonlySet<string>,
   strictConflict = false
-): GroupedOfferRow[] {
+) => {
   const map = new Map<
     string,
     {
@@ -205,10 +204,12 @@ export function groupByOffer(
       isMinor:
         g.sessions.length > 0 && g.sessions.every((s) => Boolean(s.isMinor)),
     }))
-    .sort((a, b) => Number(a.isOverflow) - Number(b.isOverflow));
-}
+    .sort(
+      (a, b) => Number(a.isOverflow) - Number(b.isOverflow)
+    ) satisfies GroupedOfferRow[];
+};
 
-export function filterVisibleOfferGroups(
+export const filterVisibleOfferGroups = (
   allGroups: readonly GroupedOfferRow[],
   options: {
     activeTab: string;
@@ -217,7 +218,7 @@ export function filterVisibleOfferGroups(
     hideEarlyEight: boolean;
     slotFilter: SlotFilter | null;
   }
-): GroupedOfferRow[] {
+) => {
   const {
     activeTab,
     selectedKeySet,
@@ -253,18 +254,17 @@ export function filterVisibleOfferGroups(
 
     return true;
   });
-}
+};
 
-export function compactPeriodText(sessions: readonly SessionPart[]): string {
-  return [
-    ...new Set(sessions.flatMap((s) => (s.period ? [s.period] : []))),
-  ].join(" / ");
-}
+export const compactPeriodText = (sessions: readonly SessionPart[]) =>
+  [...new Set(sessions.flatMap((s) => (s.period ? [s.period] : [])))].join(
+    " / "
+  );
 
-export function groupOffersByTeacher(
+export const groupOffersByTeacher = (
   groups: readonly GroupedOfferRow[],
   selectedKeySet: ReadonlySet<string>
-): TeacherBucket[] {
+) => {
   const map = new Map<
     string,
     { teacher: string; option: string; offers: GroupedOfferRow[] }
@@ -294,20 +294,30 @@ export function groupOffersByTeacher(
           return ov;
         }
 
-        const as = a.sessions[0];
-        const cs = c.sessions[0];
+        const [firstA] = a.sessions;
+        const [firstC] = c.sessions;
 
-        return (
-          (as?.weekday || 9) - (cs?.weekday || 9) ||
-          (as?.start || 99) - (cs?.start || 99)
-        );
+        const weekdayA =
+          firstA !== undefined && firstA.weekday !== 0 ? firstA.weekday : 9;
+
+        const weekdayC =
+          firstC !== undefined && firstC.weekday !== 0 ? firstC.weekday : 9;
+
+        const startA =
+          firstA !== undefined && firstA.start !== 0 ? firstA.start : 99;
+
+        const startC =
+          firstC !== undefined && firstC.start !== 0 ? firstC.start : 99;
+
+        return weekdayA - weekdayC || startA - startC;
       });
 
       const pickedOffer =
         sortedOffers.find((o) => selectedKeySet.has(o.offerKey)) ?? null;
 
       const freeCount = sortedOffers.filter(
-        (o) => o.conflicts.length === 0 && !o.partnerConflicts?.length
+        (o) =>
+          o.conflicts.length === 0 && (o.partnerConflicts?.length ?? 0) === 0
       ).length;
 
       const allOverflow =
@@ -326,17 +336,12 @@ export function groupOffersByTeacher(
     .sort(
       (a, b) =>
         Number(a.allOverflow) - Number(b.allOverflow) ||
-        String(a.option || "").localeCompare(
-          String(b.option || ""),
-          "zh-Hans-CN"
-        ) ||
+        a.option.localeCompare(b.option, "zh-Hans-CN") ||
         a.teacher.localeCompare(b.teacher, "zh-Hans-CN")
-    );
-}
+    ) satisfies TeacherBucket[];
+};
 
-export function sharedTimeLabelOf(
-  groups: readonly GroupedOfferRow[]
-): string | null {
+export const sharedTimeLabelOf = (groups: readonly GroupedOfferRow[]) => {
   if (groups.length < 2) {
     return null;
   }
@@ -356,18 +361,18 @@ export function sharedTimeLabelOf(
   );
 
   return allSame ? first : null;
-}
+};
 
-export function shortPlace(sessions: readonly SessionPart[]): string {
-  const first = sessions[0]?.place || "";
+export const shortPlace = (sessions: readonly SessionPart[]) => {
+  const first = sessions.at(0)?.place ?? "";
 
   return first
-    .replace(/^[^·]+·\s*/, "")
-    .replace(/\(\d+\)$/, "")
+    .replace(/^[^·]+·\s*/u, "")
+    .replace(/\(\d+\)$/u, "")
     .trim();
-}
+};
 
-export function renderExamTag(exam: string) {
+export const renderExamTag = (exam: string) => {
   if (exam === "考试") {
     return (
       <span className="bg-warn-soft text-warn shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold">
@@ -385,4 +390,4 @@ export function renderExamTag(exam: string) {
   }
 
   return null;
-}
+};

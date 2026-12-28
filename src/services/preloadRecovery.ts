@@ -5,11 +5,11 @@ export const PRELOAD_RELOAD_COOLDOWN_MS = 15_000;
  * Guard against infinite reload loops if an asset is genuinely unreachable:
  * allow automatic reload only when no auto-reload happened within the cooldown window.
  */
-export function shouldAutoReloadForPreloadError(
+export const shouldAutoReloadForPreloadError = (
   lastReloadAtRaw: string | null,
   now = Date.now()
-): boolean {
-  if (!lastReloadAtRaw) {
+) => {
+  if (lastReloadAtRaw === null || lastReloadAtRaw.length === 0) {
     return true;
   }
 
@@ -20,7 +20,7 @@ export function shouldAutoReloadForPreloadError(
   }
 
   return now - parsed >= PRELOAD_RELOAD_COOLDOWN_MS;
-}
+};
 
 let installed = false;
 
@@ -28,7 +28,7 @@ let installed = false;
  * Recover transparently when a long-lived tab tries to lazy-load a hashed Vite chunk
  * (`xlsx` or `posthog-js`) that was replaced by a newer Cloudflare Workers deployment.
  */
-export function installPreloadErrorRecovery(): void {
+export const installPreloadErrorRecovery = () => {
   if (installed || typeof window === "undefined") {
     return;
   }
@@ -42,7 +42,7 @@ export function installPreloadErrorRecovery(): void {
     try {
       lastRaw = window.sessionStorage.getItem(PRELOAD_RELOAD_STORAGE_KEY);
     } catch {
-      // Ignore storage access restrictions (e.g. strict private mode)
+      lastRaw = null;
     }
 
     if (!shouldAutoReloadForPreloadError(lastRaw, now)) {
@@ -52,11 +52,11 @@ export function installPreloadErrorRecovery(): void {
     try {
       window.sessionStorage.setItem(PRELOAD_RELOAD_STORAGE_KEY, String(now));
     } catch {
-      // If sessionStorage cannot persist the cooldown guard, skip auto-reload to avoid a loop
+      // WARNING: Skip auto-reload if sessionStorage cannot persist the cooldown guard to prevent a reload loop.
       return;
     }
 
     event.preventDefault();
     window.location.reload();
   });
-}
+};

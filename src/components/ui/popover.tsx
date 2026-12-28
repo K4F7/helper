@@ -7,25 +7,23 @@ export const Popover = PopoverPrimitive.Root;
 export const PopoverTrigger = PopoverPrimitive.Trigger;
 export const PopoverClose = PopoverPrimitive.Close;
 
-export function PopoverContent({
+export const PopoverContent = ({
   className,
   align = "center",
   sideOffset = 6,
   collisionPadding = 12,
   ...props
-}: ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>) {
-  return (
-    <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Content
-        align={align}
-        sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
-        className={cn(
-          "border-line bg-surface text-ink z-50 rounded-xl border text-xs shadow-xl outline-none",
-          className
-        )}
-        {...props}
-      />
-    </PopoverPrimitive.Portal>
-  );
-}
+}: ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>) => (
+  <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Content
+      align={align}
+      sideOffset={sideOffset}
+      collisionPadding={collisionPadding}
+      className={cn(
+        "border-line bg-surface text-ink z-50 rounded-xl border text-xs shadow-xl outline-none",
+        className
+      )}
+      {...props}
+    />
+  </PopoverPrimitive.Portal>
+);

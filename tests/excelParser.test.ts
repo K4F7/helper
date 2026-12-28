@@ -9,19 +9,36 @@ import {
   parseWorkbookToDataset,
 } from "@/services/excelParser";
 
-describe("expandWeeks", () => {
-  it("expands ranges, Chinese separators, and per-segment odd/even parity", () => {
-    expect(expandWeeks("1-6周")).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(expandWeeks("1-6(单)")).toEqual([1, 3, 5]);
-    expect(expandWeeks("2—6，8双")).toEqual([2, 3, 4, 5, 6, 8]);
-    expect(expandWeeks("3至5，8-10(双)")).toEqual([3, 4, 5, 8, 10]);
-    expect(expandWeeks("2,3-7(单)")).toEqual([2, 3, 5, 7]);
-    expect(expandWeeks("1,2,3,4(单)")).toEqual([1, 3]);
-    expect(expandWeeks("10,2,2,99,0")).toEqual([2, 10]);
+const writeWorkbookBuffer = (wb: XLSX.WorkBook, bookType: "biff8" | "xlsx") => {
+  const output: unknown = XLSX.write(wb, { type: "array", bookType });
+
+  if (output instanceof ArrayBuffer) {
+    return output;
+  }
+
+  if (output instanceof Uint8Array) {
+    return new Uint8Array(output).buffer;
+  }
+
+  throw new Error(`Expected ArrayBuffer or Uint8Array for ${bookType}`);
+};
+
+describe(expandWeeks, () => {
+  it("expands ranges and Chinese separators with per-segment parity", () => {
+    expect(expandWeeks("1-6周")).toStrictEqual([1, 2, 3, 4, 5, 6]);
+    expect(expandWeeks("1-6(单)")).toStrictEqual([1, 3, 5]);
+    expect(expandWeeks("2—6，8双")).toStrictEqual([2, 3, 4, 5, 6, 8]);
+    expect(expandWeeks("3至5，8-10(双)")).toStrictEqual([3, 4, 5, 8, 10]);
+  });
+
+  it("handles mixed ranges, trailing parity lists, deduplication, and bounds", () => {
+    expect(expandWeeks("2,3-7(单)")).toStrictEqual([2, 3, 5, 7]);
+    expect(expandWeeks("1,2,3,4(单)")).toStrictEqual([1, 3]);
+    expect(expandWeeks("10,2,2,99,0")).toStrictEqual([2, 10]);
   });
 });
 
-describe("parseTimePlaceSessions", () => {
+describe(parseTimePlaceSessions, () => {
   it("parses multi-segment, fullwidth comma, and untimed entries", () => {
     const multi = parseTimePlaceSessions(
       "1-8周 一[6-9] 教学楼A101，2-10(双)周 三[1-2] 实验楼B202"
@@ -47,7 +64,7 @@ describe("parseTimePlaceSessions", () => {
 
     const untimed = parseTimePlaceSessions("2-9周 [] 线上");
 
-    expect(untimed).toEqual([
+    expect(untimed).toStrictEqual([
       {
         weeksRaw: "2-9",
         weeks: [2, 3, 4, 5, 6, 7, 8, 9],
@@ -93,11 +110,7 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, sheet, "课表");
 
-    const biff8Buffer = XLSX.write(wb, {
-      type: "array",
-      bookType: "biff8",
-    }) as ArrayBuffer;
-
+    const biff8Buffer = writeWorkbookBuffer(wb, "biff8");
     const dataset = parseWorkbookToDataset(XLSX, biff8Buffer, "synthetic.xls");
 
     expect(dataset.schedule).toHaveLength(1);
@@ -110,10 +123,10 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
       end: 2,
       campus: "主校区",
     });
-    expect(CourseDatasetSchema.safeParse(dataset).success).toBe(true);
-    expect(CourseDatasetSchema.safeParse({ blocks: "bad" }).success).toBe(
-      false
-    );
+    expect(CourseDatasetSchema.safeParse(dataset).success).toBeTruthy();
+    expect(
+      CourseDatasetSchema.safeParse({ blocks: "bad" }).success
+    ).toBeFalsy();
   });
 
   it("preserves leading zeros and ranges when reading CSV via parseUploadedFile", async () => {
@@ -128,7 +141,7 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
 
     const result = await parseUploadedFile(csvFile);
 
-    expect(result.ok).toBe(true);
+    expect(result.ok).toBeTruthy();
 
     if (!result.ok) {
       return;
@@ -136,7 +149,9 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
 
     expect(result.data.schedule[0]?.code).toBe("001234");
     expect(result.data.schedule[0]?.classCode).toBe("001");
-    expect(result.data.schedule[0]?.weeks).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(result.data.schedule[0]?.weeks).toStrictEqual([
+      1, 2, 3, 4, 5, 6, 7, 8,
+    ]);
   });
 
   it("strips UTF-8 BOM for JSON imports and rejects files over 30 MB", async () => {
@@ -153,12 +168,14 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
 
     const okResult = await parseUploadedFile(jsonFile);
 
-    expect(okResult.ok).toBe(true);
+    expect(okResult.ok).toBeTruthy();
 
-    const oversized = { name: "huge.xlsx", size: 31 * 1024 * 1024 } as File;
+    const oversized = new File(["x"], "huge.xlsx");
+    Object.defineProperty(oversized, "size", { value: 31 * 1024 * 1024 });
+
     const errResult = await parseUploadedFile(oversized);
 
-    expect(errResult.ok).toBe(false);
+    expect(errResult.ok).toBeFalsy();
 
     if (errResult.ok) {
       return;
@@ -204,11 +221,7 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, sheet, "课表");
 
-    const buf = XLSX.write(wb, {
-      type: "array",
-      bookType: "xlsx",
-    }) as ArrayBuffer;
-
+    const buf = writeWorkbookBuffer(wb, "xlsx");
     const dataset = parseWorkbookToDataset(XLSX, buf, "phantom-dash-zero.xlsx");
     const names = dataset.classes.map((c) => c.name);
 
@@ -280,11 +293,7 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, sheet, "Sheet1");
 
-    const buf = XLSX.write(wb, {
-      type: "array",
-      bookType: "xlsx",
-    }) as ArrayBuffer;
-
+    const buf = writeWorkbookBuffer(wb, "xlsx");
     const dataset = parseWorkbookToDataset(XLSX, buf, "262学期课表v4.xls");
 
     expect(dataset.schedule).toHaveLength(3);

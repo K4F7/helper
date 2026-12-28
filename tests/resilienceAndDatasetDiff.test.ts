@@ -11,10 +11,10 @@ import {
   shouldAutoReloadForPreloadError,
 } from "@/services/preloadRecovery";
 
-function makeRow(
+const makeRow = (
   overrides: Partial<ScheduleRow> & { id: string; offerKey: string }
-): ScheduleRow {
-  return {
+) =>
+  ({
     id: overrides.id,
     offerKey: overrides.offerKey,
     code: overrides.code ?? "10001",
@@ -34,36 +34,94 @@ function makeRow(
     place: overrides.place ?? "蛟南区0101",
     campus: overrides.campus ?? "蛟桥校区",
     adminClass: overrides.adminClass,
-  };
-}
+  }) satisfies ScheduleRow;
 
-function makeDataset(
-  rows: ScheduleRow[],
-  classNames = ["24会计1"]
-): CourseDataset {
-  return {
+const makeDataset = (rows: ScheduleRow[], classNames = ["24会计1"]) =>
+  ({
     blocks: ["科学技术"],
     classes: classNames.map((name) => ({ name, count: 1 })),
     schedule: rows,
     generalCourses: [],
-  };
-}
+  }) satisfies CourseDataset;
+
+const buildRevisionDiff = () => {
+  const prev = makeDataset([
+    makeRow({
+      id: "1",
+      offerKey: "keep",
+      code: "10001",
+      classCode: "001",
+      name: "保留课",
+    }),
+    makeRow({
+      id: "2",
+      offerKey: "drop",
+      code: "10002",
+      classCode: "001",
+      name: "停开课",
+    }),
+    makeRow({
+      id: "3",
+      offerKey: "move",
+      code: "10003",
+      classCode: "002",
+      name: "调课课程",
+      weekday: 1,
+      start: 3,
+      end: 4,
+      teacher: "旧老师",
+    }),
+  ]);
+
+  const next = makeDataset(
+    [
+      makeRow({
+        id: "1",
+        offerKey: "keep",
+        code: "10001",
+        classCode: "001",
+        name: "保留课",
+      }),
+      makeRow({
+        id: "3",
+        offerKey: "move",
+        code: "10003",
+        classCode: "002",
+        name: "调课课程",
+        weekday: 4,
+        start: 5,
+        end: 6,
+        teacher: "新老师",
+      }),
+      makeRow({
+        id: "4",
+        offerKey: "add",
+        code: "10004",
+        classCode: "001",
+        name: "新增课",
+      }),
+    ],
+    ["24会计1", "24会计2"]
+  );
+
+  return diffCourseDatasets(prev, next);
+};
 
 describe("vite:preloadError auto-reload cooldown guard", () => {
   it("allows reload on first error or after cooldown, and blocks rapid reload loops", () => {
     const now = 100_000;
 
-    expect(shouldAutoReloadForPreloadError(null, now)).toBe(true);
-    expect(shouldAutoReloadForPreloadError("invalid", now)).toBe(true);
-    expect(shouldAutoReloadForPreloadError(String(now - 3000), now)).toBe(
-      false
-    );
+    expect(shouldAutoReloadForPreloadError(null, now)).toBeTruthy();
+    expect(shouldAutoReloadForPreloadError("invalid", now)).toBeTruthy();
+    expect(
+      shouldAutoReloadForPreloadError(String(now - 3000), now)
+    ).toBeFalsy();
     expect(
       shouldAutoReloadForPreloadError(
         String(now - PRELOAD_RELOAD_COOLDOWN_MS - 1),
         now
       )
-    ).toBe(true);
+    ).toBeTruthy();
   });
 });
 
@@ -97,83 +155,28 @@ describe("AppErrorBoundary emergency localStorage rescue extractor", () => {
 });
 
 describe("Course dataset diff analyzer for schedule revisions", () => {
-  it("identifies added, cancelled, and rescheduled/modified offerings accurately", () => {
-    const prev = makeDataset([
-      makeRow({
-        id: "1",
-        offerKey: "keep",
-        code: "10001",
-        classCode: "001",
-        name: "保留课",
-      }),
-      makeRow({
-        id: "2",
-        offerKey: "drop",
-        code: "10002",
-        classCode: "001",
-        name: "停开课",
-      }),
-      makeRow({
-        id: "3",
-        offerKey: "move",
-        code: "10003",
-        classCode: "002",
-        name: "调课课程",
-        weekday: 1,
-        start: 3,
-        end: 4,
-        teacher: "旧老师",
-      }),
+  it("identifies added, removed, and modified offering keys", () => {
+    const diff = buildRevisionDiff();
+
+    expect(diff.addedOfferings.map((o) => o.offerKey)).toStrictEqual(["add"]);
+    expect(diff.removedOfferings.map((o) => o.offerKey)).toStrictEqual([
+      "drop",
     ]);
-
-    const next = makeDataset(
-      [
-        makeRow({
-          id: "1",
-          offerKey: "keep",
-          code: "10001",
-          classCode: "001",
-          name: "保留课",
-        }),
-        makeRow({
-          id: "3",
-          offerKey: "move",
-          code: "10003",
-          classCode: "002",
-          name: "调课课程",
-          weekday: 4,
-          start: 5,
-          end: 6,
-          teacher: "新老师",
-        }),
-        makeRow({
-          id: "4",
-          offerKey: "add",
-          code: "10004",
-          classCode: "001",
-          name: "新增课",
-        }),
-      ],
-      ["24会计1", "24会计2"]
-    );
-
-    const diff = diffCourseDatasets(prev, next);
-
-    expect(diff.addedOfferings.map((o) => o.offerKey)).toEqual(["add"]);
-    expect(diff.removedOfferings.map((o) => o.offerKey)).toEqual(["drop"]);
     expect(diff.modifiedOfferings).toHaveLength(1);
     expect(diff.modifiedOfferings[0].offerKey).toBe("move");
-    expect(diff.modifiedOfferings[0].changes.join(" ")).toContain(
-      "周一[3-4节]"
-    );
-    expect(diff.modifiedOfferings[0].changes.join(" ")).toContain(
-      "周四[5-6节]"
-    );
-    expect(diff.modifiedOfferings[0].changes.join(" ")).toContain(
-      "旧老师 → 新老师"
-    );
+  });
 
-    const formatted = formatDatasetDiffReport(diff);
+  it("describes schedule and teacher changes on modified offerings", () => {
+    const diff = buildRevisionDiff();
+    const changeText = diff.modifiedOfferings[0].changes.join(" ");
+
+    expect(changeText).toContain("周一[3-4节]");
+    expect(changeText).toContain("周四[5-6节]");
+    expect(changeText).toContain("旧老师 → 新老师");
+  });
+
+  it("formats added, removed, and modified counts in the diff report", () => {
+    const formatted = formatDatasetDiffReport(buildRevisionDiff());
 
     expect(formatted).toContain("[-] 停开/移除教学班 (1)");
     expect(formatted).toContain("[+] 新增教学班 (1)");

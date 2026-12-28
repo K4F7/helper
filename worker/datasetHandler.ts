@@ -1,6 +1,6 @@
 import { jsonResponse } from "./syncHandler";
 
-const DATASET_PATH_RE = /^\/(courses-[a-zA-Z0-9._-]+\.json)$/;
+const DATASET_PATH_RE = /^\/(?<key>courses-[a-zA-Z0-9._-]+\.json)$/u;
 
 const DATASET_CACHE_CONTROL = "public, max-age=0, must-revalidate";
 
@@ -18,8 +18,8 @@ export interface StaticAssetsFetcher {
   fetch: (input: Request) => Promise<Response>;
 }
 
-function etagMatches(ifNoneMatch: string | null, httpEtag: string): boolean {
-  if (!ifNoneMatch) {
+const etagMatches = (ifNoneMatch: string | null, httpEtag: string) => {
+  if (ifNoneMatch === null || ifNoneMatch.length === 0) {
     return false;
   }
 
@@ -36,33 +36,52 @@ function etagMatches(ifNoneMatch: string | null, httpEtag: string): boolean {
       (tag) =>
         tag === httpEtag || tag === `W/${httpEtag}` || `W/${tag}` === httpEtag
     );
-}
+};
 
-export function matchDatasetKey(pathname: string): string | null {
+export const matchDatasetKey = (pathname: string) => {
   const match = DATASET_PATH_RE.exec(pathname);
+  const key = match?.groups?.key;
 
-  if (!match) {
-    return null;
-  }
-
-  const key = match[1];
-
-  if (key.includes("..")) {
+  if (key === undefined || key.includes("..")) {
     return null;
   }
 
   return key;
-}
+};
 
-export async function handleDatasetRequest(
+const resolveAssetFallback = async (
+  request: Request,
+  assets?: StaticAssetsFetcher
+) => {
+  if (!assets) {
+    return jsonResponse({ ok: false, error: "not_found" }, 404);
+  }
+
+  const fallback = await assets.fetch(request);
+
+  const contentType = (
+    fallback.headers.get("content-type") ?? ""
+  ).toLowerCase();
+
+  if (
+    (fallback.ok || fallback.status === 304) &&
+    !contentType.includes("text/html")
+  ) {
+    return fallback;
+  }
+
+  return jsonResponse({ ok: false, error: "not_found" }, 404);
+};
+
+export const handleDatasetRequest = async (
   request: Request,
   bucket: DatasetR2Bucket,
   assets?: StaticAssetsFetcher
-): Promise<Response> {
+) => {
   const url = new URL(request.url);
   const key = matchDatasetKey(url.pathname);
 
-  if (!key) {
+  if (key === null) {
     return jsonResponse({ ok: false, error: "not_found" }, 404);
   }
 
@@ -74,70 +93,44 @@ export async function handleDatasetRequest(
 
   const isHead = request.method === "HEAD";
   const ifNoneMatch = request.headers.get("if-none-match");
+  const hasIfNoneMatch = ifNoneMatch !== null && ifNoneMatch.length > 0;
 
-  // Check metadata first on HEAD or conditional GET to avoid opening an unused R2 body stream
-  if (isHead || ifNoneMatch) {
+  if (isHead || hasIfNoneMatch) {
     const meta = await bucket.head(key);
 
-    if (meta) {
-      const revalidateHeaders: Record<string, string> = {
-        "Cache-Control": DATASET_CACHE_CONTROL,
-        ETag: meta.httpEtag,
-      };
+    if (!meta) {
+      const response = await resolveAssetFallback(request, assets);
 
-      if (etagMatches(ifNoneMatch, meta.httpEtag)) {
-        return new Response(null, { status: 304, headers: revalidateHeaders });
-      }
+      return response;
+    }
 
-      if (isHead) {
-        return new Response(null, {
-          status: 200,
-          headers: {
-            ...revalidateHeaders,
-            "Content-Type": "application/json; charset=utf-8",
-            "X-Content-Type-Options": "nosniff",
-          },
-        });
-      }
-    } else if (assets) {
-      const fallback = await assets.fetch(request);
+    const revalidateHeaders = {
+      "Cache-Control": DATASET_CACHE_CONTROL,
+      ETag: meta.httpEtag,
+    };
 
-      const contentType = (
-        fallback.headers.get("content-type") || ""
-      ).toLowerCase();
+    if (etagMatches(ifNoneMatch, meta.httpEtag)) {
+      return new Response(null, { status: 304, headers: revalidateHeaders });
+    }
 
-      if (
-        (fallback.ok || fallback.status === 304) &&
-        !contentType.includes("text/html")
-      ) {
-        return fallback;
-      }
-
-      return jsonResponse({ ok: false, error: "not_found" }, 404);
-    } else {
-      return jsonResponse({ ok: false, error: "not_found" }, 404);
+    if (isHead) {
+      return new Response(null, {
+        status: 200,
+        headers: {
+          ...revalidateHeaders,
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
     }
   }
 
   const obj = await bucket.get(key);
 
   if (!obj) {
-    if (assets) {
-      const fallback = await assets.fetch(request);
+    const response = await resolveAssetFallback(request, assets);
 
-      const contentType = (
-        fallback.headers.get("content-type") || ""
-      ).toLowerCase();
-
-      if (
-        (fallback.ok || fallback.status === 304) &&
-        !contentType.includes("text/html")
-      ) {
-        return fallback;
-      }
-    }
-
-    return jsonResponse({ ok: false, error: "not_found" }, 404);
+    return response;
   }
 
   if (etagMatches(ifNoneMatch, obj.httpEtag)) {
@@ -161,4 +154,4 @@ export async function handleDatasetRequest(
       "X-Content-Type-Options": "nosniff",
     },
   });
-}
+};

@@ -43,39 +43,45 @@ export interface FeedbackHandlerOptions {
   readonly now?: () => number;
 }
 
-function categoryLabelOf(category: FeedbackCategory): string {
-  return (
-    FEEDBACK_CATEGORY_OPTIONS.find((item) => item.value === category)?.label ??
-    category
-  );
-}
+const categoryLabelOf = (category: FeedbackCategory) =>
+  FEEDBACK_CATEGORY_OPTIONS.find((item) => item.value === category)?.label ??
+  category;
 
-export function formatFeedbackNotificationText(
+export const formatFeedbackNotificationText = (
   record: StoredFeedbackRecord
-): string {
+) => {
   const lines: string[] = [
     `【课表助手反馈】${categoryLabelOf(record.category)}`,
     record.message,
   ];
 
-  if (record.contact) {
+  if (record.contact !== undefined && record.contact.length > 0) {
     lines.push(`联系方式：${record.contact}`);
   }
 
-  if (record.context) {
+  if (record.context !== undefined) {
     const ctxParts: string[] = [];
 
-    if (record.context.currentClass) {
+    if (
+      record.context.currentClass !== undefined &&
+      record.context.currentClass.length > 0
+    ) {
       ctxParts.push(record.context.currentClass);
-    } else if (record.context.grade) {
+    } else if (
+      record.context.grade !== undefined &&
+      record.context.grade.length > 0
+    ) {
       ctxParts.push(`${record.context.grade}级`);
     }
 
-    if (record.context.campus) {
+    if (
+      record.context.campus !== undefined &&
+      record.context.campus.length > 0
+    ) {
       ctxParts.push(record.context.campus);
     }
 
-    if (record.context.activeTab) {
+    if (record.context.activeTab !== undefined) {
       ctxParts.push(`Tab:${record.context.activeTab}`);
     }
 
@@ -85,9 +91,12 @@ export function formatFeedbackNotificationText(
       );
     }
 
-    if (record.context.viewport) {
+    if (
+      record.context.viewport !== undefined &&
+      record.context.viewport.length > 0
+    ) {
       ctxParts.push(
-        `${record.context.viewport}${record.context.touch ? "(触屏)" : ""}`
+        `${record.context.viewport}${record.context.touch === true ? "(触屏)" : ""}`
       );
     }
 
@@ -96,14 +105,17 @@ export function formatFeedbackNotificationText(
     }
   }
 
-  if (record.posthogSessionId) {
+  if (
+    record.posthogSessionId !== undefined &&
+    record.posthogSessionId.length > 0
+  ) {
     lines.push(
       `录屏回放：${POSTHOG_REPLAY_BASE_URL}${record.posthogSessionId}`
     );
   }
 
   return lines.join("\n");
-}
+};
 
 export type WebhookPayload =
   | { readonly msg_type: "text"; readonly content: { readonly text: string } }
@@ -114,10 +126,10 @@ export type WebhookPayload =
   | { readonly content: string }
   | { readonly text: string; readonly feedback: StoredFeedbackRecord };
 
-export function buildWebhookPayload(
+export const buildWebhookPayload = (
   webhookUrl: string,
   record: StoredFeedbackRecord
-): WebhookPayload {
+) => {
   const text = formatFeedbackNotificationText(record);
 
   const host = (() => {
@@ -129,25 +141,28 @@ export function buildWebhookPayload(
   })();
 
   if (host.includes("feishu.cn") || host.includes("larksuite.com")) {
-    return { msg_type: "text", content: { text } };
+    return { msg_type: "text", content: { text } } satisfies WebhookPayload;
   }
 
   if (host.includes("qyapi.weixin.qq.com") || host.includes("dingtalk.com")) {
-    return { msgtype: "text", text: { content: text } };
+    return {
+      msgtype: "text",
+      text: { content: text },
+    } satisfies WebhookPayload;
   }
 
   if (host.includes("discord.com") || host.includes("discordapp.com")) {
-    return { content: text };
+    return { content: text } satisfies WebhookPayload;
   }
 
-  return { text, feedback: record };
-}
+  return { text, feedback: record } satisfies WebhookPayload;
+};
 
-async function dispatchFeedbackWebhook(
+const dispatchFeedbackWebhook = async (
   webhookUrl: string,
   record: StoredFeedbackRecord,
   fetchImpl: typeof fetch
-): Promise<void> {
+) => {
   try {
     const response = await fetchImpl(webhookUrl, {
       method: "POST",
@@ -173,14 +188,64 @@ async function dispatchFeedbackWebhook(
       })
     );
   }
+};
+
+interface MutableFeedbackRecord {
+  version: 1;
+  id: string;
+  createdAt: string;
+  category: FeedbackCategory;
+  message: string;
+  contact?: string;
+  posthogSessionId?: string;
+  posthogDistinctId?: string;
+  context?: StoredFeedbackRecord["context"];
 }
 
-export async function handleFeedbackRequest(
+const buildStoredFeedbackRecord = (
+  data: ReturnType<typeof FeedbackSubmissionSchema.parse>,
+  trimmedMessage: string,
+  timestamp: number
+) => {
+  const rawContact = data.contact?.trim();
+  const id = crypto.randomUUID();
+
+  const record: MutableFeedbackRecord = {
+    version: 1,
+    id,
+    createdAt: new Date(timestamp).toISOString(),
+    category: data.category,
+    message: trimmedMessage,
+  };
+
+  if (rawContact !== undefined && rawContact.length > 0) {
+    record.contact = rawContact;
+  }
+
+  if (data.posthogSessionId !== undefined && data.posthogSessionId.length > 0) {
+    record.posthogSessionId = data.posthogSessionId;
+  }
+
+  if (
+    data.posthogDistinctId !== undefined &&
+    data.posthogDistinctId.length > 0
+  ) {
+    record.posthogDistinctId = data.posthogDistinctId;
+  }
+
+  if (data.context !== undefined) {
+    record.context = data.context;
+  }
+
+  return record satisfies StoredFeedbackRecord;
+};
+
+export const handleFeedbackRequest = async (
   request: Request,
   kv: FeedbackKvStore,
   ipLimiter: RateLimiterBinding,
   options: FeedbackHandlerOptions = {}
-): Promise<Response> {
+) => {
   const url = new URL(request.url);
 
   if (url.pathname !== FEEDBACK_PATH) {
@@ -230,27 +295,15 @@ export async function handleFeedbackRequest(
     return jsonResponse({ ok: false, error: "message_too_short" }, 400);
   }
 
-  const trimmedContact = validated.data.contact?.trim() || undefined;
   const timestamp = (options.now ?? Date.now)();
-  const id = crypto.randomUUID();
 
-  const record: StoredFeedbackRecord = {
-    version: 1,
-    id,
-    createdAt: new Date(timestamp).toISOString(),
-    category: validated.data.category,
-    message: trimmedMessage,
-    ...(trimmedContact ? { contact: trimmedContact } : {}),
-    ...(validated.data.posthogSessionId
-      ? { posthogSessionId: validated.data.posthogSessionId }
-      : {}),
-    ...(validated.data.posthogDistinctId
-      ? { posthogDistinctId: validated.data.posthogDistinctId }
-      : {}),
-    ...(validated.data.context ? { context: validated.data.context } : {}),
-  };
+  const record = buildStoredFeedbackRecord(
+    validated.data,
+    trimmedMessage,
+    timestamp
+  );
 
-  const kvKey = `${FEEDBACK_KV_PREFIX}${String(timestamp).padStart(13, "0")}:${id}`;
+  const kvKey = `${FEEDBACK_KV_PREFIX}${String(timestamp).padStart(13, "0")}:${record.id}`;
   await kv.put(kvKey, JSON.stringify(record), {
     expirationTtl: FEEDBACK_TTL_SECONDS,
   });
@@ -261,7 +314,7 @@ export async function handleFeedbackRequest(
       id: record.id,
       category: record.category,
       message: record.message,
-      hasContact: Boolean(record.contact),
+      hasContact: record.contact !== undefined,
       posthogSessionId: record.posthogSessionId ?? null,
       context: record.context ?? null,
     })
@@ -269,7 +322,7 @@ export async function handleFeedbackRequest(
 
   const webhookUrl = options.webhookUrl?.trim();
 
-  if (webhookUrl) {
+  if (webhookUrl !== undefined && webhookUrl.length > 0) {
     const task = dispatchFeedbackWebhook(
       webhookUrl,
       record,
@@ -284,4 +337,4 @@ export async function handleFeedbackRequest(
   }
 
   return jsonResponse({ ok: true, id: record.id }, 200);
-}
+};

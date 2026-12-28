@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -6,6 +6,7 @@ import {
   buildSyncShareText,
   consumeSyncTokenFromLocationHash,
   copyTextToClipboard,
+  extractSyncTokenFromHash,
   fetchRemoteRecord,
   generateSyncToken,
   hashSyncToken,
@@ -18,7 +19,7 @@ import {
 import type {
   CloudSyncController,
   CloudSyncStatus,
-  StoredSyncMeta,
+  PullResult,
 } from "@/services/cloudSync";
 import type { SyncEnvelope } from "@/services/syncSchema";
 
@@ -26,34 +27,133 @@ import { useCourseZustandStore } from "./useCourseStore";
 
 type PushOutcome = "ok" | "conflict" | "aborted" | "error";
 
-export function useCloudSync(datasetLoading: boolean): CloudSyncController {
-  const initialStored = useRef<StoredSyncMeta | null | undefined>(undefined);
+interface PushOptions {
+  readonly keepalive?: boolean;
+  readonly silent?: boolean;
+  readonly forceTimestamp?: boolean;
+}
 
-  if (initialStored.current === undefined) {
-    initialStored.current = readStoredSyncMeta();
-  }
+const computeSyncUpdatedAt = (
+  localUpdatedAt: number,
+  forceTimestamp: boolean
+) =>
+  localUpdatedAt > 0 && !forceTimestamp
+    ? localUpdatedAt
+    : Math.max(Date.now(), localUpdatedAt + 1);
 
-  const pendingHashTokenRef = useRef<string | null | undefined>(undefined);
+const buildStoreSyncEnvelope = (forceTimestamp: boolean) => {
+  const store = useCourseZustandStore.getState();
+  const updatedAt = computeSyncUpdatedAt(store.localUpdatedAt, forceTimestamp);
 
-  if (pendingHashTokenRef.current === undefined) {
-    pendingHashTokenRef.current = consumeSyncTokenFromLocationHash();
-  }
+  return {
+    pushedMutationSeq: store._localMutationSeq,
+    envelope: buildSyncEnvelope(store.state, store.includeOverflow, updatedAt),
+  };
+};
+
+const setupTokenSyncListeners = (
+  token: string,
+  tokenRef: { readonly current: string | null },
+  hashCacheRef: { readonly current: { token: string; hash: string } | null },
+  lastSyncedAtRef: { readonly current: number | null },
+  pendingPushRef: { current: boolean },
+  clearPushTimer: () => void,
+  resolveKeyHash: (rawToken: string) => Promise<string>,
+  schedulePush: (rawToken: string, delayMs: number, silent: boolean) => void,
+  pushCurrentStore: (
+    rawToken: string,
+    options?: PushOptions
+  ) => Promise<PushOutcome>
+) => {
+  void resolveKeyHash(token);
+  let lastMutationSeq = useCourseZustandStore.getState()._localMutationSeq;
+
+  const unsubscribe = useCourseZustandStore.subscribe((store) => {
+    if (store._localMutationSeq === lastMutationSeq) {
+      return;
+    }
+
+    lastMutationSeq = store._localMutationSeq;
+    const activeToken = tokenRef.current;
+
+    if (activeToken !== null) {
+      schedulePush(activeToken, SYNC_DEBOUNCE_MS, false);
+    }
+  });
+
+  const flushPending = () => {
+    const activeToken = tokenRef.current;
+
+    if (!pendingPushRef.current || activeToken === null) {
+      return;
+    }
+
+    pendingPushRef.current = false;
+    clearPushTimer();
+
+    const cachedHash =
+      hashCacheRef.current?.token === activeToken
+        ? hashCacheRef.current.hash
+        : null;
+
+    if (cachedHash === null) {
+      void pushCurrentStore(activeToken, { keepalive: true, silent: true });
+    } else {
+      const { envelope } = buildStoreSyncEnvelope(false);
+
+      void putRemoteRecord(
+        cachedHash,
+        envelope,
+        lastSyncedAtRef.current ?? 0,
+        true
+      );
+    }
+  };
+
+  const onVisibility = () => {
+    if (document.visibilityState === "hidden") {
+      flushPending();
+    }
+  };
+
+  document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("pagehide", flushPending);
+
+  return () => {
+    unsubscribe();
+    document.removeEventListener("visibilitychange", onVisibility);
+    window.removeEventListener("pagehide", flushPending);
+    clearPushTimer();
+  };
+};
+
+export const useCloudSync = (datasetLoading: boolean) => {
+  const initialBoot = useMemo(
+    () => ({
+      hashToken:
+        typeof window === "undefined"
+          ? null
+          : extractSyncTokenFromHash(window.location.hash),
+      stored: readStoredSyncMeta(),
+    }),
+    []
+  );
 
   const [token, setToken] = useState<string | null>(
-    () => pendingHashTokenRef.current ?? initialStored.current?.token ?? null
+    () => initialBoot.hashToken ?? initialBoot.stored?.token ?? null
   );
 
   const [status, setStatus] = useState<CloudSyncStatus>(() =>
-    token ? "synced" : "idle"
+    token === null ? "idle" : "synced"
   );
 
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const tokenRef = useRef<string | null>(token);
-  tokenRef.current = token;
+  const pendingHashTokenRef = useRef<string | null>(initialBoot.hashToken);
 
   const lastSyncedAtRef = useRef<number | null>(
-    initialStored.current?.lastSyncedAt ?? null
+    initialBoot.stored?.lastSyncedAt ?? null
   );
 
   const hashCacheRef = useRef<{ token: string; hash: string } | null>(null);
@@ -63,19 +163,46 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
   const initialSyncedRef = useRef(false);
   const opSeqRef = useRef(0);
 
-  const resolveKeyHash = useCallback(
-    async (rawToken: string): Promise<string> => {
-      if (hashCacheRef.current?.token === rawToken) {
-        return hashCacheRef.current.hash;
-      }
+  const pushCurrentStoreRef = useRef<
+    ((rawToken: string, options?: PushOptions) => Promise<PushOutcome>) | null
+  >(null);
 
-      const hash = await hashSyncToken(rawToken);
-      hashCacheRef.current = { token: rawToken, hash };
+  useEffect(() => {
+    tokenRef.current = token;
+  }, [token]);
 
-      return hash;
+  const clearPushTimer = useCallback(() => {
+    if (pushTimerRef.current !== null) {
+      window.clearTimeout(pushTimerRef.current);
+      pushTimerRef.current = null;
+    }
+  }, []);
+
+  const schedulePush = useCallback(
+    (rawToken: string, delayMs: number, silent: boolean) => {
+      pendingPushRef.current = true;
+      clearPushTimer();
+      pushTimerRef.current = window.setTimeout(() => {
+        pushTimerRef.current = null;
+
+        if (tokenRef.current === rawToken && pendingPushRef.current) {
+          void pushCurrentStoreRef.current?.(rawToken, { silent });
+        }
+      }, delayMs);
     },
-    []
+    [clearPushTimer]
   );
+
+  const resolveKeyHash = useCallback(async (rawToken: string) => {
+    if (hashCacheRef.current?.token === rawToken) {
+      return hashCacheRef.current.hash;
+    }
+
+    const hash = await hashSyncToken(rawToken);
+    hashCacheRef.current = { token: rawToken, hash };
+
+    return hash;
+  }, []);
 
   const persistMeta = useCallback(
     (rawToken: string, syncedAt: number | null) => {
@@ -101,36 +228,58 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
     []
   );
 
-  const pushCurrentStore = useCallback(
+  const handlePushConflict = useCallback(
     async (
       rawToken: string,
-      options?: {
-        keepalive?: boolean;
-        silent?: boolean;
-        forceTimestamp?: boolean;
-      }
-    ): Promise<PushOutcome> => {
-      const seq = ++opSeqRef.current;
+      seq: number,
+      record: SyncEnvelope,
+      hadConcurrentEdit: boolean,
+      silent: boolean
+    ) => {
+      if (hadConcurrentEdit) {
+        persistMeta(rawToken, record.updatedAt);
+        pendingPushRef.current = true;
 
-      if (!options?.keepalive) {
+        return "conflict" satisfies PushOutcome;
+      }
+
+      pendingPushRef.current = false;
+      await applyCloudRecordWithDataset(record);
+
+      if (tokenRef.current !== rawToken || seq !== opSeqRef.current) {
+        return "aborted" satisfies PushOutcome;
+      }
+
+      persistMeta(rawToken, record.updatedAt);
+      setStatus("synced");
+      setSyncError(null);
+
+      if (!silent) {
+        toast("检测到其他设备有更新，已同步最新进度");
+      }
+
+      return "conflict" satisfies PushOutcome;
+    },
+    [applyCloudRecordWithDataset, persistMeta]
+  );
+
+  const pushCurrentStore = useCallback(
+    async (rawToken: string, options?: PushOptions) => {
+      opSeqRef.current += 1;
+      const seq = opSeqRef.current;
+      const keepalive = options?.keepalive === true;
+      const silent = options?.silent === true;
+      const forceTimestamp = options?.forceTimestamp === true;
+
+      if (!keepalive) {
         setStatus("syncing");
         setSyncError(null);
       }
 
       const keyHash = await resolveKeyHash(rawToken);
-      const store = useCourseZustandStore.getState();
-      const pushedMutationSeq = store._localMutationSeq;
 
-      const updatedAt =
-        store.localUpdatedAt > 0 && !options?.forceTimestamp
-          ? store.localUpdatedAt
-          : Math.max(Date.now(), store.localUpdatedAt + 1);
-
-      const envelope = buildSyncEnvelope(
-        store.state,
-        store.includeOverflow,
-        updatedAt
-      );
+      const { pushedMutationSeq, envelope } =
+        buildStoreSyncEnvelope(forceTimestamp);
 
       const expectedUpdatedAt = lastSyncedAtRef.current ?? 0;
 
@@ -138,11 +287,11 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
         keyHash,
         envelope,
         expectedUpdatedAt,
-        Boolean(options?.keepalive)
+        keepalive
       );
 
       if (tokenRef.current !== rawToken || seq !== opSeqRef.current) {
-        return "aborted";
+        return "aborted" satisfies PushOutcome;
       }
 
       const latestMutationSeq =
@@ -154,19 +303,7 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
         persistMeta(rawToken, result.updatedAt);
 
         if (hadConcurrentEdit) {
-          pendingPushRef.current = true;
-
-          if (pushTimerRef.current !== null) {
-            window.clearTimeout(pushTimerRef.current);
-          }
-
-          pushTimerRef.current = window.setTimeout(() => {
-            pushTimerRef.current = null;
-
-            if (tokenRef.current === rawToken && pendingPushRef.current) {
-              void pushCurrentStore(rawToken, { silent: false });
-            }
-          }, SYNC_DEBOUNCE_MS);
+          schedulePush(rawToken, SYNC_DEBOUNCE_MS, false);
         } else {
           useCourseZustandStore.getState().setLocalUpdatedAt(result.updatedAt);
           pendingPushRef.current = false;
@@ -174,66 +311,93 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
           setSyncError(null);
         }
 
-        return "ok";
+        return "ok" satisfies PushOutcome;
       }
 
       if (result.kind === "rate_limited") {
-        pendingPushRef.current = true;
         setStatus("error");
         setSyncError(result.message);
+        schedulePush(rawToken, result.retryAfterMs, true);
 
-        if (pushTimerRef.current !== null) {
-          window.clearTimeout(pushTimerRef.current);
-        }
-
-        pushTimerRef.current = window.setTimeout(() => {
-          pushTimerRef.current = null;
-
-          if (tokenRef.current === rawToken && pendingPushRef.current) {
-            void pushCurrentStore(rawToken, { silent: true });
-          }
-        }, result.retryAfterMs);
-
-        return "error";
+        return "error" satisfies PushOutcome;
       }
 
       if (result.kind === "conflict") {
-        if (hadConcurrentEdit) {
-          persistMeta(rawToken, result.record.updatedAt);
-          pendingPushRef.current = true;
+        const outcome = await handlePushConflict(
+          rawToken,
+          seq,
+          result.record,
+          hadConcurrentEdit,
+          silent
+        );
 
-          return "conflict";
-        }
-
-        pendingPushRef.current = false;
-        await applyCloudRecordWithDataset(result.record);
-
-        if (tokenRef.current !== rawToken || seq !== opSeqRef.current) {
-          return "aborted";
-        }
-
-        persistMeta(rawToken, result.record.updatedAt);
-        setStatus("synced");
-        setSyncError(null);
-
-        if (!options?.silent) {
-          toast("检测到其他设备有更新，已同步最新进度");
-        }
-
-        return "conflict";
+        return outcome;
       }
 
       setStatus("error");
       setSyncError(result.message);
 
-      return "error";
+      return "error" satisfies PushOutcome;
     },
-    [applyCloudRecordWithDataset, persistMeta, resolveKeyHash]
+    [handlePushConflict, persistMeta, resolveKeyHash, schedulePush]
+  );
+
+  useEffect(() => {
+    pushCurrentStoreRef.current = pushCurrentStore;
+  }, [pushCurrentStore]);
+
+  const applyPulledRecord = useCallback(
+    async (
+      rawToken: string,
+      seq: number,
+      pulled: Extract<PullResult, { kind: "ok" }>,
+      fromLink: boolean
+    ) => {
+      const store = useCourseZustandStore.getState();
+
+      const shouldApply =
+        fromLink ||
+        pulled.record.updatedAt > store.localUpdatedAt ||
+        !hasMeaningfulSyncData(store.state);
+
+      if (shouldApply) {
+        await applyCloudRecordWithDataset(pulled.record);
+
+        if (tokenRef.current !== rawToken || seq !== opSeqRef.current) {
+          return;
+        }
+
+        persistMeta(rawToken, pulled.record.updatedAt);
+        setStatus("synced");
+
+        if (fromLink) {
+          toast.success("已恢复云端课表与已修进度");
+        } else if (pulled.record.updatedAt > store.localUpdatedAt) {
+          toast("已同步云端最新进度");
+        }
+
+        return;
+      }
+
+      persistMeta(rawToken, pulled.record.updatedAt);
+
+      if (store.localUpdatedAt > pulled.record.updatedAt) {
+        await pushCurrentStore(rawToken, { silent: true });
+
+        return;
+      }
+
+      setStatus("synced");
+    },
+    [applyCloudRecordWithDataset, persistMeta, pushCurrentStore]
   );
 
   const reconcileWithCloud = useCallback(
     async (rawToken: string, options?: { fromLink?: boolean }) => {
-      const seq = ++opSeqRef.current;
+      opSeqRef.current += 1;
+      const seq = opSeqRef.current;
+      const fromLink = options?.fromLink === true;
+
       setStatus("syncing");
       setSyncError(null);
       const keyHash = await resolveKeyHash(rawToken);
@@ -247,54 +411,21 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
         setStatus("error");
         setSyncError(pulled.message);
 
-        if (options?.fromLink) {
+        if (fromLink) {
           toast.error(pulled.message);
         }
 
         return;
       }
 
-      const store = useCourseZustandStore.getState();
-
       if (pulled.kind === "ok") {
-        const shouldApply =
-          Boolean(options?.fromLink) ||
-          pulled.record.updatedAt > store.localUpdatedAt ||
-          !hasMeaningfulSyncData(store.state);
-
-        if (shouldApply) {
-          await applyCloudRecordWithDataset(pulled.record);
-
-          if (tokenRef.current !== rawToken || seq !== opSeqRef.current) {
-            return;
-          }
-
-          persistMeta(rawToken, pulled.record.updatedAt);
-          setStatus("synced");
-
-          if (options?.fromLink) {
-            toast.success("已恢复云端课表与已修进度");
-          } else if (pulled.record.updatedAt > store.localUpdatedAt) {
-            toast("已同步云端最新进度");
-          }
-
-          return;
-        }
-
-        persistMeta(rawToken, pulled.record.updatedAt);
-
-        if (store.localUpdatedAt > pulled.record.updatedAt) {
-          await pushCurrentStore(rawToken, { silent: true });
-
-          return;
-        }
-
-        setStatus("synced");
+        await applyPulledRecord(rawToken, seq, pulled, fromLink);
 
         return;
       }
 
       lastSyncedAtRef.current = 0;
+      const store = useCourseZustandStore.getState();
 
       if (hasMeaningfulSyncData(store.state)) {
         const outcome = await pushCurrentStore(rawToken, {
@@ -302,19 +433,19 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
           forceTimestamp: true,
         });
 
-        if (outcome === "ok" && options?.fromLink) {
+        if (outcome === "ok" && fromLink) {
           toast.success("已上传本机进度到云端");
         }
       } else {
         persistMeta(rawToken, null);
         setStatus("synced");
 
-        if (options?.fromLink) {
+        if (fromLink) {
           toast("已绑定云同步");
         }
       }
     },
-    [applyCloudRecordWithDataset, persistMeta, pushCurrentStore, resolveKeyHash]
+    [applyPulledRecord, persistMeta, pushCurrentStore, resolveKeyHash]
   );
 
   useEffect(() => {
@@ -327,7 +458,8 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
     const hashToken = pendingHashTokenRef.current;
     pendingHashTokenRef.current = null;
 
-    if (hashToken) {
+    if (hashToken !== null) {
+      consumeSyncTokenFromLocationHash();
       writeStoredSyncMeta({ token: hashToken, lastSyncedAt: null });
       tokenRef.current = hashToken;
       setToken(hashToken);
@@ -336,7 +468,7 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
       return;
     }
 
-    if (tokenRef.current) {
+    if (tokenRef.current !== null) {
       void reconcileWithCloud(tokenRef.current);
     }
   }, [datasetLoading, reconcileWithCloud]);
@@ -345,7 +477,7 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
     const onHashChange = () => {
       const nextToken = consumeSyncTokenFromLocationHash();
 
-      if (!nextToken) {
+      if (nextToken === null) {
         return;
       }
 
@@ -355,116 +487,42 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
       lastSyncedAtRef.current = null;
       setToken(nextToken);
 
-      if (!datasetLoading) {
-        void reconcileWithCloud(nextToken, { fromLink: true });
-      } else {
+      if (datasetLoading) {
         pendingHashTokenRef.current = nextToken;
+      } else {
+        void reconcileWithCloud(nextToken, { fromLink: true });
       }
     };
 
     window.addEventListener("hashchange", onHashChange);
 
-    return () => window.removeEventListener("hashchange", onHashChange);
+    return () => {
+      window.removeEventListener("hashchange", onHashChange);
+    };
   }, [datasetLoading, reconcileWithCloud]);
 
   useEffect(() => {
     let cleanup: (() => void) | undefined;
 
-    if (token) {
-      void resolveKeyHash(token);
-      let lastMutationSeq = useCourseZustandStore.getState()._localMutationSeq;
-
-      const unsubscribe = useCourseZustandStore.subscribe((store) => {
-        if (store._localMutationSeq === lastMutationSeq) {
-          return;
-        }
-
-        lastMutationSeq = store._localMutationSeq;
-        pendingPushRef.current = true;
-
-        if (pushTimerRef.current !== null) {
-          window.clearTimeout(pushTimerRef.current);
-        }
-
-        pushTimerRef.current = window.setTimeout(() => {
-          pushTimerRef.current = null;
-
-          if (tokenRef.current && pendingPushRef.current) {
-            void pushCurrentStore(tokenRef.current, { silent: false });
-          }
-        }, SYNC_DEBOUNCE_MS);
-      });
-
-      const flushPending = () => {
-        const activeToken = tokenRef.current;
-
-        if (!pendingPushRef.current || !activeToken) {
-          return;
-        }
-
-        pendingPushRef.current = false;
-
-        if (pushTimerRef.current !== null) {
-          window.clearTimeout(pushTimerRef.current);
-          pushTimerRef.current = null;
-        }
-
-        const cachedHash =
-          hashCacheRef.current?.token === activeToken
-            ? hashCacheRef.current.hash
-            : null;
-
-        if (cachedHash) {
-          const store = useCourseZustandStore.getState();
-
-          const updatedAt =
-            store.localUpdatedAt > 0
-              ? store.localUpdatedAt
-              : Math.max(Date.now(), store.localUpdatedAt + 1);
-
-          const envelope = buildSyncEnvelope(
-            store.state,
-            store.includeOverflow,
-            updatedAt
-          );
-
-          void putRemoteRecord(
-            cachedHash,
-            envelope,
-            lastSyncedAtRef.current ?? 0,
-            true
-          );
-        } else {
-          void pushCurrentStore(activeToken, { keepalive: true, silent: true });
-        }
-      };
-
-      const onVisibility = () => {
-        if (document.visibilityState === "hidden") {
-          flushPending();
-        }
-      };
-
-      document.addEventListener("visibilitychange", onVisibility);
-      window.addEventListener("pagehide", flushPending);
-
-      cleanup = () => {
-        unsubscribe();
-        document.removeEventListener("visibilitychange", onVisibility);
-        window.removeEventListener("pagehide", flushPending);
-
-        if (pushTimerRef.current !== null) {
-          window.clearTimeout(pushTimerRef.current);
-          pushTimerRef.current = null;
-        }
-      };
+    if (token !== null) {
+      cleanup = setupTokenSyncListeners(
+        token,
+        tokenRef,
+        hashCacheRef,
+        lastSyncedAtRef,
+        pendingPushRef,
+        clearPushTimer,
+        resolveKeyHash,
+        schedulePush,
+        pushCurrentStore
+      );
     }
 
     return cleanup;
-  }, [pushCurrentStore, resolveKeyHash, token]);
+  }, [clearPushTimer, pushCurrentStore, resolveKeyHash, schedulePush, token]);
 
   const copyShareLink = useCallback(
-    async (rawToken: string, justEnabled: boolean): Promise<boolean> => {
+    async (rawToken: string, justEnabled: boolean) => {
       const copied = await copyTextToClipboard(
         buildSyncShareText(window.location.origin, rawToken)
       );
@@ -482,11 +540,52 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
     []
   );
 
-  const copyOrEnableLink = useCallback(async (): Promise<boolean> => {
+  const enableCloudSync = useCallback(async () => {
+    opSeqRef.current += 1;
+    const seq = opSeqRef.current;
+    setStatus("syncing");
+    setSyncError(null);
+
+    const newToken = generateSyncToken();
+    const keyHash = await resolveKeyHash(newToken);
+    const { envelope } = buildStoreSyncEnvelope(true);
+    const result = await putRemoteRecord(keyHash, envelope, 0);
+
+    if (seq !== opSeqRef.current) {
+      return false;
+    }
+
+    if (result.kind !== "ok") {
+      setStatus("error");
+      setSyncError(
+        result.kind === "error" || result.kind === "rate_limited"
+          ? result.message
+          : "开启云同步失败"
+      );
+      toast.error("开启云同步失败，请稍后重试");
+
+      return false;
+    }
+
+    tokenRef.current = newToken;
+    useCourseZustandStore.getState().setLocalUpdatedAt(result.updatedAt);
+    persistMeta(newToken, result.updatedAt);
+    setToken(newToken);
+    setStatus("synced");
+    setSyncError(null);
+
+    const copied = await copyShareLink(newToken, true);
+
+    return copied;
+  }, [copyShareLink, persistMeta, resolveKeyHash]);
+
+  const copyOrEnableLink = useCallback(async () => {
     const existingToken = tokenRef.current;
 
-    if (existingToken) {
-      return await copyShareLink(existingToken, false);
+    if (existingToken !== null) {
+      const copied = await copyShareLink(existingToken, false);
+
+      return copied;
     }
 
     if (enablingRef.current) {
@@ -494,57 +593,22 @@ export function useCloudSync(datasetLoading: boolean): CloudSyncController {
     }
 
     enablingRef.current = true;
-    const seq = ++opSeqRef.current;
-    setStatus("syncing");
-    setSyncError(null);
 
     try {
-      const newToken = generateSyncToken();
-      const keyHash = await resolveKeyHash(newToken);
-      const store = useCourseZustandStore.getState();
-      const updatedAt = Math.max(Date.now(), store.localUpdatedAt + 1);
-
-      const envelope = buildSyncEnvelope(
-        store.state,
-        store.includeOverflow,
-        updatedAt
-      );
-
-      const result = await putRemoteRecord(keyHash, envelope, 0);
-
-      if (seq !== opSeqRef.current) {
-        return false;
-      }
-
-      if (result.kind !== "ok") {
-        setStatus("error");
-        setSyncError(
-          result.kind === "error" || result.kind === "rate_limited"
-            ? result.message
-            : "开启云同步失败"
-        );
-        toast.error("开启云同步失败，请稍后重试");
-
-        return false;
-      }
-
-      tokenRef.current = newToken;
-      useCourseZustandStore.getState().setLocalUpdatedAt(result.updatedAt);
-      persistMeta(newToken, result.updatedAt);
-      setToken(newToken);
-      setStatus("synced");
-      setSyncError(null);
-
-      return await copyShareLink(newToken, true);
-    } finally {
+      const enabled = await enableCloudSync();
       enablingRef.current = false;
+
+      return enabled;
+    } catch (error) {
+      enablingRef.current = false;
+      throw error;
     }
-  }, [copyShareLink, persistMeta, resolveKeyHash]);
+  }, [copyShareLink, enableCloudSync]);
 
   return {
-    linked: Boolean(token),
+    linked: token !== null,
     status,
     syncError,
     copyOrEnableLink,
-  };
-}
+  } satisfies CloudSyncController;
+};

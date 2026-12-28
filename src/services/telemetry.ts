@@ -1,3 +1,5 @@
+import * as z from "zod/mini";
+
 export const POSTHOG_UI_HOST = "https://us.posthog.com";
 export const POSTHOG_PROXY_PATH = "/api/s";
 export const QUICK_REVERT_WINDOW_MS = 12_000;
@@ -32,6 +34,11 @@ export type TelemetryProperties = Record<
   string | number | boolean | null | undefined
 >;
 
+export interface TelemetrySessionMeta {
+  sessionId?: string;
+  distinctId?: string;
+}
+
 interface QueuedEvent {
   readonly event: TelemetryEventName;
   readonly properties?: TelemetryProperties;
@@ -44,13 +51,18 @@ interface RecentSelection {
 }
 
 interface TelemetryClient {
-  capture: (event: string, properties?: Record<string, unknown>) => void;
+  capture: (event: string, properties?: TelemetryProperties) => void;
   get_session_id?: () => string;
   get_distinct_id?: () => string;
 }
 
-const SYNC_HASH_SECRET_RE = /(#sync=)[^&\s#]+/gi;
-const LONG_DIGIT_RUN_RE = /\d{6,}/g;
+type WindowWithIdleCallback = Window & {
+  requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+};
+
+const SYNC_HASH_SECRET_RE = /(?<prefix>#sync=)[^&\s#]+/giu;
+const LONG_DIGIT_RUN_RE = /\d{6,}/gu;
+const StringValueSchema = z.string();
 
 let posthogInstance: TelemetryClient | null = null;
 let initStarted = false;
@@ -58,23 +70,23 @@ const pendingQueue: QueuedEvent[] = [];
 let lastSelection: RecentSelection | null = null;
 
 /** Scrub cloud-sync secret tokens (`#sync=<token>`) from any URL or free-form string. */
-export function redactSyncHash(input: string): string {
+export const redactSyncHash = (input: string) => {
   if (!input.includes("#sync=")) {
     return input;
   }
 
-  return input.replaceAll(SYNC_HASH_SECRET_RE, "$1[REDACTED]");
-}
+  return input.replaceAll(SYNC_HASH_SECRET_RE, "$<prefix>[REDACTED]");
+};
 
 /**
  * Mask personal identifiers (explicitly tagged inputs, sync tokens, or 6+ consecutive digits
  * such as student IDs / 10-digit campus cards / QQ / phone numbers) while preserving normal
  * course or major search terms in Session Replay.
  */
-export function maskSensitiveInput(
+export const maskSensitiveInput = (
   text: string,
   element?: Pick<HTMLElement, "dataset">
-): string {
+) => {
   if (!text) {
     return text;
   }
@@ -88,41 +100,43 @@ export function maskSensitiveInput(
   return withoutSync.replaceAll(LONG_DIGIT_RUN_RE, (digits) =>
     "*".repeat(digits.length)
   );
-}
+};
 
 /** Sanitize outgoing event properties so `#sync=` tokens and raw IPs never leave the browser. */
-export function sanitizeTelemetryProperties<T extends Record<string, unknown>>(
+export const sanitizeTelemetryProperties = <T extends object>(
   properties: T
-): T {
+) => {
   let mutated = false;
-  const copy: Record<string, unknown> = { ...properties };
+  const copy = { ...properties };
 
   if ("$ip" in copy) {
-    delete copy.$ip;
+    Reflect.deleteProperty(copy, "$ip");
     mutated = true;
   }
 
   for (const [key, value] of Object.entries(copy)) {
-    if (typeof value === "string" && value.includes("#sync=")) {
-      copy[key] = redactSyncHash(value);
+    const parsed = StringValueSchema.safeParse(value);
+
+    if (parsed.success && parsed.data.includes("#sync=")) {
+      Reflect.set(copy, key, redactSyncHash(parsed.data));
       mutated = true;
     }
   }
 
-  return mutated ? (copy as T) : properties;
-}
+  return mutated ? copy : properties;
+};
 
 /** Redact ID-like numbers and sync hashes from zero-result search queries before capture. */
-export function sanitizeSearchQueryForEvent(rawQuery: string): string {
+export const sanitizeSearchQueryForEvent = (rawQuery: string) => {
   const trimmed = rawQuery.trim().slice(0, 32);
 
   return maskSensitiveInput(trimmed);
-}
+};
 
-function resolvePosthogApiKey(): string | null {
+const resolvePosthogApiKey = () => {
   const raw = import.meta.env.VITE_POSTHOG_KEY?.trim();
 
-  if (!raw) {
+  if (raw === undefined || raw.length === 0) {
     return null;
   }
 
@@ -134,90 +148,89 @@ function resolvePosthogApiKey(): string | null {
   }
 
   return raw;
-}
+};
 
-function scheduleAfterPaint(task: () => void): void {
+const scheduleAfterPaint = (task: () => void) => {
   if (typeof window === "undefined") {
     return;
   }
 
-  const ric = (
-    window as Window & {
-      requestIdleCallback?: (
-        cb: () => void,
-        opts?: { timeout: number }
-      ) => number;
-    }
-  ).requestIdleCallback;
+  const idleWindow: WindowWithIdleCallback = window;
 
-  if (typeof ric === "function") {
-    ric(task, { timeout: 1500 });
-  } else {
+  if (idleWindow.requestIdleCallback === undefined) {
     window.setTimeout(task, 120);
+  } else {
+    idleWindow.requestIdleCallback(task, { timeout: 1500 });
   }
-}
+};
 
-export function initTelemetry(): void {
+const loadAndInitPosthog = async (apiKey: string) => {
+  try {
+    const { default: posthog } = await import("posthog-js");
+
+    posthog.init(apiKey, {
+      api_host: `${window.location.origin}${POSTHOG_PROXY_PATH}`,
+      ui_host: POSTHOG_UI_HOST,
+      persistence: "localStorage",
+      person_profiles: "identified_only",
+      autocapture: true,
+      capture_pageview: true,
+      capture_pageleave: true,
+      capture_heatmaps: true,
+      capture_dead_clicks: true,
+      disable_session_recording: false,
+      property_denylist: ["$ip"],
+      session_recording: {
+        maskAllInputs: false,
+        maskInputOptions: {
+          password: true,
+          email: true,
+        },
+        maskInputFn: (text, element) => maskSensitiveInput(text, element),
+      },
+      before_send: (event) => ({
+        ...event,
+        properties: sanitizeTelemetryProperties(event.properties),
+      }),
+      loaded: (client) => {
+        posthogInstance = client;
+
+        while (pendingQueue.length > 0) {
+          const item = pendingQueue.shift();
+
+          if (item) {
+            client.capture(item.event, item.properties);
+          }
+        }
+      },
+    });
+  } catch (error) {
+    console.debug("telemetry load skipped", error);
+  }
+};
+
+export const initTelemetry = () => {
   if (initStarted || typeof window === "undefined") {
     return;
   }
 
   const apiKey = resolvePosthogApiKey();
 
-  if (!apiKey) {
+  if (apiKey === null) {
     return;
   }
 
   initStarted = true;
 
   scheduleAfterPaint(() => {
-    void import("posthog-js")
-      .then(({ default: posthog }) => {
-        posthog.init(apiKey, {
-          api_host: `${window.location.origin}${POSTHOG_PROXY_PATH}`,
-          ui_host: POSTHOG_UI_HOST,
-          persistence: "localStorage",
-          person_profiles: "identified_only",
-          autocapture: true,
-          capture_pageview: true,
-          capture_pageleave: true,
-          capture_heatmaps: true,
-          capture_dead_clicks: true,
-          disable_session_recording: false,
-          property_denylist: ["$ip"],
-          session_recording: {
-            maskAllInputs: false,
-            maskInputOptions: {
-              password: true,
-              email: true,
-            },
-            maskInputFn: (text, element) => maskSensitiveInput(text, element),
-          },
-          sanitize_properties: (properties) =>
-            sanitizeTelemetryProperties(properties),
-          loaded: (client) => {
-            posthogInstance = client;
-
-            while (pendingQueue.length > 0) {
-              const item = pendingQueue.shift();
-
-              if (item) {
-                client.capture(item.event, item.properties);
-              }
-            }
-          },
-        });
-      })
-      .catch((error: unknown) => {
-        console.debug("telemetry load skipped", error);
-      });
+    void loadAndInitPosthog(apiKey);
   });
-}
+};
 
-export function trackEvent(
+export const trackEvent = (
   event: TelemetryEventName,
   properties?: TelemetryProperties
-): void {
+) => {
   if (typeof window === "undefined") {
     return;
   }
@@ -232,7 +245,7 @@ export function trackEvent(
     return;
   }
 
-  if (!resolvePosthogApiKey()) {
+  if (resolvePosthogApiKey() === null) {
     return;
   }
 
@@ -241,44 +254,48 @@ export function trackEvent(
   }
 
   pendingQueue.push({ event, properties: cleaned });
-}
+};
 
-export function trackFeatureUsed(
+export const trackFeatureUsed = (
   feature: TelemetryFeatureName,
   extra?: TelemetryProperties
-): void {
+) => {
   trackEvent("feature_used", { feature, ...extra });
-}
+};
 
-export function getTelemetrySessionMeta(): {
-  readonly sessionId?: string;
-  readonly distinctId?: string;
-} {
+export const getTelemetrySessionMeta = () => {
+  const meta: TelemetrySessionMeta = {};
+
   if (!posthogInstance) {
-    return {};
+    return meta;
   }
 
-  const sessionId = posthogInstance.get_session_id?.() || undefined;
-  const distinctId = posthogInstance.get_distinct_id?.() || undefined;
+  const rawSessionId = posthogInstance.get_session_id?.();
+  const rawDistinctId = posthogInstance.get_distinct_id?.();
 
-  return {
-    ...(sessionId ? { sessionId } : {}),
-    ...(distinctId ? { distinctId } : {}),
-  };
-}
+  if (rawSessionId !== undefined && rawSessionId.length > 0) {
+    meta.sessionId = rawSessionId;
+  }
 
-export function noteCourseSelection(
+  if (rawDistinctId !== undefined && rawDistinctId.length > 0) {
+    meta.distinctId = rawDistinctId;
+  }
+
+  return meta;
+};
+
+export const noteCourseSelection = (
   key: string,
   activeTab: string,
   now = Date.now()
-): void {
+) => {
   lastSelection = { key, activeTab, timestamp: now };
-}
+};
 
-export function checkCourseQuickRevert(
+export const checkCourseQuickRevert = (
   action: "undo" | "remove",
   options: { readonly targetKey?: string; readonly now?: number } = {}
-): boolean {
+) => {
   if (!lastSelection) {
     return false;
   }
@@ -288,14 +305,15 @@ export function checkCourseQuickRevert(
 
   const matchesTarget =
     action === "undo" ||
-    !options.targetKey ||
+    options.targetKey === undefined ||
+    options.targetKey.length === 0 ||
     options.targetKey === lastSelection.key;
 
   if (!matchesTarget || elapsedMs < 0 || elapsedMs > QUICK_REVERT_WINDOW_MS) {
     return false;
   }
 
-  const activeTab = lastSelection.activeTab;
+  const { activeTab } = lastSelection;
   lastSelection = null;
   trackEvent("course_quick_revert", {
     action,
@@ -304,9 +322,9 @@ export function checkCourseQuickRevert(
   });
 
   return true;
-}
+};
 
 /** Test-only reset for recent-selection friction state. */
-export function resetQuickRevertStateForTest(): void {
+export const resetQuickRevertStateForTest = () => {
   lastSelection = null;
-}
+};

@@ -55,7 +55,6 @@ import type {
   CourseDataset,
   CourseOffering,
   DatasetMeta,
-  GeneralCourse,
   IndexedDataset,
   IndexedScheduleRow,
   ScheduleRow,
@@ -74,7 +73,44 @@ export {
   takeSnapshot,
 } from "./stateHelpers";
 
-export function buildIndexedDataset(raw: CourseDataset): IndexedDataset {
+const nonEmptyString = (primary: string | undefined, fallback: string) =>
+  primary !== undefined && primary !== "" ? primary : fallback;
+
+const firstNonEmptyOptional = (
+  a: string | undefined,
+  b: string | undefined
+) => {
+  if (a !== undefined && a !== "") {
+    return a;
+  }
+
+  return b ?? "";
+};
+
+const collectRawClassCandidates = (
+  rawClasses: readonly ClassEntry[],
+  schedule: readonly Pick<ScheduleRow, "adminClass">[]
+) => {
+  const names = new Set<string>(rawClasses.map((c) => c.name));
+
+  for (const row of schedule) {
+    for (const token of splitClassTokens(row.adminClass)) {
+      if (token.length >= 2 && token !== "无") {
+        names.add(token);
+      }
+    }
+  }
+
+  return names;
+};
+
+const pickTopVote = (votes: ReadonlyMap<string, number>) => {
+  const [top] = [...votes.entries()].sort((a, b) => b[1] - a[1]);
+
+  return top?.[0] ?? "";
+};
+
+export const buildIndexedDataset = (raw: CourseDataset) => {
   const offerMap = new Map<
     string,
     {
@@ -99,31 +135,33 @@ export function buildIndexedDataset(raw: CourseDataset): IndexedDataset {
   const schedule: IndexedScheduleRow[] = raw.schedule.map((item) => {
     const classText = item.classText ?? item.adminClass ?? "";
     const displayBlock = rowBlock({ ...item, classText });
+    const rawSearchText = (item.searchText ?? "").trim();
 
     const searchText =
-      item.searchText?.trim() ||
-      [
-        item.code,
-        item.name,
-        item.teacher,
-        item.otherTeachers,
-        item.category,
-        displayBlock,
-        item.method,
-        item.exam,
-        item.classCode,
-        item.className,
-        item.classGroup,
-        item.adminClass,
-        item.weeksRaw,
-        item.periodRaw,
-        item.place,
-        item.unit,
-        item.college,
-        item.campus,
-      ]
-        .filter(Boolean)
-        .join(" ");
+      rawSearchText === ""
+        ? [
+            item.code,
+            item.name,
+            item.teacher,
+            item.otherTeachers,
+            item.category,
+            displayBlock,
+            item.method,
+            item.exam,
+            item.classCode,
+            item.className,
+            item.classGroup,
+            item.adminClass,
+            item.weeksRaw,
+            item.periodRaw,
+            item.place,
+            item.unit,
+            item.college,
+            item.campus,
+          ]
+            .filter(Boolean)
+            .join(" ")
+        : rawSearchText;
 
     const row: IndexedScheduleRow = {
       ...item,
@@ -140,12 +178,12 @@ export function buildIndexedDataset(raw: CourseDataset): IndexedDataset {
         offerKey: row.offerKey,
         code: row.code,
         name: row.name,
-        credit: Number(row.credit) || 0,
+        credit: Number.isFinite(row.credit) ? row.credit : 0,
         teacher: row.teacher,
         category: row.category,
         block: displayBlock,
         type: row.type,
-        exam: row.exam || "",
+        exam: row.exam ?? "",
         classText: row.classText,
         searchText: "",
         rows: [],
@@ -157,7 +195,7 @@ export function buildIndexedDataset(raw: CourseDataset): IndexedDataset {
     }
 
     offer.rows.push(row);
-    offer.searchText += ` ${row.searchText || ""}`;
+    offer.searchText += ` ${row.searchText}`;
 
     if (row.campus) {
       offer.campus.add(row.campus);
@@ -168,7 +206,7 @@ export function buildIndexedDataset(raw: CourseDataset): IndexedDataset {
     }
 
     if (row.periodRaw) {
-      offer.times.add(`${row.weeksRaw || ""} ${row.periodRaw}`.trim());
+      offer.times.add(`${row.weeksRaw} ${row.periodRaw}`.trim());
     }
 
     return row;
@@ -218,28 +256,11 @@ export function buildIndexedDataset(raw: CourseDataset): IndexedDataset {
     campuses: uniq(schedule.map((r) => r.campus)),
     exams: uniq(schedule.map((r) => r.exam)),
   };
-}
-
-function collectRawClassCandidates(
-  rawClasses: readonly ClassEntry[],
-  schedule: readonly Pick<ScheduleRow, "adminClass">[]
-): Set<string> {
-  const names = new Set<string>(rawClasses.map((c) => c.name));
-
-  for (const row of schedule) {
-    for (const token of splitClassTokens(row.adminClass)) {
-      if (token.length >= 2 && token !== "无") {
-        names.add(token);
-      }
-    }
-  }
-
-  return names;
-}
+};
 
 const phantomMapCache = new WeakMap<IndexedDataset, Map<string, string>>();
 
-function getPhantomMap(dataset: IndexedDataset): Map<string, string> {
+const getPhantomMap = (dataset: IndexedDataset) => {
   let map = phantomMapCache.get(dataset);
 
   if (!map) {
@@ -251,64 +272,59 @@ function getPhantomMap(dataset: IndexedDataset): Map<string, string> {
   }
 
   return map;
-}
+};
 
 /** 将占位 `-0` / `-1` 班名（如 `会计学(国际会计)241-0`、`网络空间安全231-1`）归一化为真实行政班 */
-export function normalizePhantomClassName(
+export const normalizePhantomClassName = (
   dataset: IndexedDataset,
   className: string
-): string {
-  const trimmed = String(className || "").trim();
+) => {
+  const trimmed = className.trim();
   const mapped = getPhantomMap(dataset).get(norm(trimmed));
 
-  if (mapped) {
+  if (mapped !== undefined && mapped !== "") {
     return mapped;
   }
 
   return trimmed;
-}
+};
 
-export function activeClassQuery(
+export const activeClassQuery = (
   state: UserState,
   dataset?: IndexedDataset
-): string {
+) => {
   const trimmed = state.currentClass.trim();
 
   return dataset ? normalizePhantomClassName(dataset, trimmed) : trimmed;
-}
+};
 
-export function activeMajorQuery(state: UserState): string {
-  return classMajorToken(activeClassQuery(state));
-}
+export const activeMajorQuery = (state: UserState) =>
+  classMajorToken(activeClassQuery(state));
 
-export function activeGradeQuery(state: UserState): string {
-  return classGradeToken(activeClassQuery(state));
-}
+export const activeGradeQuery = (state: UserState) =>
+  classGradeToken(activeClassQuery(state));
 
 export { classifyClassCohort, getCohortPolicy } from "./cohortPolicy";
 
 export type { CohortKind, CohortPolicy } from "./cohortPolicy";
 
 /** 判定是否为少数民族预科班 */
-export function isYukeClass(className: string): boolean {
-  return classifyClassCohort(className) === "yuke";
-}
+export const isYukeClass = (className: string) =>
+  classifyClassCohort(className) === "yuke";
 
 /** 判定是否为当届大一普通本科班（排除来华留学、26 级专升本 S/UC 班与少数民族预科班） */
-export function isFreshmanRegularUndergradClass(className: string): boolean {
-  return classifyClassCohort(className) === "regular_freshman";
-}
+export const isFreshmanRegularUndergradClass = (className: string) =>
+  classifyClassCohort(className) === "regular_freshman";
 
-export function weekOK(row: ScheduleRow, week: number): boolean {
-  return !row.weeks.length || row.weeks.includes(week);
-}
+export const weekOK = (row: ScheduleRow, week: number) =>
+  !row.weeks.length || row.weeks.includes(week);
 
-export function rowMatchesActiveClass(
+export const rowMatchesActiveClass = (
   row: ScheduleRow,
   state: UserState,
   dataset?: IndexedDataset,
   normalizedActiveClassNorm?: string
-): boolean {
+) => {
   const target =
     normalizedActiveClassNorm ?? norm(activeClassQuery(state, dataset));
 
@@ -323,7 +339,7 @@ export function rowMatchesActiveClass(
   }
 
   return tokenSet.has(target);
-}
+};
 
 const rowByIdCache = new WeakMap<
   IndexedDataset,
@@ -360,7 +376,7 @@ const minorFlagsCache = new WeakMap<
   }
 >();
 
-function getMinorFlags(dataset: IndexedDataset) {
+const getMinorFlags = (dataset: IndexedDataset) => {
   let cached = minorFlagsCache.get(dataset);
 
   if (cached) {
@@ -384,7 +400,7 @@ function getMinorFlags(dataset: IndexedDataset) {
   minorFlagsCache.set(dataset, cached);
 
   return cached;
-}
+};
 
 const campusInferenceCache = new WeakMap<
   IndexedDataset,
@@ -395,10 +411,10 @@ const campusInferenceCache = new WeakMap<
   }
 >();
 
-function getRowsForNormalizedClass(
+const getRowsForNormalizedClass = (
   dataset: IndexedDataset,
   classQuery: string
-): readonly IndexedScheduleRow[] {
+) => {
   const target = norm(classQuery);
 
   if (!target) {
@@ -426,35 +442,33 @@ function getRowsForNormalizedClass(
   }
 
   return index.get(target) ?? [];
-}
+};
 
-function inferMoocPlaceholderCampus(className: string | undefined): string {
-  const name = String(className || "");
-
-  if (!name) {
+const inferMoocPlaceholderCampus = (className = "") => {
+  if (!className) {
     return "";
   }
 
-  if (name.includes("蛟桥")) {
+  if (className.includes("蛟桥")) {
     return "蛟桥校区";
   }
 
-  if (name.includes("麦庐")) {
+  if (className.includes("麦庐")) {
     return "麦庐校区";
   }
 
-  if (name.includes("枫林")) {
+  if (className.includes("枫林")) {
     return "枫林校区";
   }
 
   return "";
-}
+};
 
-function addCampusVote(
+const addCampusVote = (
   votesMap: Map<string, Map<string, number>>,
   token: string,
   campus: string
-) {
+) => {
   let votes = votesMap.get(token);
 
   if (!votes) {
@@ -463,9 +477,93 @@ function addCampusVote(
   }
 
   votes.set(campus, (votes.get(campus) ?? 0) + 1);
-}
+};
 
-function getCampusInferenceMaps(dataset: IndexedDataset) {
+const recordExplicitCampusVotes = (
+  row: IndexedScheduleRow,
+  tokens: readonly string[],
+  explicitCampus: string,
+  classVotes: Map<string, Map<string, number>>,
+  wideClassVotes: Map<string, Map<string, number>>
+) => {
+  const nonOnline =
+    !isSchoolMoocCode(row.code) &&
+    !isExternalOnlineCode(row.code) &&
+    row.code.trim() !== SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode &&
+    !isOnlineRows([row]);
+
+  if (isPhysicalCampusRow(row) && tokens.length <= 12) {
+    for (const tok of tokens) {
+      addCampusVote(classVotes, tok, explicitCampus);
+    }
+  }
+
+  if (nonOnline) {
+    for (const tok of tokens) {
+      addCampusVote(wideClassVotes, tok, explicitCampus);
+    }
+  }
+};
+
+const recordRowCampusVotes = (
+  row: IndexedScheduleRow,
+  classVotes: Map<string, Map<string, number>>,
+  wideClassVotes: Map<string, Map<string, number>>
+) => {
+  if (isMinorTextRow(row)) {
+    return;
+  }
+
+  const tokens = splitClassTokens(
+    nonEmptyString(row.adminClass, row.classText)
+  );
+
+  if (tokens.length === 0) {
+    return;
+  }
+
+  const explicitCampus = row.campus.trim();
+
+  if (explicitCampus) {
+    recordExplicitCampusVotes(
+      row,
+      tokens,
+      explicitCampus,
+      classVotes,
+      wideClassVotes
+    );
+
+    return;
+  }
+
+  if (isSchoolMoocCode(row.code)) {
+    const moocCampus = inferMoocPlaceholderCampus(row.className);
+
+    if (moocCampus) {
+      for (const tok of tokens) {
+        addCampusVote(wideClassVotes, tok, moocCampus);
+      }
+    }
+  }
+};
+
+const buildTopCampusMap = (
+  votesMap: ReadonlyMap<string, Map<string, number>>
+) => {
+  const result = new Map<string, string>();
+
+  for (const [key, votes] of votesMap) {
+    const best = pickTopVote(votes);
+
+    if (best) {
+      result.set(key, best);
+    }
+  }
+
+  return result;
+};
+
+const getCampusInferenceMaps = (dataset: IndexedDataset) => {
   let cached = campusInferenceCache.get(dataset);
 
   if (cached) {
@@ -476,98 +574,42 @@ function getCampusInferenceMaps(dataset: IndexedDataset) {
   const wideClassVotes = new Map<string, Map<string, number>>();
 
   for (const row of dataset.schedule) {
-    if (isMinorTextRow(row)) {
-      continue;
-    }
-
-    const tokens = splitClassTokens(row.adminClass || row.classText);
-
-    if (tokens.length === 0) {
-      continue;
-    }
-
-    const explicitCampus = String(row.campus || "").trim();
-
-    if (explicitCampus) {
-      const nonOnline =
-        !isSchoolMoocCode(row.code) &&
-        !isExternalOnlineCode(row.code) &&
-        String(row.code || "").trim() !==
-          SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode &&
-        !isOnlineRows([row]);
-
-      if (isPhysicalCampusRow(row) && tokens.length <= 12) {
-        for (const tok of tokens) {
-          addCampusVote(classVotes, tok, explicitCampus);
-        }
-      }
-
-      if (nonOnline) {
-        for (const tok of tokens) {
-          addCampusVote(wideClassVotes, tok, explicitCampus);
-        }
-      }
-    } else if (isSchoolMoocCode(row.code)) {
-      const moocCampus = inferMoocPlaceholderCampus(row.className);
-
-      if (moocCampus) {
-        for (const tok of tokens) {
-          addCampusVote(wideClassVotes, tok, moocCampus);
-        }
-      }
-    }
+    recordRowCampusVotes(row, classVotes, wideClassVotes);
   }
 
   const classToCampus = new Map<string, string>();
   const majorVotes = new Map<string, Map<string, number>>();
 
   for (const [cls, votes] of classVotes) {
-    const best = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const best = pickTopVote(votes);
 
     if (!best) {
       continue;
     }
 
     classToCampus.set(cls, best);
-    const major = parseClassMeta(cls).major;
+    const { major } = parseClassMeta(cls);
 
     for (const key of new Set([major, baseMajorName(major)].filter(Boolean))) {
       addCampusVote(majorVotes, key, best);
     }
   }
 
-  const wideClassToCampus = new Map<string, string>();
-
-  for (const [cls, votes] of wideClassVotes) {
-    const best = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-
-    if (best) {
-      wideClassToCampus.set(cls, best);
-    }
-  }
-
-  const majorToCampus = new Map<string, string>();
-
-  for (const [major, votes] of majorVotes) {
-    const best = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-
-    if (best) {
-      majorToCampus.set(major, best);
-    }
-  }
+  const wideClassToCampus = buildTopCampusMap(wideClassVotes);
+  const majorToCampus = buildTopCampusMap(majorVotes);
 
   cached = { classToCampus, wideClassToCampus, majorToCampus };
   campusInferenceCache.set(dataset, cached);
 
   return cached;
-}
+};
 
 /** 通过窄合班排课表反推 15* 校级慕课教学班所属校区（#001/#002/#003 分别对应不同校区） */
-export function inferMoocRowCampus(
+export const inferMoocRowCampus = (
   dataset: IndexedDataset,
   row: ScheduleRow
-): string {
-  const explicit = String(row.campus || "").trim();
+) => {
+  const explicit = row.campus.trim();
 
   if (explicit) {
     return explicit;
@@ -586,7 +628,9 @@ export function inferMoocRowCampus(
     return cached;
   }
 
-  const tokens = splitClassTokens(row.adminClass || row.classText);
+  const tokens = splitClassTokens(
+    firstNonEmptyOptional(row.adminClass, row.classText)
+  );
 
   if (!tokens.length) {
     perDataset.set(row, "");
@@ -601,95 +645,24 @@ export function inferMoocRowCampus(
     const meta = parseClassMeta(tok);
 
     const campus =
-      classToCampus.get(tok) ||
-      majorToCampus.get(meta.major) ||
-      majorToCampus.get(baseMajorName(meta.major));
+      firstNonEmptyOptional(
+        classToCampus.get(tok),
+        majorToCampus.get(meta.major)
+      ) || majorToCampus.get(baseMajorName(meta.major));
 
-    if (campus) {
+    if (campus !== undefined && campus !== "") {
       votes.set(campus, (votes.get(campus) ?? 0) + 1);
     }
   }
 
-  const inferred =
-    [...votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+  const inferred = pickTopVote(votes);
 
   perDataset.set(row, inferred);
 
   return inferred;
-}
+};
 
-function selectedPrimaryCampus(
-  dataset: IndexedDataset,
-  state: UserState
-): string {
-  const physicalRows = selectedRows(dataset, state).filter(isPhysicalCampusRow);
-
-  if (!physicalRows.length) {
-    return "";
-  }
-
-  const counts = new Map<string, number>();
-  const lockedSet = new Set(state.lockedKeys);
-
-  for (const r of physicalRows) {
-    const campus = r.campus.trim();
-    const weight = lockedSet.has(r.offerKey) ? 3 : 1;
-    counts.set(campus, (counts.get(campus) ?? 0) + weight);
-  }
-
-  let best = "";
-  let max = 0;
-
-  for (const [campus, count] of counts) {
-    if (count > max) {
-      best = campus;
-      max = count;
-    }
-  }
-
-  return best;
-}
-
-function resolveUserCampus(dataset: IndexedDataset, state: UserState): string {
-  const fromSelected = selectedPrimaryCampus(dataset, state);
-
-  if (fromSelected) {
-    return fromSelected;
-  }
-
-  const cls = activeClassQuery(state, dataset);
-
-  if (!cls) {
-    return "";
-  }
-
-  const { classToCampus, wideClassToCampus, majorToCampus } =
-    getCampusInferenceMaps(dataset);
-
-  const direct = classToCampus.get(cls);
-
-  if (direct) {
-    return direct;
-  }
-
-  const wide = wideClassToCampus.get(cls);
-
-  if (wide) {
-    return wide;
-  }
-
-  const meta = parseClassMeta(cls);
-
-  return (
-    majorToCampus.get(meta.major) ||
-    majorToCampus.get(baseMajorName(meta.major)) ||
-    ""
-  );
-}
-
-function getRowByIdMap(
-  dataset: IndexedDataset
-): Map<string, IndexedScheduleRow> {
+const getRowByIdMap = (dataset: IndexedDataset) => {
   let map = rowByIdCache.get(dataset);
 
   if (!map) {
@@ -703,18 +676,14 @@ function getRowByIdMap(
   }
 
   return map;
-}
+};
 
-export function findScheduleRowById(
+export const findScheduleRowById = (
   dataset: IndexedDataset,
   rowId: string | number
-): IndexedScheduleRow | undefined {
-  return getRowByIdMap(dataset).get(String(rowId));
-}
+) => getRowByIdMap(dataset).get(String(rowId));
 
-export function getOffersByCourseIdMap(
-  dataset: IndexedDataset
-): Map<string, CourseOffering[]> {
+export const getOffersByCourseIdMap = (dataset: IndexedDataset) => {
   let map = offersByCourseIdCache.get(dataset);
 
   if (!map) {
@@ -735,494 +704,14 @@ export function getOffersByCourseIdMap(
   }
 
   return map;
-}
+};
 
-/** 当前行政班全部行政预选课的课程身份（code|name） */
-export function adminPresetCourseIds(
-  dataset: IndexedDataset,
-  state: UserState
-): Set<string> {
-  const ids = new Set<string>();
-
-  for (const k of keysForClass(dataset, state.currentClass)) {
-    const o = dataset.offerMap.get(k);
-
-    if (o) {
-      ids.add(courseIdentity(o));
-    }
-  }
-
-  return ids;
-}
-
-/** 已解锁的行政预选课程（按 code|name 识别），放开该门课全部同课教学班供换班 */
-export function unlockedAdminCourseIds(
-  dataset: IndexedDataset,
-  state: UserState
-): Set<string> {
-  const lockedCourseIds = new Set<string>();
-
-  for (const k of state.lockedKeys) {
-    const o = dataset.offerMap.get(k);
-
-    if (o) {
-      lockedCourseIds.add(courseIdentity(o));
-    }
-  }
-
-  const unlocked = new Set<string>();
-
-  for (const id of adminPresetCourseIds(dataset, state)) {
-    if (!lockedCourseIds.has(id)) {
-      unlocked.add(id);
-    }
-  }
-
-  return unlocked;
-}
-
-/**
- * 课程作用域过滤：
- * - 排除漏标「辅修班」的跨专业辅修必修课；
- * - 26 级大一隐藏已预置分班的《体育2》；
- * - 16* 外校网课全校开放；
- * - 线下「公共课/任选课」（第二轮通识公选）面向本校区开放；
- * - 15* 校级慕课按合班占位班反推所属校区，保留与用户主校区一致的班号；
- * - 其余课程（专业选修、学科开放、公共外语选修、体育、必修）严格按本班「合班信息」精确匹配（已解锁行政预选换班除外）。
- */
-export function rowMatchesActiveScope(
-  dataset: IndexedDataset,
-  row: ScheduleRow,
-  state: UserState,
-  unlockedAdminIds?: ReadonlySet<string>,
-  resolvedUserCampus?: string,
-  normalizedActiveClassNorm?: string
-): boolean {
-  const { crossMajorMinorRows } = getMinorFlags(dataset);
-
-  if (crossMajorMinorRows.has(row) || isCrossMajorMinorRequiredRow(row)) {
-    return false;
-  }
-
-  if (
-    isFreshmanRegularUndergradClass(state.currentClass) &&
-    isFreshmanPresetPeCode(row.code)
-  ) {
-    return false;
-  }
-
-  if (isExternalOnlineCode(row.code)) {
-    return true;
-  }
-
-  if (isOpenGeneralElectiveRow(row)) {
-    const userCampus = resolvedUserCampus ?? resolveUserCampus(dataset, state);
-    const rowCampus = String(row.campus || "").trim();
-
-    if (userCampus && rowCampus) {
-      return rowCampus === userCampus;
-    }
-
-    return true;
-  }
-
-  if (isSchoolMoocCode(row.code)) {
-    if (rowMatchesActiveClass(row, state, dataset, normalizedActiveClassNorm)) {
-      return true;
-    }
-
-    const userCampus = resolvedUserCampus ?? resolveUserCampus(dataset, state);
-    const moocCampus = inferMoocRowCampus(dataset, row);
-
-    if (userCampus && moocCampus) {
-      return moocCampus === userCampus;
-    }
-
-    return true;
-  }
-
-  if (
-    unlockedAdminIds &&
-    unlockedAdminIds.size > 0 &&
-    unlockedAdminIds.has(courseIdentity(row))
-  ) {
-    return true;
-  }
-
-  return rowMatchesActiveClass(row, state, dataset, normalizedActiveClassNorm);
-}
-
-export function rowAllowedForActiveClass(
-  dataset: IndexedDataset,
-  row: ScheduleRow,
-  state: UserState,
-  unlockedAdminIds?: ReadonlySet<string>
-): boolean {
-  const { minorTextRows } = getMinorFlags(dataset);
-  const isMinor = minorTextRows.has(row) || isMinorTextRow(row);
-
-  return (
-    !isMinor && rowMatchesActiveScope(dataset, row, state, unlockedAdminIds)
-  );
-}
-
-export function rowsForOfferingScoped(
-  dataset: IndexedDataset,
-  offering: CourseOffering,
-  state: UserState,
-  filters: CandidateFilters = EMPTY_FILTERS,
-  weekOnly = false,
-  unlockedAdminIds?: ReadonlySet<string>,
-  resolvedUserCampus?: string,
-  normalizedActiveClassNorm?: string
-): IndexedScheduleRow[] {
-  const { minorTextRows } = getMinorFlags(dataset);
-
-  const classNorm =
-    normalizedActiveClassNorm ?? norm(activeClassQuery(state, dataset));
-
-  return offering.rows.filter(
-    (row) =>
-      !minorTextRows.has(row) &&
-      (!filters.campus || row.campus === filters.campus) &&
-      (!filters.exam || row.exam === filters.exam) &&
-      (!weekOnly || weekOK(row, state.week)) &&
-      rowMatchesActiveScope(
-        dataset,
-        row,
-        state,
-        unlockedAdminIds,
-        resolvedUserCampus,
-        classNorm
-      )
-  );
-}
-
-/** 判断某行是否属于同年级同专业其他行政班的专业选修/学科开放班次（供第二轮“捡漏”模式展示） */
-export function rowMatchesMajorOverflow(
-  dataset: IndexedDataset,
-  row: ScheduleRow,
-  state: UserState,
-  unlockedAdminIds?: ReadonlySet<string>
-): boolean {
-  if (!getCohortPolicy(state.currentClass).allowOverflow) {
-    return false;
-  }
-
-  if (isMinorTextRow(row)) {
-    return false;
-  }
-
-  if (!isMajorElectiveRow(row)) {
-    return false;
-  }
-
-  if (rowMatchesActiveScope(dataset, row, state, unlockedAdminIds)) {
-    return false;
-  }
-
-  return rowMatchesGradeMajorQuery(
-    row,
-    activeMajorQuery(state),
-    activeGradeQuery(state)
-  );
-}
-
-export function rowsForOfferingMajorOverflow(
-  dataset: IndexedDataset,
-  offering: CourseOffering,
-  state: UserState,
-  filters: CandidateFilters = EMPTY_FILTERS,
-  unlockedAdminIds?: ReadonlySet<string>
-): IndexedScheduleRow[] {
-  return offering.rows.filter(
-    (row) =>
-      (!filters.campus || row.campus === filters.campus) &&
-      (!filters.exam || row.exam === filters.exam) &&
-      rowMatchesMajorOverflow(dataset, row, state, unlockedAdminIds)
-  );
-}
-
-function pruneOfferKeys(
-  dataset: IndexedDataset,
-  state: UserState,
-  shouldDropKey: (offerKey: string) => boolean,
-  recordUndo: boolean
-): UserState {
-  const dropKeys = new Set<string>();
-
-  for (const k of state.selectedKeys) {
-    if (shouldDropKey(k)) {
-      dropKeys.add(k);
-    }
-  }
-
-  for (const k of state.pendingKeys) {
-    if (shouldDropKey(k)) {
-      dropKeys.add(k);
-    }
-  }
-
-  for (const list of Object.values(state.backups)) {
-    for (const item of list) {
-      if (item.kind === "course" && shouldDropKey(item.key)) {
-        dropKeys.add(item.key);
-      }
-    }
-  }
-
-  if (dropKeys.size === 0) {
-    return state;
-  }
-
-  const rowMap = getRowByIdMap(dataset);
-
-  const keepRowId = (rowId: string): boolean => {
-    const row = rowMap.get(String(rowId));
-
-    return !row || !dropKeys.has(row.offerKey);
-  };
-
-  const nextSelectedKeys = state.selectedKeys.filter((k) => !dropKeys.has(k));
-  const nextPendingKeys = state.pendingKeys.filter((k) => !dropKeys.has(k));
-  const nextSelectedRowIds = state.selectedRowIds.filter(keepRowId);
-  const nextHiddenPendingRowIds = state.hiddenPendingRowIds.filter(keepRowId);
-
-  const cleanedBackups: Record<string, BackupTarget[]> = {};
-
-  for (const [primaryId, list] of Object.entries(state.backups)) {
-    const filtered = list.filter(
-      (item) => !(item.kind === "course" && dropKeys.has(item.key))
-    );
-
-    if (filtered.length > 0) {
-      cleanedBackups[primaryId] = filtered;
-    }
-  }
-
-  return {
-    ...state,
-    ...(recordUndo ? { history: pushUndo(state) } : {}),
-    selectedKeys: nextSelectedKeys,
-    pendingKeys: nextPendingKeys,
-    selectedRowIds: nextSelectedRowIds,
-    hiddenPendingRowIds: nextHiddenPendingRowIds,
-    backups: pruneOrphanBackups(
-      cleanedBackups,
-      nextSelectedKeys,
-      state.selectedMooc
-    ),
-  };
-}
-
-/**
- * 一次性清理旧缓存中误选的非本班专业选修/学科开放教学班：
- * 仅移除「合班信息不含当前行政班」的 isMajorElectiveRow，保留本班有效课程、行政预选及跨年级重修必修课。
- */
-export function pruneStaleMajorElectiveSelections(
-  dataset: IndexedDataset,
-  state: UserState
-): UserState {
-  if (!state.currentClass.trim() || !dataset.schedule.length) {
-    return state;
-  }
-
-  const lockedSet = new Set(state.lockedKeys);
-  const unlockedIds = unlockedAdminCourseIds(dataset, state);
-
-  return pruneOfferKeys(
-    dataset,
-    state,
-    (offerKey) => {
-      if (lockedSet.has(offerKey)) {
-        return false;
-      }
-
-      const offer = dataset.offerMap.get(offerKey);
-
-      if (!offer) {
-        return false;
-      }
-
-      if (!offer.rows.some(isMajorElectiveRow)) {
-        return false;
-      }
-
-      return !offerAllowedForActiveClass(
-        dataset,
-        offer,
-        state,
-        EMPTY_FILTERS,
-        unlockedIds
-      );
-    },
-    false
-  );
-}
-
-function createMajorOverflowMatcher(
-  dataset: IndexedDataset,
-  state: UserState
-): ((offerKey: string) => boolean) | null {
-  if (
-    !state.currentClass.trim() ||
-    !dataset.schedule.length ||
-    !getCohortPolicy(state.currentClass).allowOverflow
-  ) {
-    return null;
-  }
-
-  const lockedSet = new Set(state.lockedKeys);
-  const unlockedIds = unlockedAdminCourseIds(dataset, state);
-
-  return (offerKey: string): boolean => {
-    if (lockedSet.has(offerKey)) {
-      return false;
-    }
-
-    const offer = dataset.offerMap.get(offerKey);
-
-    if (!offer) {
-      return false;
-    }
-
-    return offer.rows.some((r) =>
-      rowMatchesMajorOverflow(dataset, r, state, unlockedIds)
-    );
-  };
-}
-
-/**
- * 检查当前课表（已选或备选）中是否包含同年级同专业外班的「捡漏」班次。
- */
-export function hasMajorOverflowSelections(
-  dataset: IndexedDataset,
-  state: UserState
-): boolean {
-  const isOverflow = createMajorOverflowMatcher(dataset, state);
-
-  if (!isOverflow) {
-    return false;
-  }
-
-  for (const key of state.selectedKeys) {
-    if (isOverflow(key)) {
-      return true;
-    }
-  }
-
-  for (const list of Object.values(state.backups)) {
-    for (const entry of list) {
-      if (entry.kind === "course" && isOverflow(entry.key)) {
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
-
-/**
- * 关闭「捡漏」模式时，自动移除已选与备选中的同年级同专业外班专业选修班次（单步可撤销）；
- * 保留本班正常课程、行政预选、跨年级重修课与辅修班。
- */
-export function applyClearMajorOverflowSelections(
-  dataset: IndexedDataset,
-  state: UserState
-): UserState {
-  const isOverflow = createMajorOverflowMatcher(dataset, state);
-
-  if (!isOverflow) {
-    return state;
-  }
-
-  return pruneOfferKeys(dataset, state, isOverflow, true);
-}
-
-export function offerAllowedForActiveClass(
-  dataset: IndexedDataset,
-  offering: CourseOffering | undefined,
-  state: UserState,
-  filters: CandidateFilters = EMPTY_FILTERS,
-  unlockedAdminIds?: ReadonlySet<string>
-): boolean {
-  if (!offering) {
-    return false;
-  }
-
-  return (
-    rowsForOfferingScoped(
-      dataset,
-      offering,
-      state,
-      filters,
-      false,
-      unlockedAdminIds
-    ).length > 0
-  );
-}
-
-export function classHits(
-  dataset: IndexedDataset,
-  query: string
-): ClassEntry[] {
-  if (!norm(query)) {
-    return [];
-  }
-
-  return dataset.classes
-    .filter((c) => classMatchesSearch(c.name, query))
-    .sort(
-      (a, b) =>
-        classHitRank(a.name, query) - classHitRank(b.name, query) ||
-        a.name.length - b.name.length ||
-        a.name.localeCompare(b.name, "zh-Hans-CN")
-    )
-    .slice(0, 30);
-}
-
-export function resolveClassInput(
-  dataset: IndexedDataset,
-  query: string
-): { resolved: string; ambiguous?: ClassEntry[] } {
-  const normalizedQuery = normalizePhantomClassName(dataset, query);
-
-  const exact = dataset.classes.find(
-    (c) =>
-      norm(c.name) === norm(normalizedQuery) ||
-      classSearchNorm(c.name) === classSearchNorm(normalizedQuery)
-  );
-
-  if (exact) {
-    return { resolved: exact.name };
-  }
-
-  const hits = classHits(dataset, normalizedQuery);
-
-  if (hits.length === 1) {
-    return { resolved: hits[0].name };
-  }
-
-  if (hits.length > 1) {
-    return { resolved: "", ambiguous: hits.slice(0, 8) };
-  }
-
-  return { resolved: normalizedQuery };
-}
-
-export function selectedOfferings(
-  dataset: IndexedDataset,
-  state: UserState
-): CourseOffering[] {
-  return state.selectedKeys
+export const selectedOfferings = (dataset: IndexedDataset, state: UserState) =>
+  state.selectedKeys
     .map((key) => dataset.offerMap.get(key))
     .filter((o): o is CourseOffering => Boolean(o && o.rows.length > 0));
-}
 
-export function selectedRows(
-  dataset: IndexedDataset,
-  state: UserState
-): IndexedScheduleRow[] {
+export const selectedRows = (dataset: IndexedDataset, state: UserState) => {
   if (!state.selectedKeys.length) {
     return [];
   }
@@ -1266,85 +755,83 @@ export function selectedRows(
   }
 
   return out;
-}
+};
 
-export function pendingOfferKeys(
-  dataset: IndexedDataset,
-  state: UserState
-): string[] {
-  const unlockedIds = unlockedAdminCourseIds(dataset, state);
-
-  return uniq(
-    state.pendingKeys.filter((key) => {
-      const offer = dataset.offerMap.get(key);
-
-      return Boolean(
-        offer &&
-        offerAllowedForActiveClass(
-          dataset,
-          offer,
-          state,
-          EMPTY_FILTERS,
-          unlockedIds
-        ) &&
-        !state.selectedKeys.includes(key)
-      );
-    })
-  );
-}
-
-export function selectedGeneral(
-  dataset: IndexedDataset,
-  state: UserState
-): GeneralCourse[] {
+export const selectedGeneral = (dataset: IndexedDataset, state: UserState) => {
   const set = new Set(state.selectedMooc);
 
   return dataset.general.filter((g) => set.has(g.gid));
-}
+};
 
-export function visibleRows(
-  dataset: IndexedDataset,
-  state: UserState
-): IndexedScheduleRow[] {
-  return selectedRows(dataset, state).filter((r) => weekOK(r, state.week));
-}
+export const visibleRows = (dataset: IndexedDataset, state: UserState) =>
+  selectedRows(dataset, state).filter((r) => weekOK(r, state.week));
 
-export function teachingClassRows(
-  dataset: IndexedDataset,
-  state: UserState,
-  row: ScheduleRow
-): IndexedScheduleRow[] {
-  const unlockedIds = unlockedAdminCourseIds(dataset, state);
-  const key = teachingClassKey(row);
+const selectedPrimaryCampus = (dataset: IndexedDataset, state: UserState) => {
+  const physicalRows = selectedRows(dataset, state).filter(isPhysicalCampusRow);
 
-  const courseOffers =
-    getOffersByCourseIdMap(dataset).get(courseIdentity(row)) ?? [];
+  if (!physicalRows.length) {
+    return "";
+  }
 
-  const rows: IndexedScheduleRow[] = [];
+  const counts = new Map<string, number>();
+  const lockedSet = new Set(state.lockedKeys);
 
-  for (const offer of courseOffers) {
-    for (const x of offer.rows) {
-      if (
-        teachingClassKey(x) === key &&
-        rowAllowedForActiveClass(dataset, x, state, unlockedIds)
-      ) {
-        rows.push(x);
-      }
+  for (const r of physicalRows) {
+    const campus = r.campus.trim();
+    const weight = lockedSet.has(r.offerKey) ? 3 : 1;
+    counts.set(campus, (counts.get(campus) ?? 0) + weight);
+  }
+
+  let best = "";
+  let max = 0;
+
+  for (const [campus, count] of counts) {
+    if (count > max) {
+      best = campus;
+      max = count;
     }
   }
 
-  return rows.sort(
-    (a, b) =>
-      (a.weekday || 9) - (b.weekday || 9) ||
-      (a.start || 99) - (b.start || 99) ||
-      String(a.periodRaw || "").localeCompare(
-        String(b.periodRaw || ""),
-        "zh-Hans-CN"
-      )
-  );
-}
+  return best;
+};
 
-export function keysForClass(dataset: IndexedDataset, query: string): string[] {
+const resolveUserCampus = (dataset: IndexedDataset, state: UserState) => {
+  const fromSelected = selectedPrimaryCampus(dataset, state);
+
+  if (fromSelected) {
+    return fromSelected;
+  }
+
+  const cls = activeClassQuery(state, dataset);
+
+  if (!cls) {
+    return "";
+  }
+
+  const { classToCampus, wideClassToCampus, majorToCampus } =
+    getCampusInferenceMaps(dataset);
+
+  const direct = classToCampus.get(cls);
+
+  if (direct !== undefined && direct !== "") {
+    return direct;
+  }
+
+  const wide = wideClassToCampus.get(cls);
+
+  if (wide !== undefined && wide !== "") {
+    return wide;
+  }
+
+  const meta = parseClassMeta(cls);
+
+  return firstNonEmptyOptional(
+    majorToCampus.get(meta.major),
+    majorToCampus.get(baseMajorName(meta.major))
+  );
+};
+
+export const keysForClass = (dataset: IndexedDataset, query: string) => {
   const cacheKey = normalizePhantomClassName(dataset, query);
   let byQuery = keysForClassCache.get(dataset);
 
@@ -1386,12 +873,12 @@ export function keysForClass(dataset: IndexedDataset, query: string): string[] {
   byQuery.set(cacheKey, result);
 
   return [...result];
-}
+};
 
-export function requiredPendingKeysForClass(
+export const requiredPendingKeysForClass = (
   dataset: IndexedDataset,
   query: string
-): string[] {
+) => {
   const normalizedQuery = normalizePhantomClassName(dataset, query);
   let byQuery = pendingForClassCache.get(dataset);
 
@@ -1433,21 +920,538 @@ export function requiredPendingKeysForClass(
   byQuery.set(normalizedQuery, result);
 
   return [...result];
-}
+};
 
-export function selectedStats(
+/** 当前行政班全部行政预选课的课程身份（code|name） */
+export const adminPresetCourseIds = (
   dataset: IndexedDataset,
   state: UserState
-): {
-  credits: number;
-  lockedCredits: number;
-  electiveCredits: number;
-  count: number;
-  lockedCount: number;
-  electiveCount: number;
-  offline: number;
-  online: number;
-} {
+) => {
+  const ids = new Set<string>();
+
+  for (const k of keysForClass(dataset, state.currentClass)) {
+    const o = dataset.offerMap.get(k);
+
+    if (o) {
+      ids.add(courseIdentity(o));
+    }
+  }
+
+  return ids;
+};
+
+/** 已解锁的行政预选课程（按 code|name 识别），放开该门课全部同课教学班供换班 */
+export const unlockedAdminCourseIds = (
+  dataset: IndexedDataset,
+  state: UserState
+) => {
+  const lockedCourseIds = new Set<string>();
+
+  for (const k of state.lockedKeys) {
+    const o = dataset.offerMap.get(k);
+
+    if (o) {
+      lockedCourseIds.add(courseIdentity(o));
+    }
+  }
+
+  const unlocked = new Set<string>();
+
+  for (const id of adminPresetCourseIds(dataset, state)) {
+    if (!lockedCourseIds.has(id)) {
+      unlocked.add(id);
+    }
+  }
+
+  return unlocked;
+};
+
+/**
+ * 课程作用域过滤：
+ * - 排除漏标「辅修班」的跨专业辅修必修课；
+ * - 26 级大一隐藏已预置分班的《体育2》；
+ * - 16* 外校网课全校开放；
+ * - 线下「公共课/任选课」（第二轮通识公选）面向本校区开放；
+ * - 15* 校级慕课按合班占位班反推所属校区，保留与用户主校区一致的班号；
+ * - 其余课程（专业选修、学科开放、公共外语选修、体育、必修）严格按本班「合班信息」精确匹配（已解锁行政预选换班除外）。
+ */
+export const rowMatchesActiveScope = (
+  dataset: IndexedDataset,
+  row: ScheduleRow,
+  state: UserState,
+  unlockedAdminIds?: ReadonlySet<string>,
+  resolvedUserCampus?: string,
+  normalizedActiveClassNorm?: string
+) => {
+  const { crossMajorMinorRows } = getMinorFlags(dataset);
+
+  if (crossMajorMinorRows.has(row) || isCrossMajorMinorRequiredRow(row)) {
+    return false;
+  }
+
+  if (
+    isFreshmanRegularUndergradClass(state.currentClass) &&
+    isFreshmanPresetPeCode(row.code)
+  ) {
+    return false;
+  }
+
+  if (isExternalOnlineCode(row.code)) {
+    return true;
+  }
+
+  if (isOpenGeneralElectiveRow(row)) {
+    const userCampus = resolvedUserCampus ?? resolveUserCampus(dataset, state);
+    const rowCampus = row.campus.trim();
+
+    if (userCampus && rowCampus) {
+      return rowCampus === userCampus;
+    }
+
+    return true;
+  }
+
+  if (isSchoolMoocCode(row.code)) {
+    if (rowMatchesActiveClass(row, state, dataset, normalizedActiveClassNorm)) {
+      return true;
+    }
+
+    const userCampus = resolvedUserCampus ?? resolveUserCampus(dataset, state);
+    const moocCampus = inferMoocRowCampus(dataset, row);
+
+    if (userCampus && moocCampus) {
+      return moocCampus === userCampus;
+    }
+
+    return true;
+  }
+
+  if (
+    unlockedAdminIds &&
+    unlockedAdminIds.size > 0 &&
+    unlockedAdminIds.has(courseIdentity(row))
+  ) {
+    return true;
+  }
+
+  return rowMatchesActiveClass(row, state, dataset, normalizedActiveClassNorm);
+};
+
+export const rowAllowedForActiveClass = (
+  dataset: IndexedDataset,
+  row: ScheduleRow,
+  state: UserState,
+  unlockedAdminIds?: ReadonlySet<string>
+) => {
+  const { minorTextRows } = getMinorFlags(dataset);
+  const isMinor = minorTextRows.has(row) || isMinorTextRow(row);
+
+  return (
+    !isMinor && rowMatchesActiveScope(dataset, row, state, unlockedAdminIds)
+  );
+};
+
+export const rowsForOfferingScoped = (
+  dataset: IndexedDataset,
+  offering: CourseOffering,
+  state: UserState,
+  filters: CandidateFilters = EMPTY_FILTERS,
+  weekOnly = false,
+  unlockedAdminIds?: ReadonlySet<string>,
+  resolvedUserCampus?: string,
+  normalizedActiveClassNorm?: string
+) => {
+  const { minorTextRows } = getMinorFlags(dataset);
+
+  const classNorm =
+    normalizedActiveClassNorm ?? norm(activeClassQuery(state, dataset));
+
+  return offering.rows.filter(
+    (row) =>
+      !minorTextRows.has(row) &&
+      (!filters.campus || row.campus === filters.campus) &&
+      (!filters.exam || row.exam === filters.exam) &&
+      (!weekOnly || weekOK(row, state.week)) &&
+      rowMatchesActiveScope(
+        dataset,
+        row,
+        state,
+        unlockedAdminIds,
+        resolvedUserCampus,
+        classNorm
+      )
+  );
+};
+
+export const offerAllowedForActiveClass = (
+  dataset: IndexedDataset,
+  offering: CourseOffering | undefined,
+  state: UserState,
+  filters: CandidateFilters = EMPTY_FILTERS,
+  unlockedAdminIds?: ReadonlySet<string>
+) => {
+  if (!offering) {
+    return false;
+  }
+
+  return (
+    rowsForOfferingScoped(
+      dataset,
+      offering,
+      state,
+      filters,
+      false,
+      unlockedAdminIds
+    ).length > 0
+  );
+};
+
+/** 判断某行是否属于同年级同专业其他行政班的专业选修/学科开放班次（供第二轮“捡漏”模式展示） */
+export const rowMatchesMajorOverflow = (
+  dataset: IndexedDataset,
+  row: ScheduleRow,
+  state: UserState,
+  unlockedAdminIds?: ReadonlySet<string>
+) => {
+  if (!getCohortPolicy(state.currentClass).allowOverflow) {
+    return false;
+  }
+
+  if (isMinorTextRow(row)) {
+    return false;
+  }
+
+  if (!isMajorElectiveRow(row)) {
+    return false;
+  }
+
+  if (rowMatchesActiveScope(dataset, row, state, unlockedAdminIds)) {
+    return false;
+  }
+
+  return rowMatchesGradeMajorQuery(
+    row,
+    activeMajorQuery(state),
+    activeGradeQuery(state)
+  );
+};
+
+export const rowsForOfferingMajorOverflow = (
+  dataset: IndexedDataset,
+  offering: CourseOffering,
+  state: UserState,
+  filters: CandidateFilters = EMPTY_FILTERS,
+  unlockedAdminIds?: ReadonlySet<string>
+) =>
+  offering.rows.filter(
+    (row) =>
+      (!filters.campus || row.campus === filters.campus) &&
+      (!filters.exam || row.exam === filters.exam) &&
+      rowMatchesMajorOverflow(dataset, row, state, unlockedAdminIds)
+  );
+
+const pruneOfferKeys = (
+  dataset: IndexedDataset,
+  state: UserState,
+  shouldDropKey: (offerKey: string) => boolean,
+  recordUndo: boolean
+) => {
+  const dropKeys = new Set<string>();
+
+  for (const k of state.selectedKeys) {
+    if (shouldDropKey(k)) {
+      dropKeys.add(k);
+    }
+  }
+
+  for (const k of state.pendingKeys) {
+    if (shouldDropKey(k)) {
+      dropKeys.add(k);
+    }
+  }
+
+  for (const list of Object.values(state.backups)) {
+    for (const item of list) {
+      if (item.kind === "course" && shouldDropKey(item.key)) {
+        dropKeys.add(item.key);
+      }
+    }
+  }
+
+  if (dropKeys.size === 0) {
+    return state;
+  }
+
+  const rowMap = getRowByIdMap(dataset);
+
+  const keepRowId = (rowId: string) => {
+    const row = rowMap.get(rowId);
+
+    return !row || !dropKeys.has(row.offerKey);
+  };
+
+  const nextSelectedKeys = state.selectedKeys.filter((k) => !dropKeys.has(k));
+  const nextPendingKeys = state.pendingKeys.filter((k) => !dropKeys.has(k));
+  const nextSelectedRowIds = state.selectedRowIds.filter(keepRowId);
+  const nextHiddenPendingRowIds = state.hiddenPendingRowIds.filter(keepRowId);
+
+  const cleanedBackups: Record<string, BackupTarget[]> = {};
+
+  for (const [primaryId, list] of Object.entries(state.backups)) {
+    const filtered = list.filter(
+      (item) => !(item.kind === "course" && dropKeys.has(item.key))
+    );
+
+    if (filtered.length > 0) {
+      cleanedBackups[primaryId] = filtered;
+    }
+  }
+
+  const nextState = {
+    ...state,
+    selectedKeys: nextSelectedKeys,
+    pendingKeys: nextPendingKeys,
+    selectedRowIds: nextSelectedRowIds,
+    hiddenPendingRowIds: nextHiddenPendingRowIds,
+    backups: pruneOrphanBackups(
+      cleanedBackups,
+      nextSelectedKeys,
+      state.selectedMooc
+    ),
+  };
+
+  if (recordUndo) {
+    return {
+      ...nextState,
+      history: pushUndo(state),
+    };
+  }
+
+  return nextState;
+};
+
+/**
+ * 一次性清理旧缓存中误选的非本班专业选修/学科开放教学班：
+ * 仅移除「合班信息不含当前行政班」的 isMajorElectiveRow，保留本班有效课程、行政预选及跨年级重修必修课。
+ */
+export const pruneStaleMajorElectiveSelections = (
+  dataset: IndexedDataset,
+  state: UserState
+) => {
+  if (!state.currentClass.trim() || !dataset.schedule.length) {
+    return state;
+  }
+
+  const lockedSet = new Set(state.lockedKeys);
+  const unlockedIds = unlockedAdminCourseIds(dataset, state);
+
+  return pruneOfferKeys(
+    dataset,
+    state,
+    (offerKey) => {
+      if (lockedSet.has(offerKey)) {
+        return false;
+      }
+
+      const offer = dataset.offerMap.get(offerKey);
+
+      if (!offer) {
+        return false;
+      }
+
+      if (!offer.rows.some(isMajorElectiveRow)) {
+        return false;
+      }
+
+      return !offerAllowedForActiveClass(
+        dataset,
+        offer,
+        state,
+        EMPTY_FILTERS,
+        unlockedIds
+      );
+    },
+    false
+  );
+};
+
+const createMajorOverflowMatcher = (
+  dataset: IndexedDataset,
+  state: UserState
+) => {
+  if (
+    !state.currentClass.trim() ||
+    !dataset.schedule.length ||
+    !getCohortPolicy(state.currentClass).allowOverflow
+  ) {
+    return null;
+  }
+
+  const lockedSet = new Set(state.lockedKeys);
+  const unlockedIds = unlockedAdminCourseIds(dataset, state);
+
+  return (offerKey: string) => {
+    if (lockedSet.has(offerKey)) {
+      return false;
+    }
+
+    const offer = dataset.offerMap.get(offerKey);
+
+    if (!offer) {
+      return false;
+    }
+
+    return offer.rows.some((r) =>
+      rowMatchesMajorOverflow(dataset, r, state, unlockedIds)
+    );
+  };
+};
+
+/**
+ * 检查当前课表（已选或备选）中是否包含同年级同专业外班的「捡漏」班次。
+ */
+export const hasMajorOverflowSelections = (
+  dataset: IndexedDataset,
+  state: UserState
+) => {
+  const isOverflow = createMajorOverflowMatcher(dataset, state);
+
+  if (!isOverflow) {
+    return false;
+  }
+
+  for (const key of state.selectedKeys) {
+    if (isOverflow(key)) {
+      return true;
+    }
+  }
+
+  for (const list of Object.values(state.backups)) {
+    for (const entry of list) {
+      if (entry.kind === "course" && isOverflow(entry.key)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+};
+
+/**
+ * 关闭「捡漏」模式时，自动移除已选与备选中的同年级同专业外班专业选修班次（单步可撤销）；
+ * 保留本班正常课程、行政预选、跨年级重修课与辅修班。
+ */
+export const applyClearMajorOverflowSelections = (
+  dataset: IndexedDataset,
+  state: UserState
+) => {
+  const isOverflow = createMajorOverflowMatcher(dataset, state);
+
+  if (!isOverflow) {
+    return state;
+  }
+
+  return pruneOfferKeys(dataset, state, isOverflow, true);
+};
+
+export const classHits = (dataset: IndexedDataset, query: string) => {
+  if (!norm(query)) {
+    return [];
+  }
+
+  return dataset.classes
+    .filter((c) => classMatchesSearch(c.name, query))
+    .sort(
+      (a, b) =>
+        classHitRank(a.name, query) - classHitRank(b.name, query) ||
+        a.name.length - b.name.length ||
+        a.name.localeCompare(b.name, "zh-Hans-CN")
+    )
+    .slice(0, 30);
+};
+
+export const resolveClassInput = (dataset: IndexedDataset, query: string) => {
+  const normalizedQuery = normalizePhantomClassName(dataset, query);
+
+  const exact = dataset.classes.find(
+    (c) =>
+      norm(c.name) === norm(normalizedQuery) ||
+      classSearchNorm(c.name) === classSearchNorm(normalizedQuery)
+  );
+
+  if (exact) {
+    return { resolved: exact.name };
+  }
+
+  const hits = classHits(dataset, normalizedQuery);
+
+  if (hits.length === 1) {
+    return { resolved: hits[0].name };
+  }
+
+  if (hits.length > 1) {
+    return { resolved: "", ambiguous: hits.slice(0, 8) };
+  }
+
+  return { resolved: normalizedQuery };
+};
+
+export const pendingOfferKeys = (dataset: IndexedDataset, state: UserState) => {
+  const unlockedIds = unlockedAdminCourseIds(dataset, state);
+  const selectedSet = new Set(state.selectedKeys);
+
+  return uniq(
+    state.pendingKeys.filter((key) => {
+      const offer = dataset.offerMap.get(key);
+
+      return Boolean(
+        offer &&
+        offerAllowedForActiveClass(
+          dataset,
+          offer,
+          state,
+          EMPTY_FILTERS,
+          unlockedIds
+        ) &&
+        !selectedSet.has(key)
+      );
+    })
+  );
+};
+
+export const teachingClassRows = (
+  dataset: IndexedDataset,
+  state: UserState,
+  row: ScheduleRow
+) => {
+  const unlockedIds = unlockedAdminCourseIds(dataset, state);
+  const key = teachingClassKey(row);
+
+  const courseOffers =
+    getOffersByCourseIdMap(dataset).get(courseIdentity(row)) ?? [];
+
+  const rows: IndexedScheduleRow[] = [];
+
+  for (const offer of courseOffers) {
+    for (const x of offer.rows) {
+      if (
+        teachingClassKey(x) === key &&
+        rowAllowedForActiveClass(dataset, x, state, unlockedIds)
+      ) {
+        rows.push(x);
+      }
+    }
+  }
+
+  return rows.sort(
+    (a, b) =>
+      (a.weekday || 9) - (b.weekday || 9) ||
+      (a.start || 99) - (b.start || 99) ||
+      a.periodRaw.localeCompare(b.periodRaw, "zh-Hans-CN")
+  );
+};
+
+export const selectedStats = (dataset: IndexedDataset, state: UserState) => {
   const off = selectedOfferings(dataset, state);
   const mo = selectedGeneral(dataset, state);
   const lockedSet = new Set(state.lockedKeys);
@@ -1464,8 +1468,8 @@ export function selectedStats(
   const presetIds = adminPresetCourseIds(dataset, state);
 
   for (const o of off) {
-    const code = (o.code || "").trim();
-    const name = (o.name || "").trim();
+    const code = o.code.trim();
+    const name = o.name.trim();
 
     if (!code && !name) {
       continue;
@@ -1478,7 +1482,7 @@ export function selectedStats(
     }
 
     seen.add(key);
-    const c = Number(o.credit) || 0;
+    const c = Number.isFinite(o.credit) ? o.credit : 0;
     credits += c;
     count += 1;
 
@@ -1507,8 +1511,8 @@ export function selectedStats(
   }
 
   for (const g of mo) {
-    const code = (g.code || "").trim();
-    const name = (g.name || "").trim();
+    const code = g.code.trim();
+    const name = g.name.trim();
     const key = code || name ? `${code}|${name}` : `mooc|${g.gid}`;
 
     if (seen.has(key)) {
@@ -1516,7 +1520,7 @@ export function selectedStats(
     }
 
     seen.add(key);
-    const c = Number(g.credit) || 0;
+    const c = Number.isFinite(g.credit) ? g.credit : 0;
     credits += c;
     electiveCredits += c;
     count += 1;
@@ -1539,24 +1543,20 @@ export function selectedStats(
     offline,
     online,
   };
-}
+};
 
 /** Detect the student's primary campus from their locked admin preset courses, or infer from class metadata */
-export function primaryCampusForState(
+export const primaryCampusForState = (
   dataset: IndexedDataset,
   state: UserState
-): string {
-  return (
-    selectedPrimaryCampus(dataset, state) || resolveUserCampus(dataset, state)
-  );
-}
+) => selectedPrimaryCampus(dataset, state) || resolveUserCampus(dataset, state);
 
 /**
  * Mutually exclusive single-pick siblings:
  * - Same course identity (same code & name)
  * - Same single-pick category: public PE (体育)
  */
-export function isSameExclusiveCourse(
+export const isSameExclusiveCourse = (
   a:
     | {
         readonly code?: string;
@@ -1573,7 +1573,7 @@ export function isSameExclusiveCourse(
         readonly displayBlock?: string;
       }
     | undefined
-): boolean {
+) => {
   if (!a || !b) {
     return false;
   }
@@ -1585,8 +1585,8 @@ export function isSameExclusiveCourse(
     return true;
   }
 
-  const blockA = a.displayBlock || a.block || "";
-  const blockB = b.displayBlock || b.block || "";
+  const blockA = firstNonEmptyOptional(a.displayBlock, a.block);
+  const blockB = firstNonEmptyOptional(b.displayBlock, b.block);
 
   if (blockA === "体育" && blockB === "体育") {
     return true;
@@ -1600,20 +1600,60 @@ export function isSameExclusiveCourse(
   }
 
   return false;
+};
+
+interface SessionConflictExclude {
+  readonly offerKey?: string;
+  readonly code?: string;
+  readonly name?: string;
+  readonly block?: string;
+  readonly lockedKeys?: ReadonlySet<string>;
 }
 
+const sessionsCollide = (
+  s: SessionPart,
+  r: IndexedScheduleRow,
+  exclude?: SessionConflictExclude
+) => {
+  if (
+    exclude?.offerKey !== undefined &&
+    exclude.offerKey !== "" &&
+    r.offerKey === exclude.offerKey
+  ) {
+    return false;
+  }
+
+  if (
+    exclude &&
+    exclude.lockedKeys?.has(r.offerKey) !== true &&
+    isSameExclusiveCourse(r, exclude)
+  ) {
+    return false;
+  }
+
+  if (r.weekday !== s.weekday || !r.start || !r.end) {
+    return false;
+  }
+
+  if (s.start > r.end || r.start > s.end) {
+    return false;
+  }
+
+  if (!s.weekNumbers.length || !r.weeks.length) {
+    return true;
+  }
+
+  const rowWeeks = new Set(r.weeks);
+
+  return s.weekNumbers.some((w) => rowWeeks.has(w));
+};
+
 /** Check whether a candidate's sessions collide with currently selected courses (all weeks overlap) */
-export function findSessionConflicts(
+export const findSessionConflicts = (
   selected: readonly IndexedScheduleRow[],
   candidateSessions: readonly SessionPart[],
-  exclude?: {
-    readonly offerKey?: string;
-    readonly code?: string;
-    readonly name?: string;
-    readonly block?: string;
-    readonly lockedKeys?: ReadonlySet<string>;
-  }
-): string[] {
+  exclude?: SessionConflictExclude
+) => {
   const conflicts = new Set<string>();
 
   for (const s of candidateSessions) {
@@ -1622,75 +1662,47 @@ export function findSessionConflicts(
     }
 
     for (const r of selected) {
-      if (exclude?.offerKey && r.offerKey === exclude.offerKey) {
-        continue;
+      if (sessionsCollide(s, r, exclude)) {
+        conflicts.add(r.name);
       }
-
-      if (
-        exclude &&
-        !exclude.lockedKeys?.has(r.offerKey) &&
-        isSameExclusiveCourse(r, exclude)
-      ) {
-        continue;
-      }
-
-      if (r.weekday !== s.weekday || !r.start || !r.end) {
-        continue;
-      }
-
-      if (s.start > r.end || r.start > s.end) {
-        continue;
-      }
-
-      const weeksOverlap =
-        !s.weekNumbers.length ||
-        !r.weeks.length ||
-        s.weekNumbers.some((w) => r.weeks.includes(w));
-
-      if (!weeksOverlap) {
-        continue;
-      }
-
-      conflicts.add(r.name);
     }
   }
 
   return [...conflicts];
-}
+};
 
-export function dropCourseFrom(
+export const dropCourseFrom = (
   dataset: IndexedDataset,
   list: readonly string[],
   id: string
-): string[] {
-  return list.filter((key) => {
+) =>
+  list.filter((key) => {
     const offer = dataset.offerMap.get(key);
 
     return !offer || courseIdentity(offer) !== id;
   });
-}
 
-export function dropRowIdsForCourse(
+export const dropRowIdsForCourse = (
   dataset: IndexedDataset,
   rowIds: readonly string[],
   id: string
-): string[] {
+) => {
   const rowMap = getRowByIdMap(dataset);
 
   return rowIds.filter((rowId) => {
-    const row = rowMap.get(String(rowId));
+    const row = rowMap.get(rowId);
     const offer = row ? dataset.offerMap.get(row.offerKey) : undefined;
 
     return !offer || courseIdentity(offer) !== id;
   });
-}
+};
 
-function dropExclusiveFrom(
+const dropExclusiveFrom = (
   dataset: IndexedDataset,
   list: readonly string[],
   base: CourseOffering,
   lockedKeys: readonly string[]
-): string[] {
+) => {
   const lockedSet = new Set(lockedKeys);
 
   return list.filter((key) => {
@@ -1702,19 +1714,19 @@ function dropExclusiveFrom(
 
     return !offer || !isSameExclusiveCourse(offer, base);
   });
-}
+};
 
-function dropRowIdsForExclusive(
+const dropRowIdsForExclusive = (
   dataset: IndexedDataset,
   rowIds: readonly string[],
   base: CourseOffering,
   lockedKeys: readonly string[]
-): string[] {
+) => {
   const lockedSet = new Set(lockedKeys);
   const rowMap = getRowByIdMap(dataset);
 
   return rowIds.filter((rowId) => {
-    const row = rowMap.get(String(rowId));
+    const row = rowMap.get(rowId);
 
     if (!row || lockedSet.has(row.offerKey)) {
       return true;
@@ -1724,14 +1736,14 @@ function dropRowIdsForExclusive(
 
     return !offer || !isSameExclusiveCourse(offer, base);
   });
-}
+};
 
-function minimumPlanCreditLimit(
+const minimumPlanCreditLimit = (
   dataset: IndexedDataset,
   baseState: UserState,
   lockedKeys: readonly string[],
   pendingKeys: readonly string[]
-): number {
+) => {
   const seenLocked = new Set<string>();
   let lockedCredits = 0;
 
@@ -1749,7 +1761,7 @@ function minimumPlanCreditLimit(
     }
 
     seenLocked.add(id);
-    lockedCredits += Number(offer.credit) || 0;
+    lockedCredits += Number.isFinite(offer.credit) ? offer.credit : 0;
   }
 
   let mandatoryPendingCredits = 0;
@@ -1773,7 +1785,7 @@ function minimumPlanCreditLimit(
       }
 
       const groupKey = offer.block === "体育" ? "__PE__" : id;
-      const cr = Number(offer.credit) || 0;
+      const cr = Number.isFinite(offer.credit) ? offer.credit : 0;
 
       if (cr <= 0) {
         continue;
@@ -1795,17 +1807,17 @@ function minimumPlanCreditLimit(
     DEFAULT_CREDIT_LIMIT,
     Math.ceil(lockedCredits + mandatoryPendingCredits)
   );
-}
+};
 
-function offerCodeSectionKey(offer: CourseOffering): string {
-  const code = String(offer.code || "").trim();
-  const classCode = String(offer.rows[0]?.classCode || "").trim();
+const offerCodeSectionKey = (offer: CourseOffering) => {
+  const code = offer.code.trim();
+  const classCode = (offer.rows[0]?.classCode ?? "").trim();
 
   return code && classCode ? `${code}|${classCode}` : "";
-}
+};
 
-function parseOfferKeyCodeSection(offerKey: string): string {
-  const parts = String(offerKey || "").split("|");
+const parseOfferKeyCodeSection = (offerKey: string) => {
+  const parts = offerKey.split("|");
 
   if (parts.length < 2) {
     return "";
@@ -1815,25 +1827,12 @@ function parseOfferKeyCodeSection(offerKey: string): string {
   const classCode = parts[1].trim();
 
   return code && classCode ? `${code}|${classCode}` : "";
-}
+};
 
-/**
- * 当底层课表数据更新（如教务发布 v4 调整任课教师、增删行导致顺序 row.id 偏移或修正合班信息）时，
- * 无损迁移用户持久化选课状态：
- * - 按 `code|classCode` 自动重映射因换老师而变更的 `offerKey`（覆盖 lockedKeys / selectedKeys / pendingKeys / backups）；
- * - 修复或重映射因中间插入排课行而整体偏移的 `selectedRowIds` / `hiddenPendingRowIds`，杜绝跨课污染；
- * - 若新课表消除了合班歧义从而新增本班自动锁定预选课（如移除冗余合班），自动补齐锁定预选并替换越权旧班次。
- */
-export function reconcileStateForDataset(
+const createOfferKeyRemapper = (
   nextDataset: IndexedDataset,
-  state: UserState,
-  prevDataset?: IndexedDataset
-): UserState {
-  if (!nextDataset.schedule.length) {
-    return state;
-  }
-
-  const hasPrev = Boolean(prevDataset && prevDataset.schedule.length > 0);
+  prevDataset: IndexedDataset | undefined
+) => {
   const byCodeSection = new Map<string, CourseOffering>();
 
   for (const offer of nextDataset.offerings) {
@@ -1844,12 +1843,12 @@ export function reconcileStateForDataset(
     }
   }
 
-  const remapKey = (key: string): string | null => {
+  return (key: string) => {
     if (nextDataset.offerMap.has(key)) {
       return key;
     }
 
-    const prevOffer = hasPrev ? prevDataset?.offerMap.get(key) : undefined;
+    const prevOffer = prevDataset?.offerMap.get(key);
 
     const cc = prevOffer
       ? offerCodeSectionKey(prevOffer)
@@ -1861,219 +1860,227 @@ export function reconcileStateForDataset(
 
     return byCodeSection.get(cc)?.offerKey ?? null;
   };
+};
 
-  const remapKeyList = (keys: readonly string[]): string[] =>
-    uniq(
-      keys.flatMap((key) => {
-        const mapped = remapKey(key);
+const syncDisambiguatedPresets = (
+  nextDataset: IndexedDataset,
+  prevDataset: IndexedDataset | undefined,
+  state: UserState,
+  normalizedClass: string,
+  initialLockedKeys: string[],
+  initialSelectedKeys: string[],
+  initialPendingKeys: string[]
+) => {
+  let nextLockedKeys = initialLockedKeys;
+  let nextSelectedKeys = initialSelectedKeys;
+  let nextPendingKeys = initialPendingKeys;
 
-        return mapped ? [mapped] : [];
-      })
-    );
+  const prevPresetIds = prevDataset
+    ? new Set(
+        keysForClass(prevDataset, normalizedClass).flatMap((k) => {
+          const o = prevDataset.offerMap.get(k);
 
-  const normalizedClass = state.currentClass
-    ? normalizePhantomClassName(nextDataset, state.currentClass)
-    : "";
+          return o ? [courseIdentity(o)] : [];
+        })
+      )
+    : null;
 
-  let nextLockedKeys = remapKeyList(state.lockedKeys);
-  let nextSelectedKeys = remapKeyList(state.selectedKeys);
-  let nextPendingKeys = remapKeyList(state.pendingKeys);
+  const lockedSet = new Set(nextLockedKeys);
 
-  // Sync newly disambiguated auto-locked presets (both on hot-refresh and cold-boot)
-  if (normalizedClass) {
-    const prevPresetIds =
-      hasPrev && prevDataset
-        ? new Set(
-            keysForClass(prevDataset, normalizedClass).flatMap((k) => {
-              const o = prevDataset.offerMap.get(k);
+  const pendingCourseIds = new Set(
+    nextPendingKeys.flatMap((k) => {
+      const o = nextDataset.offerMap.get(k);
 
-              return o ? [courseIdentity(o)] : [];
-            })
-          )
-        : null;
+      return o ? [courseIdentity(o)] : [];
+    })
+  );
 
-    const lockedSet = new Set(nextLockedKeys);
+  const baseStateForScope: UserState = {
+    ...state,
+    currentClass: normalizedClass,
+    lockedKeys: nextLockedKeys,
+  };
 
-    const pendingCourseIds = new Set(
-      nextPendingKeys.flatMap((k) => {
-        const o = nextDataset.offerMap.get(k);
+  for (const presetKey of keysForClass(nextDataset, normalizedClass)) {
+    const presetOffer = nextDataset.offerMap.get(presetKey);
 
-        return o ? [courseIdentity(o)] : [];
-      })
-    );
-
-    const baseStateForScope: UserState = {
-      ...state,
-      currentClass: normalizedClass,
-      lockedKeys: nextLockedKeys,
-    };
-
-    for (const presetKey of keysForClass(nextDataset, normalizedClass)) {
-      const presetOffer = nextDataset.offerMap.get(presetKey);
-
-      if (!presetOffer || lockedSet.has(presetKey)) {
-        continue;
-      }
-
-      const cid = courseIdentity(presetOffer);
-
-      const hasOutOfScopePick = nextSelectedKeys.some((k) => {
-        const o = nextDataset.offerMap.get(k);
-
-        return Boolean(
-          o &&
-          courseIdentity(o) === cid &&
-          !offerAllowedForActiveClass(nextDataset, o, baseStateForScope)
-        );
-      });
-
-      const isNewlyDisambiguated = prevPresetIds
-        ? !prevPresetIds.has(cid)
-        : pendingCourseIds.has(cid) || hasOutOfScopePick;
-
-      if (!isNewlyDisambiguated) {
-        continue;
-      }
-
-      lockedSet.add(presetKey);
-      nextLockedKeys = uniq([...nextLockedKeys, presetKey]);
-      nextSelectedKeys = nextSelectedKeys.filter((k) => {
-        const o = nextDataset.offerMap.get(k);
-
-        if (!o || courseIdentity(o) !== cid) {
-          return true;
-        }
-
-        return offerAllowedForActiveClass(nextDataset, o, baseStateForScope);
-      });
-
-      const alreadyHasValidPick = nextSelectedKeys.some((k) => {
-        const o = nextDataset.offerMap.get(k);
-
-        return Boolean(o && courseIdentity(o) === cid);
-      });
-
-      if (!alreadyHasValidPick) {
-        nextSelectedKeys = uniq([...nextSelectedKeys, presetKey]);
-      }
-
-      nextPendingKeys = nextPendingKeys.filter((k) => {
-        const o = nextDataset.offerMap.get(k);
-
-        return !o || courseIdentity(o) !== cid;
-      });
+    if (!presetOffer || lockedSet.has(presetKey)) {
+      continue;
     }
+
+    const cid = courseIdentity(presetOffer);
+
+    const hasOutOfScopePick = nextSelectedKeys.some((k) => {
+      const o = nextDataset.offerMap.get(k);
+
+      return Boolean(
+        o &&
+        courseIdentity(o) === cid &&
+        !offerAllowedForActiveClass(nextDataset, o, baseStateForScope)
+      );
+    });
+
+    const isNewlyDisambiguated = prevPresetIds
+      ? !prevPresetIds.has(cid)
+      : pendingCourseIds.has(cid) || hasOutOfScopePick;
+
+    if (!isNewlyDisambiguated) {
+      continue;
+    }
+
+    lockedSet.add(presetKey);
+    nextLockedKeys = uniq([...nextLockedKeys, presetKey]);
+    nextSelectedKeys = nextSelectedKeys.filter((k) => {
+      const o = nextDataset.offerMap.get(k);
+
+      if (!o || courseIdentity(o) !== cid) {
+        return true;
+      }
+
+      return offerAllowedForActiveClass(nextDataset, o, baseStateForScope);
+    });
+
+    const alreadyHasValidPick = nextSelectedKeys.some((k) => {
+      const o = nextDataset.offerMap.get(k);
+
+      return Boolean(o && courseIdentity(o) === cid);
+    });
+
+    if (!alreadyHasValidPick) {
+      nextSelectedKeys = uniq([...nextSelectedKeys, presetKey]);
+    }
+
+    nextPendingKeys = nextPendingKeys.filter((k) => {
+      const o = nextDataset.offerMap.get(k);
+
+      return !o || courseIdentity(o) !== cid;
+    });
   }
 
-  const selectedKeySet = new Set(nextSelectedKeys);
-  const pendingKeySet = new Set(nextPendingKeys);
-  const nextRowMap = getRowByIdMap(nextDataset);
+  return { nextLockedKeys, nextSelectedKeys, nextPendingKeys };
+};
 
-  const remapRowIds = (
-    rawIds: readonly string[],
-    allowedOfferKeys: ReadonlySet<string>,
-    expandFullOfferOnPartial: boolean
-  ): string[] => {
-    if (!rawIds.length) {
-      return [];
-    }
+const collectMappedRowIds = (
+  nextDataset: IndexedDataset,
+  prevDataset: IndexedDataset | undefined,
+  nextRowMap: ReadonlyMap<string, IndexedScheduleRow>,
+  remapKey: (key: string) => string | null,
+  rawIds: readonly string[],
+  allowedOfferKeys: ReadonlySet<string>
+) => {
+  const byOffer = new Map<string, string[]>();
 
-    const byOffer = new Map<string, string[]>();
+  const pushMapped = (offerKey: string, rowId: string) => {
+    const list = byOffer.get(offerKey);
 
-    const pushMapped = (offerKey: string, rowId: string) => {
-      const list = byOffer.get(offerKey);
-
-      if (list) {
-        list.push(rowId);
-      } else {
-        byOffer.set(offerKey, [rowId]);
-      }
-    };
-
-    if (hasPrev && prevDataset) {
-      for (const id of rawIds) {
-        const oldRow = findScheduleRowById(prevDataset, id);
-
-        if (!oldRow) {
-          continue;
-        }
-
-        const mappedKey = remapKey(oldRow.offerKey);
-
-        if (!mappedKey || !allowedOfferKeys.has(mappedKey)) {
-          continue;
-        }
-
-        const nextOffer = nextDataset.offerMap.get(mappedKey);
-
-        if (!nextOffer) {
-          continue;
-        }
-
-        const exact = nextOffer.rows.find(
-          (r) =>
-            r.weekday === oldRow.weekday &&
-            r.start === oldRow.start &&
-            r.end === oldRow.end &&
-            r.weeksRaw === oldRow.weeksRaw
-        );
-
-        if (exact) {
-          pushMapped(mappedKey, String(exact.id));
-        } else {
-          for (const r of nextOffer.rows) {
-            pushMapped(mappedKey, String(r.id));
-          }
-        }
-      }
+    if (list) {
+      list.push(rowId);
     } else {
-      for (const id of rawIds) {
-        const row = nextRowMap.get(String(id));
+      byOffer.set(offerKey, [rowId]);
+    }
+  };
 
-        if (!row || !allowedOfferKeys.has(row.offerKey)) {
-          continue;
-        }
+  if (!prevDataset) {
+    for (const id of rawIds) {
+      const row = nextRowMap.get(id);
 
+      if (row && allowedOfferKeys.has(row.offerKey)) {
         pushMapped(row.offerKey, String(row.id));
       }
     }
 
-    const out: string[] = [];
+    return byOffer;
+  }
 
-    for (const [offerKey, pickedIds] of byOffer) {
-      const offer = nextDataset.offerMap.get(offerKey);
+  for (const id of rawIds) {
+    const oldRow = findScheduleRowById(prevDataset, id);
 
-      if (!offer) {
-        continue;
-      }
-
-      const deduped = uniq(pickedIds);
-
-      if (expandFullOfferOnPartial && deduped.length < offer.rows.length) {
-        out.push(...offer.rows.map((r) => String(r.id)));
-      } else {
-        out.push(...deduped);
-      }
+    if (!oldRow) {
+      continue;
     }
 
-    return uniq(out);
-  };
+    const mappedKey = remapKey(oldRow.offerKey);
 
-  const nextSelectedRowIds = remapRowIds(
-    state.selectedRowIds,
-    selectedKeySet,
-    true
+    if (mappedKey === null || !allowedOfferKeys.has(mappedKey)) {
+      continue;
+    }
+
+    const nextOffer = nextDataset.offerMap.get(mappedKey);
+
+    if (!nextOffer) {
+      continue;
+    }
+
+    const exact = nextOffer.rows.find(
+      (r) =>
+        r.weekday === oldRow.weekday &&
+        r.start === oldRow.start &&
+        r.end === oldRow.end &&
+        r.weeksRaw === oldRow.weeksRaw
+    );
+
+    if (exact) {
+      pushMapped(mappedKey, String(exact.id));
+    } else {
+      for (const r of nextOffer.rows) {
+        pushMapped(mappedKey, String(r.id));
+      }
+    }
+  }
+
+  return byOffer;
+};
+
+const remapRowIdsForDataset = (
+  nextDataset: IndexedDataset,
+  prevDataset: IndexedDataset | undefined,
+  nextRowMap: ReadonlyMap<string, IndexedScheduleRow>,
+  remapKey: (key: string) => string | null,
+  rawIds: readonly string[],
+  allowedOfferKeys: ReadonlySet<string>,
+  expandFullOfferOnPartial: boolean
+) => {
+  if (!rawIds.length) {
+    return [];
+  }
+
+  const byOffer = collectMappedRowIds(
+    nextDataset,
+    prevDataset,
+    nextRowMap,
+    remapKey,
+    rawIds,
+    allowedOfferKeys
   );
 
-  const nextHiddenPendingRowIds = remapRowIds(
-    state.hiddenPendingRowIds,
-    pendingKeySet,
-    false
-  );
+  const out: string[] = [];
 
+  for (const [offerKey, pickedIds] of byOffer) {
+    const offer = nextDataset.offerMap.get(offerKey);
+
+    if (!offer) {
+      continue;
+    }
+
+    const deduped = uniq(pickedIds);
+
+    if (expandFullOfferOnPartial && deduped.length < offer.rows.length) {
+      out.push(...offer.rows.map((r) => String(r.id)));
+    } else {
+      out.push(...deduped);
+    }
+  }
+
+  return uniq(out);
+};
+
+const remapBackupsForDataset = (
+  backups: Readonly<Record<string, readonly BackupTarget[]>>,
+  remapKey: (key: string) => string | null
+) => {
   const remappedBackups: Record<string, BackupTarget[]> = {};
 
-  for (const [primaryId, list] of Object.entries(state.backups)) {
+  for (const [primaryId, list] of Object.entries(backups)) {
     const parsed = parseBackupPrimaryId(primaryId);
 
     if (!parsed) {
@@ -2085,7 +2092,7 @@ export function reconcileStateForDataset(
     if (parsed.kind === "course") {
       const mappedPrimary = remapKey(parsed.key);
 
-      if (!mappedPrimary) {
+      if (mappedPrimary === null) {
         continue;
       }
 
@@ -2098,7 +2105,7 @@ export function reconcileStateForDataset(
       if (item.kind === "course") {
         const mappedTarget = remapKey(item.key);
 
-        if (mappedTarget) {
+        if (mappedTarget !== null) {
           targets.push({ kind: "course", key: mappedTarget });
         }
       } else {
@@ -2114,8 +2121,89 @@ export function reconcileStateForDataset(
     }
   }
 
+  return remappedBackups;
+};
+
+/**
+ * 当底层课表数据更新（如教务发布 v4 调整任课教师、增删行导致顺序 row.id 偏移或修正合班信息）时，
+ * 无损迁移用户持久化选课状态：
+ * - 按 `code|classCode` 自动重映射因换老师而变更的 `offerKey`（覆盖 lockedKeys / selectedKeys / pendingKeys / backups）；
+ * - 修复或重映射因中间插入排课行而整体偏移的 `selectedRowIds` / `hiddenPendingRowIds`，杜绝跨课污染；
+ * - 若新课表消除了合班歧义从而新增本班自动锁定预选课（如移除冗余合班），自动补齐锁定预选并替换越权旧班次。
+ */
+export const reconcileStateForDataset = (
+  nextDataset: IndexedDataset,
+  state: UserState,
+  prevDataset?: IndexedDataset
+) => {
+  if (!nextDataset.schedule.length) {
+    return state;
+  }
+
+  const activePrevDataset =
+    prevDataset !== undefined && prevDataset.schedule.length > 0
+      ? prevDataset
+      : undefined;
+
+  const remapKey = createOfferKeyRemapper(nextDataset, activePrevDataset);
+
+  const remapKeyList = (keys: readonly string[]) =>
+    uniq(
+      keys.flatMap((key) => {
+        const mapped = remapKey(key);
+
+        return mapped === null ? [] : [mapped];
+      })
+    );
+
+  const normalizedClass = state.currentClass
+    ? normalizePhantomClassName(nextDataset, state.currentClass)
+    : "";
+
+  let nextLockedKeys = remapKeyList(state.lockedKeys);
+  let nextSelectedKeys = remapKeyList(state.selectedKeys);
+  let nextPendingKeys = remapKeyList(state.pendingKeys);
+
+  if (normalizedClass) {
+    const synced = syncDisambiguatedPresets(
+      nextDataset,
+      activePrevDataset,
+      state,
+      normalizedClass,
+      nextLockedKeys,
+      nextSelectedKeys,
+      nextPendingKeys
+    );
+
+    ({ nextLockedKeys, nextSelectedKeys, nextPendingKeys } = synced);
+  }
+
+  const selectedKeySet = new Set(nextSelectedKeys);
+  const pendingKeySet = new Set(nextPendingKeys);
+  const nextRowMap = getRowByIdMap(nextDataset);
+
+  const nextSelectedRowIds = remapRowIdsForDataset(
+    nextDataset,
+    activePrevDataset,
+    nextRowMap,
+    remapKey,
+    state.selectedRowIds,
+    selectedKeySet,
+    true
+  );
+
+  const nextHiddenPendingRowIds = remapRowIdsForDataset(
+    nextDataset,
+    activePrevDataset,
+    nextRowMap,
+    remapKey,
+    state.hiddenPendingRowIds,
+    pendingKeySet,
+    false
+  );
+
   const nextBackups = pruneOrphanBackups(
-    remappedBackups,
+    remapBackupsForDataset(state.backups, remapKey),
     nextSelectedKeys,
     state.selectedMooc
   );
@@ -2168,14 +2256,14 @@ export function reconcileStateForDataset(
     hiddenPendingRowIds: nextHiddenPendingRowIds,
     backups: nextBackups,
   };
-}
+};
 
-export function applyLoadClass(
+export const applyLoadClass = (
   dataset: IndexedDataset,
   state: UserState,
   className: string,
   append: boolean
-): UserState {
+) => {
   const resolvedClass = normalizePhantomClassName(dataset, className);
   const keys = keysForClass(dataset, resolvedClass);
   const pending = requiredPendingKeysForClass(dataset, resolvedClass);
@@ -2221,7 +2309,7 @@ export function applyLoadClass(
       ? Math.max(state.creditLimit, planMinLimit)
       : planMinLimit;
 
-  return {
+  const nextState: UserState = {
     ...nextBase,
     creditLimit: nextCreditLimit,
     lockedKeys: nextLocked,
@@ -2230,7 +2318,7 @@ export function applyLoadClass(
     pendingKeys: nextPendingKeys,
     selectedRowIds: append
       ? state.selectedRowIds.filter((id) => {
-          const row = getRowByIdMap(dataset).get(String(id));
+          const row = getRowByIdMap(dataset).get(id);
 
           return Boolean(
             row && rowAllowedForActiveClass(dataset, row, nextBase)
@@ -2242,15 +2330,46 @@ export function applyLoadClass(
       ? pruneOrphanBackups(state.backups, nextSelectedKeys, nextSelectedMooc)
       : {},
   };
-}
 
-export function applySelectKey(
+  return nextState;
+};
+
+const resolvePickedGroupRows = (
+  dataset: IndexedDataset,
+  state: UserState,
+  picked: IndexedScheduleRow,
+  allowCrossScope: boolean
+) => {
+  if (!allowCrossScope) {
+    return teachingClassRows(dataset, state, picked);
+  }
+
+  const targetTcKey = teachingClassKey(picked);
+  const rows: IndexedScheduleRow[] = [];
+
+  for (const offer of getOffersByCourseIdMap(dataset).get(
+    courseIdentity(picked)
+  ) ?? []) {
+    for (const x of offer.rows) {
+      if (teachingClassKey(x) === targetTcKey) {
+        rows.push(x);
+      }
+    }
+  }
+
+  return rows.sort(
+    (a, b) =>
+      (a.weekday || 9) - (b.weekday || 9) || (a.start || 99) - (b.start || 99)
+  );
+};
+
+export const applySelectKey = (
   dataset: IndexedDataset,
   state: UserState,
   offerKey: string,
   rowId?: string | number,
   allowCrossScope = false
-): UserState {
+) => {
   const base = dataset.offerMap.get(offerKey);
 
   if (!base) {
@@ -2273,7 +2392,7 @@ export function applySelectKey(
   }
 
   const picked =
-    rowId !== undefined ? getRowByIdMap(dataset).get(String(rowId)) : undefined;
+    rowId === undefined ? undefined : getRowByIdMap(dataset).get(String(rowId));
 
   if (
     rowId !== undefined &&
@@ -2282,21 +2401,15 @@ export function applySelectKey(
     return state;
   }
 
-  const groupRows = picked
-    ? allowCrossScope
-      ? (getOffersByCourseIdMap(dataset).get(courseIdentity(picked)) ?? [])
-          .flatMap((o) => o.rows)
-          .filter((x) => teachingClassKey(x) === teachingClassKey(picked))
-          .sort(
-            (a, b) =>
-              (a.weekday || 9) - (b.weekday || 9) ||
-              (a.start || 99) - (b.start || 99)
-          )
-      : teachingClassRows(dataset, state, picked)
-    : [];
+  const groupRows =
+    picked === undefined
+      ? []
+      : resolvePickedGroupRows(dataset, state, picked, allowCrossScope);
 
-  const rowIds = picked ? groupRows.map((x) => String(x.id)) : [];
-  const keys = picked ? uniq(groupRows.map((x) => x.offerKey)) : [offerKey];
+  const rowIds = picked === undefined ? [] : groupRows.map((x) => String(x.id));
+
+  const keys =
+    picked === undefined ? [offerKey] : uniq(groupRows.map((x) => x.offerKey));
 
   const nextSelectedKeys = uniq([
     ...dropExclusiveFrom(dataset, state.selectedKeys, base, state.lockedKeys),
@@ -2334,14 +2447,14 @@ export function applySelectKey(
       state.selectedMooc
     ),
   };
-}
+};
 
-export function applyAddKey(
+export const applyAddKey = (
   dataset: IndexedDataset,
   state: UserState,
   offerKey: string,
   allowCrossScope = false
-): UserState {
+) => {
   const next = dataset.offerMap.get(offerKey);
 
   if (!next) {
@@ -2396,13 +2509,13 @@ export function applyAddKey(
       state.selectedMooc
     ),
   };
-}
+};
 
-export function applyRemoveKey(
+export const applyRemoveKey = (
   dataset: IndexedDataset,
   state: UserState,
   offerKey: string
-): UserState {
+) => {
   if (state.lockedKeys.includes(offerKey)) {
     return state;
   }
@@ -2444,13 +2557,13 @@ export function applyRemoveKey(
       state.selectedMooc
     ),
   };
-}
+};
 
-export function applyRemoveSelectedRow(
+export const applyRemoveSelectedRow = (
   dataset: IndexedDataset,
   state: UserState,
   rowId: string | number
-): UserState {
+) => {
   const row = getRowByIdMap(dataset).get(String(rowId));
 
   if (!row || state.lockedKeys.includes(row.offerKey)) {
@@ -2460,17 +2573,16 @@ export function applyRemoveSelectedRow(
   const base = dataset.offerMap.get(row.offerKey);
   const id = courseIdentity(base);
   const targetTcKey = teachingClassKey(row);
+  const lockedSet = new Set(state.lockedKeys);
+  const removeIds = new Set<string>();
 
-  const removeIds = new Set(
-    (getOffersByCourseIdMap(dataset).get(id) ?? [])
-      .flatMap((o) => o.rows)
-      .filter(
-        (x) =>
-          teachingClassKey(x) === targetTcKey &&
-          !state.lockedKeys.includes(x.offerKey)
-      )
-      .map((x) => String(x.id))
-  );
+  for (const offer of getOffersByCourseIdMap(dataset).get(id) ?? []) {
+    for (const x of offer.rows) {
+      if (teachingClassKey(x) === targetTcKey && !lockedSet.has(x.offerKey)) {
+        removeIds.add(String(x.id));
+      }
+    }
+  }
 
   const current = selectedRows(dataset, state).filter(
     (x) => courseIdentity(dataset.offerMap.get(x.offerKey)) === id
@@ -2497,13 +2609,13 @@ export function applyRemoveSelectedRow(
       state.selectedMooc
     ),
   };
-}
+};
 
-export function applyAddBackup(
+export const applyAddBackup = (
   state: UserState,
   primaryId: string,
   target: BackupTarget
-): UserState {
+) => {
   if (backupPrimaryId(target.kind, target.key) === primaryId) {
     return state;
   }
@@ -2537,13 +2649,13 @@ export function applyAddBackup(
     history: pushUndo(state),
     backups: nextBackups,
   };
-}
+};
 
-export function applyRemoveBackup(
+export const applyRemoveBackup = (
   state: UserState,
   primaryId: string,
   target: BackupTarget
-): UserState {
+) => {
   const existing = state.backups[primaryId];
 
   if (!existing?.length) {
@@ -2575,9 +2687,9 @@ export function applyRemoveBackup(
     history: pushUndo(state),
     backups: nextBackups,
   };
-}
+};
 
-export function applyUndo(state: UserState): UserState {
+export const applyUndo = (state: UserState) => {
   if (!state.history.length) {
     return state;
   }
@@ -2601,4 +2713,4 @@ export function applyUndo(state: UserState): UserState {
     req: state.req,
     history: state.history.slice(0, -1),
   };
-}
+};

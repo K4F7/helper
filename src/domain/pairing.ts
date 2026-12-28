@@ -16,13 +16,12 @@ import {
 import type { CourseOffering, IndexedDataset, UserState } from "./types";
 
 const PRACTICE_NAME_RE =
-  /(实践|实验|实训|上机|排练)(?:[IVX\d]+|（.*?）|\(.*?\))?$/i;
+  /(?:实践|实验|实训|上机|排练)(?:[IVX\d]+|（.*?）|\(.*?\))?$/iu;
 
-function isPracticeCourseName(name: string): boolean {
-  return PRACTICE_NAME_RE.test(name.trim());
-}
+const isPracticeCourseName = (name: string) =>
+  PRACTICE_NAME_RE.test(name.trim());
 
-function commonPrefixLength(a: string, b: string): number {
+const commonPrefixLength = (a: string, b: string) => {
   const s1 = a.trim();
   const s2 = b.trim();
   const len = Math.min(s1.length, s2.length);
@@ -33,30 +32,94 @@ function commonPrefixLength(a: string, b: string): number {
   }
 
   return i;
-}
+};
 
-function offerClassCode(offer: CourseOffering): string {
-  return String(offer.rows[0]?.classCode || "").trim();
-}
+const offerClassCode = (offer: CourseOffering) =>
+  (offer.rows[0]?.classCode ?? "").trim();
 
-function offerClassTokens(offer: CourseOffering): string[] {
+const rowClassSource = (adminClass: string | undefined, classText: string) => {
+  if (adminClass !== undefined && adminClass !== "") {
+    return adminClass;
+  }
+
+  return classText;
+};
+
+const offerClassTokens = (offer: CourseOffering) => {
   const raw = offer.rows
-    .map((r) => r.adminClass || r.classText || "")
+    .map((r) => rowClassSource(r.adminClass, r.classText))
     .join(",");
 
   return raw
-    .split(/[,，;；、\s]+/)
+    .split(/[,，;；、\s]+/u)
     .map((s) => s.trim())
     .filter((s) => s.length >= 2 && s !== "无");
-}
+};
 
-interface PairedPartnerInfo {
-  readonly partnerPreset: CourseOffering;
-  readonly partnerIsPractice: boolean;
-  readonly matchedOffering: CourseOffering | null;
-  readonly partnerCurrentOffering: CourseOffering | null;
-  readonly isMatched: boolean;
-}
+const minPrefixThreshold = (name: string) =>
+  /^[A-Za-z0-9]/u.test(name.trim()) ? 2 : 3;
+
+const scoreOfferMatch = (
+  chosenTokens: ReadonlySet<string>,
+  chosenCode: string,
+  chosenTeacher: string,
+  cand: CourseOffering
+) => {
+  const candCode = offerClassCode(cand);
+  const candTokens = offerClassTokens(cand);
+  const candTeacher = cand.teacher.trim();
+
+  const sameClassToken =
+    chosenTokens.size > 0 && candTokens.some((t) => chosenTokens.has(t));
+
+  const sameCode = Boolean(chosenCode && candCode && chosenCode === candCode);
+
+  const sameTeacher = Boolean(
+    chosenTeacher && candTeacher && chosenTeacher === candTeacher
+  );
+
+  const score =
+    (sameClassToken ? 100 : 0) + (sameCode ? 60 : 0) + (sameTeacher ? 25 : 0);
+
+  return { score, sameClassToken, sameCode, sameTeacher };
+};
+
+/** 依据上课班号 / 合班信息 / 任课教师，找出与已选班同班的配套课程教学班 */
+export const findMatchingPartnerOffering = (
+  dataset: IndexedDataset,
+  chosenOffer: CourseOffering,
+  partnerPreset: CourseOffering
+) => {
+  const partnerId = courseIdentity(partnerPreset);
+  const candidates = getOffersByCourseIdMap(dataset).get(partnerId) ?? [];
+
+  if (!candidates.length) {
+    return null;
+  }
+
+  const chosenCode = offerClassCode(chosenOffer);
+  const chosenTokens = new Set(offerClassTokens(chosenOffer));
+  const chosenTeacher = chosenOffer.teacher.trim();
+
+  let best: CourseOffering | null = null;
+  let bestScore = 0;
+
+  for (const cand of candidates) {
+    const { score } = scoreOfferMatch(
+      chosenTokens,
+      chosenCode,
+      chosenTeacher,
+      cand
+    );
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = cand;
+    }
+  }
+
+  return bestScore >= 60 ? best : null;
+};
 
 /**
  * 查找某门行政预选课的配套课程（如：
@@ -68,12 +131,12 @@ interface PairedPartnerInfo {
  *
  * 按「合班行政班一致 + 任课教师一致 + 公共前缀 + 理论/实践后缀区分」配对，避免因班号不一致漏配。
  */
-export function findPairedAdminCourse(
+export const findPairedAdminCourse = (
   dataset: IndexedDataset,
   state: UserState,
   basePreset: CourseOffering,
   currentOffer: CourseOffering | null
-): PairedPartnerInfo | null {
+) => {
   const baseId = courseIdentity(basePreset);
   const baseIsPractice = isPracticeCourseName(basePreset.name);
   const baseTokens = new Set(offerClassTokens(basePreset));
@@ -92,9 +155,8 @@ export function findPairedAdminCourse(
     }
 
     const pfxLen = commonPrefixLength(basePreset.name, p.name);
-    const minPfx = /^[A-Za-z0-9]/.test(basePreset.name.trim()) ? 2 : 3;
 
-    if (pfxLen < minPfx) {
+    if (pfxLen < minPrefixThreshold(basePreset.name)) {
       return false;
     }
 
@@ -127,9 +189,10 @@ export function findPairedAdminCourse(
     return Boolean(o && courseIdentity(o) === partnerId);
   });
 
-  const partnerCurrentOffering = partnerCurrentKey
-    ? (dataset.offerMap.get(partnerCurrentKey) ?? null)
-    : null;
+  const partnerCurrentOffering =
+    partnerCurrentKey === undefined
+      ? null
+      : (dataset.offerMap.get(partnerCurrentKey) ?? null);
 
   const matchedOffering = currentOffer
     ? findMatchingPartnerOffering(dataset, currentOffer, partnerPreset)
@@ -148,92 +211,32 @@ export function findPairedAdminCourse(
     partnerCurrentOffering,
     isMatched,
   };
-}
-
-/** 依据上课班号 / 合班信息 / 任课教师，找出与已选班同班的配套课程教学班 */
-export function findMatchingPartnerOffering(
-  dataset: IndexedDataset,
-  chosenOffer: CourseOffering,
-  partnerPreset: CourseOffering
-): CourseOffering | null {
-  const partnerId = courseIdentity(partnerPreset);
-  const candidates = getOffersByCourseIdMap(dataset).get(partnerId) ?? [];
-
-  if (!candidates.length) {
-    return null;
-  }
-
-  const chosenCode = offerClassCode(chosenOffer);
-  const chosenTokens = new Set(offerClassTokens(chosenOffer));
-  const chosenTeacher = (chosenOffer.teacher || "").trim();
-
-  let best: CourseOffering | null = null;
-  let bestScore = 0;
-
-  for (const cand of candidates) {
-    let score = 0;
-    const candCode = offerClassCode(cand);
-    const candTokens = offerClassTokens(cand);
-    const candTeacher = (cand.teacher || "").trim();
-
-    const sameClassToken =
-      chosenTokens.size > 0 && candTokens.some((t) => chosenTokens.has(t));
-
-    const sameCode = Boolean(chosenCode && candCode && chosenCode === candCode);
-
-    const sameTeacher = Boolean(
-      chosenTeacher && candTeacher && chosenTeacher === candTeacher
-    );
-
-    if (sameClassToken) {
-      score += 100;
-    }
-
-    if (sameCode) {
-      score += 60;
-    }
-
-    if (sameTeacher) {
-      score += 25;
-    }
-
-    if (score > bestScore) {
-      bestScore = score;
-      best = cand;
-    }
-  }
-
-  return bestScore >= 60 ? best : null;
-}
+};
 
 /**
  * 通用配套教学班查找（同时适用于行政预选换班与自选/重修选课）：
  * 为已选教学班查找对应的理论/实践配套教学班（需满足同合班或同班号+同教师）。
  */
-export function findMatchingPairedOffering(
+export const findMatchingPairedOffering = (
   dataset: IndexedDataset,
   chosenOffer: CourseOffering
-): CourseOffering | null {
+) => {
   const chosenId = courseIdentity(chosenOffer);
   const chosenIsPractice = isPracticeCourseName(chosenOffer.name);
   const chosenTokens = new Set(offerClassTokens(chosenOffer));
   const chosenCode = offerClassCode(chosenOffer);
-  const chosenTeacher = (chosenOffer.teacher || "").trim();
-  const minPfx = /^[A-Za-z0-9]/.test(chosenOffer.name.trim()) ? 2 : 3;
+  const chosenTeacher = chosenOffer.teacher.trim();
+  const minPfx = minPrefixThreshold(chosenOffer.name);
 
   let best: CourseOffering | null = null;
   let bestScore = 0;
 
   for (const cand of dataset.offerings) {
-    if (courseIdentity(cand) === chosenId) {
-      continue;
-    }
-
-    if (cand.rows.every((r) => isMinorTextRow(r))) {
-      continue;
-    }
-
-    if (isPracticeCourseName(cand.name) === chosenIsPractice) {
+    if (
+      courseIdentity(cand) === chosenId ||
+      cand.rows.every((r) => isMinorTextRow(r)) ||
+      isPracticeCourseName(cand.name) === chosenIsPractice
+    ) {
       continue;
     }
 
@@ -243,28 +246,18 @@ export function findMatchingPairedOffering(
       continue;
     }
 
-    const candTokens = offerClassTokens(cand);
-    const candCode = offerClassCode(cand);
-    const candTeacher = (cand.teacher || "").trim();
-
-    const sameClassToken =
-      chosenTokens.size > 0 && candTokens.some((t) => chosenTokens.has(t));
-
-    const sameCode = Boolean(chosenCode && candCode && chosenCode === candCode);
-
-    const sameTeacher = Boolean(
-      chosenTeacher && candTeacher && chosenTeacher === candTeacher
+    const match = scoreOfferMatch(
+      chosenTokens,
+      chosenCode,
+      chosenTeacher,
+      cand
     );
 
-    if (!sameClassToken && !(sameCode && sameTeacher)) {
+    if (!match.sameClassToken && !(match.sameCode && match.sameTeacher)) {
       continue;
     }
 
-    const score =
-      (sameClassToken ? 100 : 0) +
-      (sameCode ? 60 : 0) +
-      (sameTeacher ? 25 : 0) +
-      pfxLen;
+    const score = match.score + pfxLen;
 
     if (score > bestScore) {
       bestScore = score;
@@ -273,17 +266,17 @@ export function findMatchingPairedOffering(
   }
 
   return best;
-}
+};
 
 /**
  * 一键解锁并切换行政预选课到指定教学班；若存在配套理论/实践课，自动同步切换至同班（单步可撤销）。
  */
-export function applySelectAdminPartner(
+export const applySelectAdminPartner = (
   dataset: IndexedDataset,
   state: UserState,
   partnerOfferKey: string,
   rowId?: string | number
-): UserState {
+) => {
   const base = dataset.offerMap.get(partnerOfferKey);
 
   if (!base) {
@@ -292,7 +285,6 @@ export function applySelectAdminPartner(
 
   const id = courseIdentity(base);
 
-  // 查找是否属于某门行政预选课及其配套行政预选课
   const presets = keysForClass(dataset, state.currentClass)
     .map((k) => dataset.offerMap.get(k))
     .filter((o): o is CourseOffering => Boolean(o));
@@ -348,16 +340,16 @@ export function applySelectAdminPartner(
     ),
     history: pushUndo(state),
   };
-}
+};
 
-function applyKeyWithPair(
+const applyKeyWithPair = (
   dataset: IndexedDataset,
   state: UserState,
   offerKey: string,
   allowCrossScope: boolean,
   applyPrimary: (s: UserState) => UserState,
   applyPartner: (s: UserState, partner: CourseOffering) => UserState
-): UserState {
+) => {
   const next = applyPrimary(state);
 
   if (next === state) {
@@ -393,19 +385,19 @@ function applyKeyWithPair(
     ...pairedNext,
     history: pushUndo(state),
   };
-}
+};
 
 /**
  * 自选课选定教学班：若存在同班/同教师配套理论或实践课且在可选范围内，自动一并选中（单步可撤销）。
  */
-export function applySelectKeyWithPair(
+export const applySelectKeyWithPair = (
   dataset: IndexedDataset,
   state: UserState,
   offerKey: string,
   rowId?: string | number,
   allowCrossScope = false
-): UserState {
-  return applyKeyWithPair(
+) =>
+  applyKeyWithPair(
     dataset,
     state,
     offerKey,
@@ -420,18 +412,17 @@ export function applySelectKeyWithPair(
         allowCrossScope
       )
   );
-}
 
 /**
  * 自选课快速加入：若存在配套理论或实践课且在可选范围内，自动一并加入（单步可撤销）。
  */
-export function applyAddKeyWithPair(
+export const applyAddKeyWithPair = (
   dataset: IndexedDataset,
   state: UserState,
   offerKey: string,
   allowCrossScope = false
-): UserState {
-  return applyKeyWithPair(
+) =>
+  applyKeyWithPair(
     dataset,
     state,
     offerKey,
@@ -439,13 +430,12 @@ export function applyAddKeyWithPair(
     (s) => applyAddKey(dataset, s, offerKey, allowCrossScope),
     (s, partner) => applyAddKey(dataset, s, partner.offerKey, allowCrossScope)
   );
-}
 
-function restoreSinglePreset(
+const restoreSinglePreset = (
   dataset: IndexedDataset,
   state: UserState,
   preset: CourseOffering
-): UserState {
+) => {
   const id = courseIdentity(preset);
 
   return {
@@ -470,14 +460,14 @@ function restoreSinglePreset(
       preset.offerKey,
     ]),
   };
-}
+};
 
 /** 单步恢复某门行政预选课至原预设教学班并重新加入 lockedKeys；若有配套行政预选课也同步恢复 */
-export function applyRestoreAdminPreset(
+export const applyRestoreAdminPreset = (
   dataset: IndexedDataset,
   state: UserState,
   presetOfferKey: string
-): UserState {
+) => {
   const base = dataset.offerMap.get(presetOfferKey);
 
   if (!base) {
@@ -500,4 +490,4 @@ export function applyRestoreAdminPreset(
     ),
     history: pushUndo(state),
   };
-}
+};

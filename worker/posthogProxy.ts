@@ -7,7 +7,7 @@ import { jsonResponse } from "./httpUtils";
 export const POSTHOG_PROXY_PREFIX = "/api/s";
 export const POSTHOG_API_HOST = "us.i.posthog.com";
 export const POSTHOG_ASSETS_HOST = "us-assets.i.posthog.com";
-export const POSTHOG_MAX_PROXY_BYTES = 5 * 1024 * 1024; // 5 MiB ceiling for session replay chunks
+export const POSTHOG_MAX_PROXY_BYTES = 5 * 1024 * 1024;
 
 const STRIPPED_REQUEST_HEADERS = [
   "cookie",
@@ -20,18 +20,14 @@ const STRIPPED_REQUEST_HEADERS = [
   "true-client-ip",
 ] as const;
 
-export function isPosthogProxyPath(pathname: string): boolean {
-  return (
-    pathname === POSTHOG_PROXY_PREFIX ||
-    pathname.startsWith(`${POSTHOG_PROXY_PREFIX}/`)
-  );
-}
+export const isPosthogProxyPath = (pathname: string) =>
+  pathname === POSTHOG_PROXY_PREFIX ||
+  pathname.startsWith(`${POSTHOG_PROXY_PREFIX}/`);
 
-function isAssetsSubpath(subpath: string): boolean {
-  return subpath.startsWith("/static/") || subpath.startsWith("/array/");
-}
+const isAssetsSubpath = (subpath: string) =>
+  subpath.startsWith("/static/") || subpath.startsWith("/array/");
 
-function buildUpstreamHeaders(incoming: Headers, targetHost: string): Headers {
+const buildUpstreamHeaders = (incoming: Headers, targetHost: string) => {
   const headers = new Headers(incoming);
 
   for (const name of STRIPPED_REQUEST_HEADERS) {
@@ -41,16 +37,16 @@ function buildUpstreamHeaders(incoming: Headers, targetHost: string): Headers {
   headers.set("Host", targetHost);
 
   return headers;
-}
+};
 
 type StreamingRequestInit = RequestInit & {
   readonly duplex?: "half";
 };
 
-export async function handlePosthogProxy(
+export const handlePosthogProxy = async (
   request: Request,
   fetchImpl: typeof fetch = fetch
-): Promise<Response> {
+) => {
   const url = new URL(request.url);
 
   if (!isPosthogProxyPath(url.pathname)) {
@@ -79,7 +75,7 @@ export async function handlePosthogProxy(
 
   const contentLength = request.headers.get("content-length");
 
-  if (contentLength) {
+  if (contentLength !== null && contentLength.length > 0) {
     const declared = Number(contentLength);
 
     if (Number.isFinite(declared) && declared > POSTHOG_MAX_PROXY_BYTES) {
@@ -100,13 +96,19 @@ export async function handlePosthogProxy(
 
   const hasBody = request.method === "POST" && request.body !== null;
 
-  const init: StreamingRequestInit = {
-    method: request.method,
-    headers: buildUpstreamHeaders(request.headers, targetHost),
-    body: hasBody ? request.body : undefined,
-    redirect: "follow",
-    ...(hasBody ? { duplex: "half" } : {}),
-  };
+  const init: StreamingRequestInit = hasBody
+    ? {
+        method: request.method,
+        headers: buildUpstreamHeaders(request.headers, targetHost),
+        body: request.body,
+        redirect: "follow",
+        duplex: "half",
+      }
+    : {
+        method: request.method,
+        headers: buildUpstreamHeaders(request.headers, targetHost),
+        redirect: "follow",
+      };
 
   const upstreamRequest = new Request(upstreamUrl.toString(), init);
 
@@ -133,4 +135,4 @@ export async function handlePosthogProxy(
 
     return jsonResponse({ ok: false, error: "upstream_unavailable" }, 502);
   }
-}
+};

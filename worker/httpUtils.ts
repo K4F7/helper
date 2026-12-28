@@ -1,51 +1,63 @@
+import type { SyncEnvelope } from "../src/services/syncSchema";
+
 export const RATE_LIMIT_WINDOW_SECONDS = 60;
 
-export const JSON_HEADERS: Readonly<Record<string, string>> = {
+export const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
-};
+} satisfies Readonly<Record<string, string>>;
 
 export interface RateLimiterBinding {
   limit: (options: { key: string }) => Promise<{ success: boolean }>;
 }
 
-export function jsonResponse(
-  body: unknown,
+export type JsonResponseBody =
+  | {
+      readonly ok: true;
+      readonly id?: string;
+      readonly record?: SyncEnvelope;
+      readonly updatedAt?: number;
+      readonly unchanged?: boolean;
+    }
+  | { readonly ok: false; readonly error: string }
+  | {
+      readonly ok: false;
+      readonly conflict: true;
+      readonly record: SyncEnvelope;
+    };
+
+export const jsonResponse = (
+  body: JsonResponseBody,
   status = 200,
   extraHeaders?: Record<string, string>
-): Response {
-  return Response.json(body, {
+) =>
+  Response.json(body, {
     status,
     headers: extraHeaders ? { ...JSON_HEADERS, ...extraHeaders } : JSON_HEADERS,
   });
-}
 
-export function rateLimitedResponse(
+export const rateLimitedResponse = (
   retryAfterSeconds = RATE_LIMIT_WINDOW_SECONDS
-): Response {
-  return jsonResponse({ ok: false, error: "rate_limited" }, 429, {
+) =>
+  jsonResponse({ ok: false, error: "rate_limited" }, 429, {
     "Retry-After": String(retryAfterSeconds),
   });
-}
 
 /** Stream-read request body with a strict byte ceiling to prevent unbounded memory buffering. */
-export async function readBoundedText(
-  request: Request,
-  maxBytes: number
-): Promise<{ ok: true; text: string } | { ok: false }> {
+export const readBoundedText = async (request: Request, maxBytes: number) => {
   const contentLengthHeader = request.headers.get("content-length");
 
-  if (contentLengthHeader) {
+  if (contentLengthHeader !== null && contentLengthHeader.length > 0) {
     const declared = Number(contentLengthHeader);
 
     if (Number.isFinite(declared) && declared > maxBytes) {
-      return { ok: false };
+      return { ok: false } as const;
     }
   }
 
   if (!request.body) {
-    return { ok: true, text: "" };
+    return { ok: true, text: "" } as const;
   }
 
   const reader = request.body.getReader();
@@ -54,25 +66,25 @@ export async function readBoundedText(
 
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      const readResult = await reader.read();
 
-      if (done) {
+      if (readResult.done) {
         break;
       }
 
-      if (!(value instanceof Uint8Array)) {
+      if (!(readResult.value instanceof Uint8Array)) {
         continue;
       }
 
-      total += value.byteLength;
+      total += readResult.value.byteLength;
 
       if (total > maxBytes) {
         await reader.cancel();
 
-        return { ok: false };
+        return { ok: false } as const;
       }
 
-      chunks.push(value);
+      chunks.push(readResult.value);
     }
   } finally {
     reader.releaseLock();
@@ -86,13 +98,10 @@ export async function readBoundedText(
     offset += chunk.byteLength;
   }
 
-  return { ok: true, text: new TextDecoder().decode(merged) };
-}
+  return { ok: true, text: new TextDecoder().decode(merged) } as const;
+};
 
-export function isSameOriginWrite(
-  request: Request,
-  requestOrigin: string
-): boolean {
+export const isSameOriginWrite = (request: Request, requestOrigin: string) => {
   const fetchSite = request.headers.get("sec-fetch-site");
 
   if (fetchSite !== null && fetchSite !== "same-origin") {
@@ -101,9 +110,11 @@ export function isSameOriginWrite(
 
   const origin = request.headers.get("origin");
 
-  return Boolean(origin && origin === requestOrigin);
-}
+  return origin !== null && origin === requestOrigin;
+};
 
-export function clientIp(request: Request): string {
-  return request.headers.get("cf-connecting-ip")?.trim() || "unknown";
-}
+export const clientIp = (request: Request) => {
+  const ip = request.headers.get("cf-connecting-ip")?.trim();
+
+  return ip !== undefined && ip.length > 0 ? ip : "unknown";
+};

@@ -3,95 +3,121 @@ import { CourseDatasetSchema } from "@/domain/types";
 import type { CourseDataset } from "@/domain/types";
 
 import { err, ok } from "./errors";
-import type { DatasetStorageError, RemoteDatasetError, Result } from "./errors";
 
 const DB_NAME = "course-helper-idb";
 const DB_VERSION = 1;
 const STORE_NAME = "datasets";
 const ACTIVE_KEY = "active-dataset-v2";
 
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+const openDb = async () => {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
 
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME);
+    req.addEventListener("upgradeneeded", () => {
+      const opened = req.result;
+
+      if (!opened.objectStoreNames.contains(STORE_NAME)) {
+        opened.createObjectStore(STORE_NAME);
       }
-    };
+    });
 
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error("无法打开 IndexedDB"));
-    req.onblocked = () => reject(new Error("IndexedDB 被其他标签页阻塞"));
+    req.addEventListener("success", () => {
+      resolve(req.result);
+    });
+    req.addEventListener("error", () => {
+      reject(req.error ?? new Error("无法打开 IndexedDB"));
+    });
+    req.addEventListener("blocked", () => {
+      reject(new Error("IndexedDB 被其他标签页阻塞"));
+    });
   });
-}
 
-async function idbGet<T>(key: string): Promise<T | null> {
+  return db;
+};
+
+const idbGet = async (key: string) => {
   const db = await openDb();
 
   try {
-    return await new Promise<T | null>((resolve, reject) => {
+    return await new Promise<unknown>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readonly");
       const req = tx.objectStore(STORE_NAME).get(key);
-      req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
-      req.onerror = () =>
+
+      req.addEventListener("success", () => {
+        resolve(req.result ?? null);
+      });
+      req.addEventListener("error", () => {
         reject(req.error ?? new Error("读取本地课表缓存失败"));
-      tx.onabort = () => reject(tx.error ?? new Error("读取本地课表缓存中止"));
+      });
+      tx.addEventListener("abort", () => {
+        reject(tx.error ?? new Error("读取本地课表缓存中止"));
+      });
     });
   } finally {
     db.close();
   }
-}
+};
 
-async function idbSet<T>(key: string, value: T): Promise<void> {
+const idbSet = async (key: string, value: CourseDataset) => {
   const db = await openDb();
 
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
       tx.objectStore(STORE_NAME).put(value, key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error("写入本地课表缓存失败"));
-      tx.onabort = () => reject(tx.error ?? new Error("写入本地课表缓存中止"));
+
+      tx.addEventListener("complete", () => {
+        resolve();
+      });
+      tx.addEventListener("error", () => {
+        reject(tx.error ?? new Error("写入本地课表缓存失败"));
+      });
+      tx.addEventListener("abort", () => {
+        reject(tx.error ?? new Error("写入本地课表缓存中止"));
+      });
     });
   } finally {
     db.close();
   }
-}
+};
 
-async function idbDelete(key: string): Promise<void> {
+const idbDelete = async (key: string) => {
   const db = await openDb();
 
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
       tx.objectStore(STORE_NAME).delete(key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error("清除本地课表缓存失败"));
-      tx.onabort = () => reject(tx.error ?? new Error("清除本地课表缓存中止"));
+
+      tx.addEventListener("complete", () => {
+        resolve();
+      });
+      tx.addEventListener("error", () => {
+        reject(tx.error ?? new Error("清除本地课表缓存失败"));
+      });
+      tx.addEventListener("abort", () => {
+        reject(tx.error ?? new Error("清除本地课表缓存中止"));
+      });
     });
   } finally {
     db.close();
   }
-}
+};
 
-export async function loadLocalDataset(): Promise<
-  Result<CourseDataset | null, DatasetStorageError>
-> {
+export const loadLocalDataset = async () => {
   let raw: unknown;
 
   try {
-    raw = await idbGet<unknown>(ACTIVE_KEY);
+    raw = await idbGet(ACTIVE_KEY);
   } catch (error) {
     return err({
       kind: "DatasetStorageError",
       message: "读取本地 IndexedDB 课表失败",
       cause: error,
-    });
+    } as const);
   }
 
-  if (!raw) {
+  if (raw === null || raw === undefined) {
     return ok(null);
   }
 
@@ -102,15 +128,13 @@ export async function loadLocalDataset(): Promise<
       kind: "DatasetStorageError",
       message: "本地缓存的课表格式已过期，请重新导入",
       cause: parsed.error,
-    });
+    } as const);
   }
 
   return ok(parsed.data);
-}
+};
 
-export async function saveLocalDataset(
-  dataset: CourseDataset
-): Promise<Result<void, DatasetStorageError>> {
+export const saveLocalDataset = async (dataset: CourseDataset) => {
   try {
     await idbSet(ACTIVE_KEY, dataset);
 
@@ -120,13 +144,11 @@ export async function saveLocalDataset(
       kind: "DatasetStorageError",
       message: "保存课表到本地 IndexedDB 失败",
       cause: error,
-    });
+    } as const);
   }
-}
+};
 
-export async function clearLocalDataset(): Promise<
-  Result<void, DatasetStorageError>
-> {
+export const clearLocalDataset = async () => {
   try {
     await idbDelete(ACTIVE_KEY);
 
@@ -136,14 +158,14 @@ export async function clearLocalDataset(): Promise<
       kind: "DatasetStorageError",
       message: "清除本地课表缓存失败",
       cause: error,
-    });
+    } as const);
   }
-}
+};
 
-export function shouldRefreshRemoteDataset(
+export const shouldRefreshRemoteDataset = (
   local: CourseDataset,
   remote: CourseDataset
-): boolean {
+) => {
   if (local.meta?.source !== "remote-json") {
     return false;
   }
@@ -159,8 +181,8 @@ export function shouldRefreshRemoteDataset(
     return true;
   }
 
-  const localTime = Date.parse(local.meta.updatedAt || "");
-  const remoteTime = Date.parse(remote.meta?.updatedAt || "");
+  const localTime = Date.parse(local.meta.updatedAt ?? "");
+  const remoteTime = Date.parse(remote.meta?.updatedAt ?? "");
 
   if (
     Number.isFinite(remoteTime) &&
@@ -170,29 +192,34 @@ export function shouldRefreshRemoteDataset(
   }
 
   return false;
-}
+};
 
-export async function loadRemoteDataset(
+export const loadRemoteDataset = async (
   url: string,
   options?: { revalidate?: boolean }
-): Promise<Result<CourseDataset, RemoteDatasetError>> {
+) => {
   const ctrl = new AbortController();
-  const timer = window.setTimeout(() => ctrl.abort(), 15_000);
+
+  const timer = window.setTimeout(() => {
+    ctrl.abort();
+  }, 15_000);
 
   try {
     let response: Response;
+    const init: RequestInit = { signal: ctrl.signal };
+
+    if (options?.revalidate === true) {
+      init.cache = "no-cache";
+    }
 
     try {
-      response = await fetch(url, {
-        signal: ctrl.signal,
-        ...(options?.revalidate ? { cache: "no-cache" as RequestCache } : {}),
-      });
+      response = await fetch(url, init);
     } catch (error) {
       return err({
         kind: "RemoteDatasetError",
         message: `拉取云端课表失败：${url}`,
         cause: error,
-      });
+      } as const);
     }
 
     if (!response.ok) {
@@ -200,11 +227,11 @@ export async function loadRemoteDataset(
         kind: "RemoteDatasetError",
         message: `云端课表不可用（HTTP ${response.status}）`,
         status: response.status,
-      });
+      } as const);
     }
 
     const contentType = (
-      response.headers.get("content-type") || ""
+      response.headers.get("content-type") ?? ""
     ).toLowerCase();
 
     if (contentType.includes("text/html")) {
@@ -212,19 +239,19 @@ export async function loadRemoteDataset(
         kind: "RemoteDatasetError",
         message: "未找到云端课表 JSON 文件（服务端返回了 HTML 页面）",
         status: response.status,
-      });
+      } as const);
     }
 
     let raw: unknown;
 
     try {
-      raw = (await response.json()) as unknown;
+      raw = await response.json();
     } catch (error) {
       return err({
         kind: "RemoteDatasetError",
         message: "云端课表 JSON 解析失败",
         cause: error,
-      });
+      } as const);
     }
 
     const parsed = CourseDatasetSchema.safeParse(raw);
@@ -234,28 +261,30 @@ export async function loadRemoteDataset(
         kind: "RemoteDatasetError",
         message: "云端课表 JSON Schema 校验失败",
         cause: parsed.error,
-      });
+      } as const);
     }
 
     const decoded = parsed.data;
+    const rawLabel = decoded.meta?.label;
+
+    const label =
+      rawLabel !== undefined && rawLabel.length > 0 ? rawLabel : "云端预置课表";
 
     return ok({
       ...decoded,
       meta: {
-        label: decoded.meta?.label || "云端预置课表",
+        label,
         source: "remote-json" as const,
-        updatedAt: decoded.meta?.updatedAt || "",
+        updatedAt: decoded.meta?.updatedAt ?? "",
         fileName: decoded.meta?.fileName,
       },
     });
   } finally {
     window.clearTimeout(timer);
   }
-}
+};
 
-export async function loadInitialDataset(
-  remoteUrl?: string
-): Promise<CourseDataset> {
+export const loadInitialDataset = async (remoteUrl?: string) => {
   const local = await loadLocalDataset();
 
   if (
@@ -266,7 +295,7 @@ export async function loadInitialDataset(
     return local.data;
   }
 
-  if (remoteUrl) {
+  if (remoteUrl !== undefined && remoteUrl.length > 0) {
     const remote = await loadRemoteDataset(remoteUrl);
 
     if (remote.ok) {
@@ -275,4 +304,4 @@ export async function loadInitialDataset(
   }
 
   return createEmptyDataset();
-}
+};

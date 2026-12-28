@@ -16,15 +16,15 @@ interface CompactSelectProps<T extends string> {
   onChange: (value: T) => void;
 }
 
-export function CompactSelect<T extends string>({
+export const CompactSelect = <T extends string>({
   ariaLabel,
   value,
   active = false,
   options,
   onChange,
-}: CompactSelectProps<T>) {
-  const current = options.find((opt) => opt.value === value) ?? options[0];
-  const displayText = current ? (current.displayLabel ?? current.label) : "";
+}: CompactSelectProps<T>) => {
+  const current = options.find((opt) => opt.value === value) ?? options.at(0);
+  const displayText = current?.displayLabel ?? current?.label ?? "";
 
   return (
     <div
@@ -65,4 +65,4 @@ export function CompactSelect<T extends string>({
       </select>
     </div>
   );
-}
+};

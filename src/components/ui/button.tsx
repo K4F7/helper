@@ -28,25 +28,27 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
   icon: "h-7 w-7 rounded-lg p-0",
 };
 
-export function Button({
+export const Button = ({
   className,
   variant = "default",
   size = "default",
   type = "button",
   ...props
-}: ButtonProps) {
-  return (
-    <button
-      type={
-        type === "submit" ? "submit" : type === "reset" ? "reset" : "button"
-      }
-      className={cn(
-        "inline-flex cursor-pointer items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-colors select-none",
-        VARIANT_CLASSES[variant],
-        SIZE_CLASSES[size],
-        className
-      )}
-      {...props}
-    />
+}: ButtonProps) => {
+  const buttonClassName = cn(
+    "inline-flex cursor-pointer items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-colors select-none",
+    VARIANT_CLASSES[variant],
+    SIZE_CLASSES[size],
+    className
   );
-}
+
+  if (type === "submit") {
+    return <button type="submit" className={buttonClassName} {...props} />;
+  }
+
+  if (type === "reset") {
+    return <button type="reset" className={buttonClassName} {...props} />;
+  }
+
+  return <button type="button" className={buttonClassName} {...props} />;
+};

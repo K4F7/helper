@@ -1,7 +1,7 @@
 import * as z from "zod/mini";
 
 export const FEEDBACK_MAX_BYTES = 8192;
-export const FEEDBACK_TTL_SECONDS = 60 * 60 * 24 * 400; // 400 days (~2+ semesters)
+export const FEEDBACK_TTL_SECONDS = 60 * 60 * 24 * 400;
 
 export const FEEDBACK_CATEGORY_VALUES = [
   "ux",

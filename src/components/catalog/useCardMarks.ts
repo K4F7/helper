@@ -7,7 +7,7 @@ import {
   saveStarredCards,
 } from "@/services/cardMarksStorage";
 
-export function useCardMarks() {
+export const useCardMarks = () => {
   const [dismissedCards, setDismissedCards] =
     useState<Set<string>>(loadDismissedCards);
 
@@ -138,4 +138,4 @@ export function useCardMarks() {
     restoreAllDismissedInCourse,
     cardRank,
   };
-}
+};

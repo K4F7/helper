@@ -10,6 +10,7 @@ import type { IndexedDataset, UserState } from "@/domain/types";
 import { FEEDBACK_CATEGORY_OPTIONS } from "@/services/feedbackSchema";
 import type {
   FeedbackCategory,
+  FeedbackContext,
   FeedbackSubmission,
 } from "@/services/feedbackSchema";
 import { getTelemetrySessionMeta, trackEvent } from "@/services/telemetry";
@@ -26,6 +27,84 @@ const TAB_LABELS: Readonly<Record<WorkflowTab, string>> = {
   retake: "跨专业/重修/辅修",
 };
 
+interface FeedbackPayloadInput {
+  readonly category: FeedbackCategory;
+  readonly message: string;
+  readonly contact: string;
+  readonly attachContext: boolean;
+  readonly activeTab?: WorkflowTab;
+  readonly grade: string;
+  readonly currentClass: string;
+  readonly campus: string;
+  readonly selectedCount: number;
+  readonly totalCredits: number;
+  readonly includeOverflow: boolean;
+}
+
+const buildFeedbackContext = (input: FeedbackPayloadInput) => {
+  const context: FeedbackContext = {
+    selectedCount: input.selectedCount,
+    totalCredits: Number(input.totalCredits.toFixed(2)),
+    includeOverflow: input.includeOverflow,
+    appVersion: __APP_VERSION__,
+  };
+
+  if (input.activeTab !== undefined) {
+    context.activeTab = input.activeTab;
+  }
+
+  if (input.grade !== "") {
+    context.grade = input.grade;
+  }
+
+  if (input.currentClass !== "") {
+    context.currentClass = input.currentClass;
+  }
+
+  if (input.campus !== "") {
+    context.campus = input.campus;
+  }
+
+  if (typeof window !== "undefined") {
+    context.viewport = `${window.innerWidth}x${window.innerHeight}`;
+  }
+
+  if (typeof navigator !== "undefined") {
+    context.touch = navigator.maxTouchPoints > 0;
+  }
+
+  return context;
+};
+
+const buildFeedbackPayload = (input: FeedbackPayloadInput) => {
+  const sessionMeta = getTelemetrySessionMeta();
+
+  const payload: FeedbackSubmission = {
+    category: input.category,
+    message: input.message,
+  };
+
+  const trimmedContact = input.contact.trim();
+
+  if (trimmedContact !== "") {
+    payload.contact = trimmedContact;
+  }
+
+  if (sessionMeta.sessionId !== undefined && sessionMeta.sessionId !== "") {
+    payload.posthogSessionId = sessionMeta.sessionId;
+  }
+
+  if (sessionMeta.distinctId !== undefined && sessionMeta.distinctId !== "") {
+    payload.posthogDistinctId = sessionMeta.distinctId;
+  }
+
+  if (input.attachContext) {
+    payload.context = buildFeedbackContext(input);
+  }
+
+  return payload;
+};
+
 interface FeedbackPopoverProps {
   readonly dataset: IndexedDataset;
   readonly state: UserState;
@@ -35,14 +114,14 @@ interface FeedbackPopoverProps {
   readonly triggerClassName: string;
 }
 
-export function FeedbackPopover({
+export const FeedbackPopover = ({
   dataset,
   state,
   activeTab,
   includeOverflow = false,
   totalCredits,
   triggerClassName,
-}: FeedbackPopoverProps) {
+}: FeedbackPopoverProps) => {
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState<FeedbackCategory>("ux");
   const [message, setMessage] = useState("");
@@ -82,62 +161,21 @@ export function FeedbackPopover({
 
   const canSubmit = message.trim().length >= 2 && !submitting;
 
-  const handleSubmit = async (e?: React.SyntheticEvent<HTMLFormElement>) => {
-    e?.preventDefault();
-    const trimmedMessage = message.trim();
-
-    if (trimmedMessage.length < 2 || submitting) {
-      return;
-    }
-
-    setSubmitting(true);
-
+  const submitFeedback = async (trimmedMessage: string) => {
     try {
-      const sessionMeta = getTelemetrySessionMeta();
-
-      const viewport =
-        typeof window !== "undefined"
-          ? `${window.innerWidth}x${window.innerHeight}`
-          : undefined;
-
-      const touch =
-        typeof navigator !== "undefined"
-          ? navigator.maxTouchPoints > 0
-          : undefined;
-
-      const payload: FeedbackSubmission = {
+      const payload = buildFeedbackPayload({
         category,
         message: trimmedMessage,
-        ...(contact.trim() ? { contact: contact.trim() } : {}),
-        ...(sessionMeta.sessionId
-          ? { posthogSessionId: sessionMeta.sessionId }
-          : {}),
-        ...(sessionMeta.distinctId
-          ? { posthogDistinctId: sessionMeta.distinctId }
-          : {}),
-        ...(attachContext
-          ? {
-              context: {
-                ...(activeTab ? { activeTab } : {}),
-                ...(classMeta.grade ? { grade: classMeta.grade } : {}),
-                ...(state.currentClass
-                  ? { currentClass: state.currentClass }
-                  : {}),
-                ...(campus ? { campus } : {}),
-                selectedCount:
-                  state.selectedKeys.length + state.selectedMooc.length,
-                totalCredits: Number(totalCredits.toFixed(2)),
-                includeOverflow,
-                ...(viewport ? { viewport } : {}),
-                ...(touch !== undefined ? { touch } : {}),
-                appVersion:
-                  typeof __APP_VERSION__ === "string"
-                    ? __APP_VERSION__
-                    : undefined,
-              },
-            }
-          : {}),
-      };
+        contact,
+        attachContext,
+        activeTab,
+        grade: classMeta.grade,
+        currentClass: state.currentClass,
+        campus,
+        selectedCount: state.selectedKeys.length + state.selectedMooc.length,
+        totalCredits,
+        includeOverflow,
+      });
 
       const response = await fetch("/api/feedback", {
         method: "POST",
@@ -170,7 +208,24 @@ export function FeedbackPopover({
       setOpen(false);
     } catch {
       toast.error("网络异常，也可通过下方邮件或 GitHub 反馈");
-    } finally {
+    }
+  };
+
+  const handleSubmit = async (e?: React.SyntheticEvent<HTMLFormElement>) => {
+    e?.preventDefault();
+    const trimmedMessage = message.trim();
+
+    if (trimmedMessage.length < 2 || submitting) {
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      await submitFeedback(trimmedMessage);
+      setSubmitting(false);
+    } catch (error) {
+      console.error("Feedback submit failed:", error);
       setSubmitting(false);
     }
   };
@@ -192,7 +247,12 @@ export function FeedbackPopover({
         align="end"
         className="w-[340px] max-w-[calc(100vw-24px)] p-3"
       >
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-2.5">
+        <form
+          onSubmit={(e) => {
+            handleSubmit(e).catch(console.error);
+          }}
+          className="space-y-2.5"
+        >
           <div>
             <div className="text-ink text-xs font-semibold">体验反馈与建议</div>
             <p className="text-muted mt-0.5 text-[11px]">
@@ -208,7 +268,9 @@ export function FeedbackPopover({
                 <button
                   key={opt.value}
                   type="button"
-                  onClick={() => setCategory(opt.value)}
+                  onClick={() => {
+                    setCategory(opt.value);
+                  }}
                   className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-medium transition ${
                     active
                       ? "border-brand bg-brand-soft text-brand font-semibold"
@@ -225,11 +287,13 @@ export function FeedbackPopover({
             rows={3}
             maxLength={1000}
             value={message}
-            onChange={(e) => setMessage(e.target.value)}
+            onChange={(e) => {
+              setMessage(e.target.value);
+            }}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canSubmit) {
                 e.preventDefault();
-                void handleSubmit();
+                handleSubmit().catch(console.error);
               }
             }}
             placeholder={activeCategoryMeta.placeholder}
@@ -240,7 +304,9 @@ export function FeedbackPopover({
             value={contact}
             maxLength={120}
             data-ph-mask="true"
-            onChange={(e) => setContact(e.target.value)}
+            onChange={(e) => {
+              setContact(e.target.value);
+            }}
             placeholder="选填 QQ / 邮箱（希望收到回复时填写）"
             className="h-7 text-[11px]"
           />
@@ -249,7 +315,9 @@ export function FeedbackPopover({
             <input
               type="checkbox"
               checked={attachContext}
-              onChange={(e) => setAttachContext(e.target.checked)}
+              onChange={(e) => {
+                setAttachContext(e.target.checked);
+              }}
               className="border-line accent-brand mt-0.5 rounded"
             />
             <span className="min-w-0 truncate" title={contextSummary}>
@@ -299,4 +367,4 @@ export function FeedbackPopover({
       </PopoverContent>
     </Popover>
   );
-}
+};

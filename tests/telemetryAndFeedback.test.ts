@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as z from "zod/mini";
 
-import { FEEDBACK_MAX_BYTES } from "@/services/feedbackSchema";
+import {
+  FEEDBACK_MAX_BYTES,
+  FeedbackCategorySchema,
+  FeedbackContextSchema,
+} from "@/services/feedbackSchema";
 import type { StoredFeedbackRecord } from "@/services/feedbackSchema";
 import {
   checkCourseQuickRevert,
@@ -32,7 +37,46 @@ import {
 
 const SAME_ORIGIN = "https://pick.sein.moe";
 
-function makeCounterLimiter(maxHits: number): RateLimiterBinding {
+const FeedbackResponseSchema = z.object({
+  ok: z.boolean(),
+  id: z.string(),
+});
+
+const StoredFeedbackRecordSchema = z.object({
+  version: z.literal(1),
+  id: z.string(),
+  createdAt: z.string(),
+  category: FeedbackCategorySchema,
+  message: z.string(),
+  contact: z.optional(z.string()),
+  posthogSessionId: z.optional(z.string()),
+  posthogDistinctId: z.optional(z.string()),
+  context: z.optional(FeedbackContextSchema),
+});
+
+const FeishuPayloadSchema = z.object({
+  msg_type: z.string(),
+  content: z.object({
+    text: z.string(),
+  }),
+});
+
+const WecomPayloadSchema = z.object({
+  msgtype: z.string(),
+  text: z.object({
+    content: z.string(),
+  }),
+});
+
+const DiscordPayloadSchema = z.object({
+  content: z.string(),
+});
+
+const GenericPayloadSchema = z.object({
+  feedback: StoredFeedbackRecordSchema,
+});
+
+const makeCounterLimiter = (maxHits: number) => {
   const hits = new Map<string, number>();
 
   return {
@@ -40,28 +84,30 @@ function makeCounterLimiter(maxHits: number): RateLimiterBinding {
       const next = (hits.get(key) ?? 0) + 1;
       hits.set(key, next);
 
-      return { success: next <= maxHits };
+      return await Promise.resolve({ success: next <= maxHits });
     },
-  };
-}
+  } satisfies RateLimiterBinding;
+};
 
-function createMockFeedbackKv() {
+const createMockFeedbackKv = () => {
   const store = new Map<string, { value: string; expirationTtl?: number }>();
 
   const kv: FeedbackKvStore = {
     async put(key, value, options) {
       store.set(key, { value, expirationTtl: options?.expirationTtl });
+
+      await Promise.resolve();
     },
   };
 
   return { store, kv };
-}
+};
 
-function postFeedbackRequest(
+const postFeedbackRequest = (
   body: BodyInit,
   extraHeaders?: Record<string, string>
-) {
-  return new Request(`${SAME_ORIGIN}${FEEDBACK_PATH}`, {
+) =>
+  new Request(`${SAME_ORIGIN}${FEEDBACK_PATH}`, {
     method: "POST",
     headers: {
       Origin: SAME_ORIGIN,
@@ -71,38 +117,112 @@ function postFeedbackRequest(
     },
     body,
   });
-}
 
-describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
-  it("matches only /api/s and /api/s/* paths", () => {
-    expect(isPosthogProxyPath("/api/s")).toBe(true);
-    expect(isPosthogProxyPath("/api/s/e/")).toBe(true);
-    expect(isPosthogProxyPath("/api/s/static/recorder.js")).toBe(true);
-    expect(isPosthogProxyPath("/api/sync/abc")).toBe(false);
-    expect(isPosthogProxyPath("/api/feedback")).toBe(false);
-  });
+const requestUrlOf = (input: RequestInfo | URL) => {
+  if (input instanceof Request) {
+    return input.url;
+  }
 
-  it("routes ingestion vs static/array assets, strips client IP & cookies, and streams binary bodies intact", async () => {
-    const capturedRequests: Request[] = [];
+  if (input instanceof URL) {
+    return input.href;
+  }
 
-    const binaryPayload = new Uint8Array([
-      0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef,
-    ]);
+  return input;
+};
 
-    const fakeFetch: typeof fetch = async (input) => {
-      const req = input instanceof Request ? input : new Request(input);
-      capturedRequests.push(req);
+const createProxyCapture = () => {
+  const capturedRequests: Request[] = [];
 
-      return new Response('{"status":1}', {
+  const fakeFetch: typeof fetch = async (input) => {
+    const req = input instanceof Request ? input : new Request(input);
+    capturedRequests.push(req);
+
+    return await Promise.resolve(
+      new Response('{"status":1}', {
         status: 200,
         headers: {
           "Content-Type": "application/json",
           "Set-Cookie": "ph_cookie=should_be_stripped; Path=/",
         },
-      });
-    };
+      })
+    );
+  };
 
-    // 1. Ingestion POST (/api/s/s/ session replay chunk) -> us.i.posthog.com with ip=0 & raw binary preserved
+  return { capturedRequests, fakeFetch };
+};
+
+const buildValidFeedbackBody = () =>
+  JSON.stringify({
+    category: "missing_course",
+    message: "  第一轮搜不到博弈论通识课  ",
+    contact: " 123456@qq.com ",
+    posthogSessionId: "0195f000-1111-7000-8000-abcdef123456",
+    context: {
+      activeTab: "round1",
+      grade: "24",
+      currentClass: "24会计1",
+      campus: "蛟桥园南区",
+      selectedCount: 5,
+      totalCredits: 18.5,
+      includeOverflow: false,
+      viewport: "1440x900",
+      touch: false,
+    },
+  });
+
+const submitValidFeedback = async (maxHits = 2) => {
+  const { store, kv } = createMockFeedbackKv();
+  const limiter = makeCounterLimiter(maxHits);
+  const webhookCalls: { url: string; body: unknown }[] = [];
+  const waited: Promise<unknown>[] = [];
+
+  const validRes = await handleFeedbackRequest(
+    postFeedbackRequest(buildValidFeedbackBody()),
+    kv,
+    limiter,
+    {
+      now: () => 1_766_838_000_000,
+      webhookUrl: "https://open.feishu.cn/open-apis/bot/v2/hook/mock",
+      ctx: {
+        waitUntil(p) {
+          waited.push(p);
+        },
+      },
+      fetchImpl: async (input, init) => {
+        const req = new Request(input, init);
+        const body: unknown = await req.json();
+
+        webhookCalls.push({
+          url: requestUrlOf(input),
+          body,
+        });
+
+        return new Response('{"code":0}', { status: 200 });
+      },
+    }
+  );
+
+  await Promise.all(waited);
+
+  return { store, kv, limiter, webhookCalls, validRes };
+};
+
+describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
+  it("matches only /api/s and /api/s/* paths", () => {
+    expect(isPosthogProxyPath("/api/s")).toBeTruthy();
+    expect(isPosthogProxyPath("/api/s/e/")).toBeTruthy();
+    expect(isPosthogProxyPath("/api/s/static/recorder.js")).toBeTruthy();
+    expect(isPosthogProxyPath("/api/sync/abc")).toBeFalsy();
+    expect(isPosthogProxyPath("/api/feedback")).toBeFalsy();
+  });
+
+  it("strips response Set-Cookie and forwards ingestion POSTs with ip=0", async () => {
+    const { capturedRequests, fakeFetch } = createProxyCapture();
+
+    const binaryPayload = new Uint8Array([
+      0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef,
+    ]);
+
     const ingestReq = new Request(`${SAME_ORIGIN}/api/s/s/?v=1`, {
       method: "POST",
       headers: {
@@ -116,57 +236,100 @@ describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
     });
 
     const ingestRes = await handlePosthogProxy(ingestReq, fakeFetch);
+    const [forwardedIngest] = capturedRequests;
+    const forwardedUrl = new URL(forwardedIngest.url);
 
     expect(ingestRes.status).toBe(200);
     expect(ingestRes.headers.get("set-cookie")).toBeNull();
     expect(capturedRequests).toHaveLength(1);
-
-    const forwardedIngest = capturedRequests[0];
-    const forwardedUrl = new URL(forwardedIngest.url);
-
     expect(forwardedUrl.hostname).toBe(POSTHOG_API_HOST);
     expect(forwardedUrl.pathname).toBe("/s/");
+  });
+
+  it("preserves ingestion query params and raw binary body", async () => {
+    const { capturedRequests, fakeFetch } = createProxyCapture();
+
+    const binaryPayload = new Uint8Array([
+      0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef,
+    ]);
+
+    const ingestReq = new Request(`${SAME_ORIGIN}/api/s/s/?v=1`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "Content-Encoding": "gzip",
+        Cookie: "local_cookie=secret",
+        "CF-Connecting-IP": "203.0.113.42",
+        "X-Forwarded-For": "203.0.113.42",
+      },
+      body: binaryPayload,
+    });
+
+    await handlePosthogProxy(ingestReq, fakeFetch);
+
+    const [forwardedIngest] = capturedRequests;
+    const forwardedUrl = new URL(forwardedIngest.url);
+    const forwardedBytes = new Uint8Array(await forwardedIngest.arrayBuffer());
+
     expect(forwardedUrl.searchParams.get("v")).toBe("1");
     expect(forwardedUrl.searchParams.get("ip")).toBe("0");
+    expect([...forwardedBytes]).toStrictEqual([...binaryPayload]);
+  });
+
+  it("strips client IP and cookie headers on forwarded ingestion requests", async () => {
+    const { capturedRequests, fakeFetch } = createProxyCapture();
+
+    const binaryPayload = new Uint8Array([
+      0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef,
+    ]);
+
+    const ingestReq = new Request(`${SAME_ORIGIN}/api/s/s/?v=1`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "Content-Encoding": "gzip",
+        Cookie: "local_cookie=secret",
+        "CF-Connecting-IP": "203.0.113.42",
+        "X-Forwarded-For": "203.0.113.42",
+      },
+      body: binaryPayload,
+    });
+
+    await handlePosthogProxy(ingestReq, fakeFetch);
+
+    const [forwardedIngest] = capturedRequests;
+
     expect(forwardedIngest.headers.get("cookie")).toBeNull();
     expect(forwardedIngest.headers.get("cf-connecting-ip")).toBeNull();
     expect(forwardedIngest.headers.get("x-forwarded-for")).toBeNull();
+  });
 
-    const forwardedBytes = new Uint8Array(await forwardedIngest.arrayBuffer());
+  it("routes static assets and remote array config to us-assets without adding ip param", async () => {
+    const { capturedRequests, fakeFetch } = createProxyCapture();
 
-    expect([...forwardedBytes]).toEqual([...binaryPayload]);
-
-    // 2. Static asset GET (/api/s/static/recorder.js) -> us-assets.i.posthog.com without mutating query
-    const assetReq = new Request(
-      `${SAME_ORIGIN}/api/s/static/recorder.js?v=1.467.13`
+    const assetRes = await handlePosthogProxy(
+      new Request(`${SAME_ORIGIN}/api/s/static/recorder.js?v=1.467.13`),
+      fakeFetch
     );
 
-    const assetRes = await handlePosthogProxy(assetReq, fakeFetch);
+    await handlePosthogProxy(
+      new Request(`${SAME_ORIGIN}/api/s/array/phc_test/config.js`),
+      fakeFetch
+    );
+
+    const forwardedAssetUrl = new URL(capturedRequests[0].url);
 
     expect(assetRes.status).toBe(200);
-
-    const forwardedAssetUrl = new URL(capturedRequests[1].url);
-
     expect(forwardedAssetUrl.hostname).toBe(POSTHOG_ASSETS_HOST);
     expect(forwardedAssetUrl.pathname).toBe("/static/recorder.js");
-    expect(forwardedAssetUrl.searchParams.has("ip")).toBe(false);
-
-    // 3. Remote array config (/api/s/array/phc_test/config.js) -> us-assets.i.posthog.com
-    const arrayReq = new Request(
-      `${SAME_ORIGIN}/api/s/array/phc_test/config.js`
-    );
-
-    await handlePosthogProxy(arrayReq, fakeFetch);
-
-    expect(new URL(capturedRequests[2].url).hostname).toBe(POSTHOG_ASSETS_HOST);
+    expect(forwardedAssetUrl.searchParams.has("ip")).toBeFalsy();
+    expect(new URL(capturedRequests[1].url).hostname).toBe(POSTHOG_ASSETS_HOST);
   });
 
   it("rejects disallowed methods, oversized payloads, and handles upstream failures cleanly", async () => {
     const methodRes = await handlePosthogProxy(
       new Request(`${SAME_ORIGIN}/api/s/e/`, { method: "DELETE" })
     );
-
-    expect(methodRes.status).toBe(405);
 
     const largeRes = await handlePosthogProxy(
       new Request(`${SAME_ORIGIN}/api/s/s/`, {
@@ -176,39 +339,33 @@ describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
       })
     );
 
-    expect(largeRes.status).toBe(413);
-
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const failRes = await handlePosthogProxy(
       new Request(`${SAME_ORIGIN}/api/s/e/`, { method: "POST", body: "{}" }),
-      async () => {
-        throw new Error("network down");
-      }
+      async () => await Promise.reject(new Error("network down"))
     );
 
-    expect(failRes.status).toBe(502);
-
     errSpy.mockRestore();
+
+    expect(methodRes.status).toBe(405);
+    expect(largeRes.status).toBe(413);
+    expect(failRes.status).toBe(502);
   });
 });
 
 describe("In-app micro-feedback Worker API (/api/feedback)", () => {
-  it("validates origin, method, rate limit, size cap, and schema, then stores to KV and triggers webhook", async () => {
-    const { store, kv } = createMockFeedbackKv();
+  it("rejects wrong method, cross-origin POST, and whitespace-only message", async () => {
+    const { kv } = createMockFeedbackKv();
     const limiter = makeCounterLimiter(2);
     const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
 
-    // 1. Wrong method -> 405
     const getRes = await handleFeedbackRequest(
       new Request(`${SAME_ORIGIN}${FEEDBACK_PATH}`),
       kv,
       limiter
     );
 
-    expect(getRes.status).toBe(405);
-
-    // 2. Cross-origin POST -> 403
     const crossOriginRes = await handleFeedbackRequest(
       new Request(`${SAME_ORIGIN}${FEEDBACK_PATH}`, {
         method: "POST",
@@ -222,79 +379,55 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
       limiter
     );
 
-    expect(crossOriginRes.status).toBe(403);
-
-    // 3. Whitespace-only message -> 400 (consumes 1 of 2 rate-limit tokens)
     const shortRes = await handleFeedbackRequest(
       postFeedbackRequest(JSON.stringify({ category: "ux", message: "   " })),
       kv,
       limiter
     );
 
+    infoSpy.mockRestore();
+
+    expect(getRes.status).toBe(405);
+    expect(crossOriginRes.status).toBe(403);
     expect(shortRes.status).toBe(400);
+  });
 
-    // 4. Valid submission with context, PostHog session ID & Feishu webhook via waitUntil
-    const webhookCalls: { url: string; body: unknown }[] = [];
-    const waited: Promise<unknown>[] = [];
+  it("returns ok response with generated id for valid feedback submission", async () => {
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { validRes } = await submitValidFeedback();
 
-    const validRes = await handleFeedbackRequest(
-      postFeedbackRequest(
-        JSON.stringify({
-          category: "missing_course",
-          message: "  第一轮搜不到博弈论通识课  ",
-          contact: " 123456@qq.com ",
-          posthogSessionId: "0195f000-1111-7000-8000-abcdef123456",
-          context: {
-            activeTab: "round1",
-            grade: "24",
-            currentClass: "24会计1",
-            campus: "蛟桥园南区",
-            selectedCount: 5,
-            totalCredits: 18.5,
-            includeOverflow: false,
-            viewport: "1440x900",
-            touch: false,
-          },
-        })
-      ),
-      kv,
-      limiter,
-      {
-        now: () => 1_766_838_000_000,
-        webhookUrl: "https://open.feishu.cn/open-apis/bot/v2/hook/mock",
-        ctx: {
-          waitUntil(p) {
-            waited.push(p);
-          },
-        },
-        fetchImpl: async (input, init) => {
-          webhookCalls.push({
-            url: String(input),
-            body: JSON.parse(String(init?.body ?? "{}")),
-          });
+    infoSpy.mockRestore();
 
-          return new Response('{"code":0}', { status: 200 });
-        },
-      }
-    );
+    const json = FeedbackResponseSchema.parse(await validRes.json());
 
     expect(validRes.status).toBe(200);
-
-    const json = (await validRes.json()) as { ok: boolean; id: string };
-
-    expect(json.ok).toBe(true);
+    expect(json.ok).toBeTruthy();
     expect(json.id.length).toBeGreaterThan(10);
+  });
 
-    await Promise.all(waited);
+  it("stores feedback records to KV with expected key prefix and TTL", async () => {
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { store } = await submitValidFeedback();
 
-    expect(store.size).toBe(1);
+    infoSpy.mockRestore();
 
     const [[kvKey, entry]] = [...store.entries()];
 
-    expect(kvKey.startsWith(`${FEEDBACK_KV_PREFIX}1766838000000:`)).toBe(true);
+    expect(store.size).toBe(1);
+    expect(
+      kvKey.startsWith(`${FEEDBACK_KV_PREFIX}1766838000000:`)
+    ).toBeTruthy();
     expect(entry.expirationTtl).toBe(FEEDBACK_TTL_SECONDS);
+  });
 
-    const stored = JSON.parse(entry.value) as StoredFeedbackRecord;
+  it("persists trimmed feedback fields and context to KV", async () => {
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { store } = await submitValidFeedback();
+
+    infoSpy.mockRestore();
+
+    const [[, entry]] = [...store.entries()];
+    const stored = StoredFeedbackRecordSchema.parse(JSON.parse(entry.value));
 
     expect(stored.message).toBe("第一轮搜不到博弈论通识课");
     expect(stored.contact).toBe("123456@qq.com");
@@ -302,21 +435,34 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
       "0195f000-1111-7000-8000-abcdef123456"
     );
     expect(stored.context?.activeTab).toBe("round1");
+  });
+
+  it("dispatches Feishu webhook with category label and replay link", async () => {
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { webhookCalls } = await submitValidFeedback();
+
+    infoSpy.mockRestore();
+
+    const feishuBody = FeishuPayloadSchema.parse(webhookCalls[0].body);
 
     expect(webhookCalls).toHaveLength(1);
-
-    const feishuBody = webhookCalls[0].body as {
-      msg_type: string;
-      content: { text: string };
-    };
-
     expect(feishuBody.msg_type).toBe("text");
     expect(feishuBody.content.text).toContain("找不到课");
     expect(feishuBody.content.text).toContain(
       "https://us.posthog.com/replay/0195f000-1111-7000-8000-abcdef123456"
     );
+  });
 
-    // 5. Third hit from same IP exceeds limiter(2) -> 429
+  it("enforces rate limit 429 and oversized payload 413", async () => {
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { kv, limiter } = await submitValidFeedback(2);
+
+    await handleFeedbackRequest(
+      postFeedbackRequest(JSON.stringify({ category: "ux", message: "   " })),
+      kv,
+      limiter
+    );
+
     const limitedRes = await handleFeedbackRequest(
       postFeedbackRequest(
         JSON.stringify({ category: "ux", message: "第三条触发限流" })
@@ -325,20 +471,16 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
       limiter
     );
 
-    expect(limitedRes.status).toBe(429);
-
-    // 6. Oversized body -> 413
-    const freshLimiter = makeCounterLimiter(5);
-
     const hugeRes = await handleFeedbackRequest(
       postFeedbackRequest("a".repeat(FEEDBACK_MAX_BYTES + 100)),
       kv,
-      freshLimiter
+      makeCounterLimiter(5)
     );
 
-    expect(hugeRes.status).toBe(413);
-
     infoSpy.mockRestore();
+
+    expect(limitedRes.status).toBe(429);
+    expect(hugeRes.status).toBe(413);
   });
 
   it("adapts webhook payloads for WeCom, Discord, and generic JSON endpoints", () => {
@@ -350,31 +492,25 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
       message: "希望能导出日历 ICS",
     };
 
-    const wecom = buildWebhookPayload(
-      "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=1",
-      sample
-    ) as { msgtype: string; text: { content: string } };
+    const wecom = WecomPayloadSchema.parse(
+      buildWebhookPayload(
+        "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=1",
+        sample
+      )
+    );
 
-    expect(wecom.msgtype).toBe("text");
-    expect(wecom.text.content).toContain("功能建议");
+    const discord = DiscordPayloadSchema.parse(
+      buildWebhookPayload("https://discord.com/api/webhooks/1/abc", sample)
+    );
 
-    const discord = buildWebhookPayload(
-      "https://discord.com/api/webhooks/1/abc",
-      sample
-    ) as {
-      content: string;
-    };
+    const generic = GenericPayloadSchema.parse(
+      buildWebhookPayload("https://hooks.example.com/notify", sample)
+    );
 
+    expect(
+      wecom.msgtype === "text" && wecom.text.content.includes("功能建议")
+    ).toBeTruthy();
     expect(discord.content).toContain("希望能导出日历 ICS");
-
-    const generic = buildWebhookPayload(
-      "https://hooks.example.com/notify",
-      sample
-    ) as {
-      text: string;
-      feedback: StoredFeedbackRecord;
-    };
-
     expect(generic.feedback.id).toBe("test-id");
   });
 });
@@ -396,7 +532,9 @@ describe("Frontend telemetry privacy guards & quick-revert friction detector", (
     expect(redactSyncHash("https://pick.sein.moe/#top")).toBe(
       "https://pick.sein.moe/#top"
     );
+  });
 
+  it("redacts $current_url and drops $ip from telemetry properties", () => {
     const props = sanitizeTelemetryProperties({
       $current_url: "https://pick.sein.moe/#sync=SecretToken1234567890",
       $ip: "198.51.100.8",
@@ -404,25 +542,26 @@ describe("Frontend telemetry privacy guards & quick-revert friction detector", (
     });
 
     expect(props.$current_url).toBe("https://pick.sein.moe/#sync=[REDACTED]");
-    expect("$ip" in props).toBe(false);
+    expect("$ip" in props).toBeFalsy();
     expect(props.active_tab).toBe("round1");
   });
 
-  it("masks tagged inputs and 6+ digit personal IDs while preserving course & class search text", () => {
+  it("preserves course and class search text while masking 6+ digit personal IDs", () => {
     expect(maskSensitiveInput("博弈论")).toBe("博弈论");
     expect(maskSensitiveInput("24会计1")).toBe("24会计1");
     expect(maskSensitiveInput("15校级慕课")).toBe("15校级慕课");
-    // 7-digit student ID or 10-digit campus card -> masked
     expect(maskSensitiveInput("2202401234")).toBe("**********");
     expect(maskSensitiveInput("学号2201234")).toBe("学号*******");
-    expect(sanitizeSearchQueryForEvent("  博弈论 1901603866  ")).toBe(
-      "博弈论 **********"
-    );
+  });
 
+  it("sanitizes search queries and masks tagged sensitive inputs", () => {
     const fakeMaskedEl = {
       dataset: { phMask: "true" },
     };
 
+    expect(sanitizeSearchQueryForEvent("  博弈论 1901603866  ")).toBe(
+      "博弈论 **********"
+    );
     expect(maskSensitiveInput("user@example.com", fakeMaskedEl)).toBe(
       "****************"
     );
@@ -431,24 +570,20 @@ describe("Frontend telemetry privacy guards & quick-revert friction detector", (
   it("detects quick course revert within 12s window without false positives", () => {
     noteCourseSelection("offer-1", "round1", 1000);
 
-    // Removing a different course does not trigger quick revert
     expect(
       checkCourseQuickRevert("remove", { targetKey: "offer-other", now: 3000 })
-    ).toBe(false);
-    // Removing the newly added course within 12s triggers quick revert once
+    ).toBeFalsy();
     expect(
       checkCourseQuickRevert("remove", { targetKey: "offer-1", now: 4500 })
-    ).toBe(true);
-    // Consumed after firing once
-    expect(checkCourseQuickRevert("undo", { now: 5000 })).toBe(false);
+    ).toBeTruthy();
+    expect(checkCourseQuickRevert("undo", { now: 5000 })).toBeFalsy();
 
-    // Undo after window (> 12s) does not count as quick revert
     noteCourseSelection("offer-2", "round2", 10_000);
 
     expect(
       checkCourseQuickRevert("undo", {
         now: 10_000 + QUICK_REVERT_WINDOW_MS + 1,
       })
-    ).toBe(false);
+    ).toBeFalsy();
   });
 });

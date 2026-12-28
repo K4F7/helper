@@ -3,12 +3,13 @@ import { DAYS } from "./constants";
 import { compactPeriods, uniq, uniqNumbers } from "./format";
 import type { ScheduleRow } from "./types";
 
-function sharedWeeks(
-  a: ScheduleRow,
-  b: ScheduleRow
-): { overlaps: boolean; weeks: readonly number[] } {
+const pairKey = (a: string, b: string) => [a, b].sort().join("|");
+
+const sharedWeeks = (a: ScheduleRow, b: ScheduleRow) => {
+  const emptyWeeks: number[] = [];
+
   if (!a.weeks.length && !b.weeks.length) {
-    return { overlaps: true, weeks: [] };
+    return { overlaps: true, weeks: emptyWeeks };
   }
 
   if (!a.weeks.length) {
@@ -23,9 +24,9 @@ function sharedWeeks(
   const common = a.weeks.filter((w) => setB.has(w));
 
   return { overlaps: common.length > 0, weeks: common };
-}
+};
 
-function formatWeeksLabel(weeks: readonly number[]): string {
+const formatWeeksLabel = (weeks: readonly number[]) => {
   const nums = uniqNumbers(weeks);
 
   if (nums.length >= 3) {
@@ -39,12 +40,12 @@ function formatWeeksLabel(weeks: readonly number[]): string {
   }
 
   return `第 ${compactPeriods(nums)} 周`;
-}
+};
 
-export function conflictWarnings(
+export const conflictWarnings = (
   rows: readonly ScheduleRow[],
   currentWeek?: number
-): string[] {
+) => {
   const timed = rows.filter(
     (r) => r.weekday >= 1 && r.weekday <= 7 && r.start > 0 && r.end > 0
   );
@@ -125,9 +126,9 @@ export function conflictWarnings(
 
     return base;
   });
-}
+};
 
-export function currentConflictKeys(rows: readonly ScheduleRow[]): Set<string> {
+export const currentConflictKeys = (rows: readonly ScheduleRow[]) => {
   const timed = rows.filter(
     (r) => r.weekday >= 1 && r.weekday <= 7 && r.start > 0 && r.end > 0
   );
@@ -162,9 +163,9 @@ export function currentConflictKeys(rows: readonly ScheduleRow[]): Set<string> {
   }
 
   return keys;
-}
+};
 
-export function crossCampusWarnings(rows: readonly ScheduleRow[]): string[] {
+export const crossCampusWarnings = (rows: readonly ScheduleRow[]) => {
   const physical = rows.filter(isPhysicalCampusRow);
   const campuses = uniq(physical.map((r) => r.campus.trim()));
 
@@ -178,7 +179,6 @@ export function crossCampusWarnings(rows: readonly ScheduleRow[]): string[] {
 
   const out = new Set<string>();
   const coveredPairs = new Set<string>();
-  const pairKey = (a: string, b: string) => [a, b].sort().join("|");
 
   for (let i = 0; i < timed.length; i += 1) {
     const prev = timed[i];
@@ -199,7 +199,6 @@ export function crossCampusWarnings(rows: readonly ScheduleRow[]): string[] {
 
       const currCampus = curr.campus.trim();
 
-      // Skip overlapping slots (already flagged as time conflicts) or non-overlapping weeks
       if (gap <= 0 || prevCampus === currCampus) {
         continue;
       }
@@ -235,4 +234,4 @@ export function crossCampusWarnings(rows: readonly ScheduleRow[]): string[] {
   }
 
   return [...out];
-}
+};

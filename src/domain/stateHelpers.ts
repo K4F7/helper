@@ -2,76 +2,96 @@ import { DEFAULT_BLOCKS, DEFAULT_CREDIT_LIMIT } from "./constants";
 import type {
   BackupTarget,
   CandidateFilters,
+  ClassEntry,
   CourseDataset,
+  DatasetMeta,
+  DoneCourse,
+  GeneralCourse,
+  ScheduleRow,
   UserState,
   UserStateSnapshot,
 } from "./types";
 
 export const EMPTY_FILTERS: CandidateFilters = { campus: "", exam: "" };
 
-export function createEmptyDataset(): CourseDataset {
+export const createEmptyDataset = () => {
+  const classes: ClassEntry[] = [];
+  const schedule: ScheduleRow[] = [];
+  const generalCourses: GeneralCourse[] = [];
+
+  const meta: DatasetMeta = {
+    label: "未导入课表",
+    source: "empty",
+    updatedAt: "",
+  };
+
   return {
     blocks: [...DEFAULT_BLOCKS],
-    classes: [],
-    schedule: [],
-    generalCourses: [],
-    meta: {
-      label: "未导入课表",
-      source: "empty",
-      updatedAt: "",
-    },
-  };
-}
+    classes,
+    schedule,
+    generalCourses,
+    meta,
+  } satisfies CourseDataset;
+};
 
-export function createDefaultState(): UserState {
+export const createDefaultState = () => {
+  const lockedKeys: readonly string[] = [];
+  const selectedKeys: readonly string[] = [];
+  const selectedRowIds: readonly string[] = [];
+  const hiddenPendingRowIds: readonly string[] = [];
+  const pendingKeys: readonly string[] = [];
+  const selectedMooc: readonly string[] = [];
+  const backups: Readonly<Record<string, readonly BackupTarget[]>> = {};
+  const done: readonly DoneCourse[] = [];
+  const req: Readonly<Record<string, number>> = {};
+  const completedModules: readonly string[] = [];
+  const priorModuleCredits: Readonly<Record<string, number>> = {};
+  const history: readonly UserStateSnapshot[] = [];
+
   return {
     week: 1,
     creditLimit: DEFAULT_CREDIT_LIMIT,
     currentClass: "",
     requiredSeededClass: "",
-    lockedKeys: [],
-    selectedKeys: [],
-    selectedRowIds: [],
-    hiddenPendingRowIds: [],
-    pendingKeys: [],
-    selectedMooc: [],
-    backups: {},
-    done: [],
-    req: {},
+    lockedKeys,
+    selectedKeys,
+    selectedRowIds,
+    hiddenPendingRowIds,
+    pendingKeys,
+    selectedMooc,
+    backups,
+    done,
+    req,
     priorExternalOnlineCredits: 0,
     priorSchoolMoocCredits: 0,
-    completedModules: [],
-    priorModuleCredits: {},
-    history: [],
-  };
-}
+    completedModules,
+    priorModuleCredits,
+    history,
+  } satisfies UserState;
+};
 
-export function backupPrimaryId(
-  kind: "course" | "general",
-  key: string
-): string {
-  return `${kind}:${key}`;
-}
+export const backupPrimaryId = (kind: "course" | "general", key: string) =>
+  `${kind}:${key}`;
 
-export function parseBackupPrimaryId(primaryId: string): BackupTarget | null {
+export const parseBackupPrimaryId = (primaryId: string) => {
   if (primaryId.startsWith("course:")) {
     const key = primaryId.slice("course:".length);
 
-    return key ? { kind: "course", key } : null;
+    return key ? { kind: "course" as const, key } : null;
   }
 
   if (primaryId.startsWith("general:")) {
     const key = primaryId.slice("general:".length);
 
-    return key ? { kind: "general", key } : null;
+    return key ? { kind: "general" as const, key } : null;
   }
 
   return null;
-}
+};
 
-export function cloneBackups(
+export const cloneBackups = (
   backups: Readonly<Record<string, readonly BackupTarget[]>>
-): Record<string, BackupTarget[]> {
+) => {
   const out: Record<string, BackupTarget[]> = {};
 
   for (const [k, list] of Object.entries(backups)) {
@@ -81,13 +101,13 @@ export function cloneBackups(
   }
 
   return out;
-}
+};
 
-export function pruneOrphanBackups(
+export const pruneOrphanBackups = (
   backups: Readonly<Record<string, readonly BackupTarget[]>>,
   selectedKeys: readonly string[],
   selectedMooc: readonly string[]
-): Record<string, BackupTarget[]> {
+) => {
   const validPrimaries = new Set<string>([
     ...selectedKeys.map((k) => backupPrimaryId("course", k)),
     ...selectedMooc.map((g) => backupPrimaryId("general", g)),
@@ -113,28 +133,26 @@ export function pruneOrphanBackups(
   }
 
   return out;
-}
+};
 
-export function takeSnapshot(state: UserState): UserStateSnapshot {
-  return {
-    week: state.week,
-    creditLimit: state.creditLimit,
-    currentClass: state.currentClass,
-    requiredSeededClass: state.requiredSeededClass,
-    lockedKeys: [...state.lockedKeys],
-    selectedKeys: [...state.selectedKeys],
-    selectedRowIds: [...state.selectedRowIds],
-    hiddenPendingRowIds: [...state.hiddenPendingRowIds],
-    pendingKeys: [...state.pendingKeys],
-    selectedMooc: [...state.selectedMooc],
-    backups: cloneBackups(state.backups),
-    done: state.done.map((d) => ({ ...d })),
-    req: { ...state.req },
-  };
-}
+export const takeSnapshot = (state: UserState) => ({
+  week: state.week,
+  creditLimit: state.creditLimit,
+  currentClass: state.currentClass,
+  requiredSeededClass: state.requiredSeededClass,
+  lockedKeys: [...state.lockedKeys],
+  selectedKeys: [...state.selectedKeys],
+  selectedRowIds: [...state.selectedRowIds],
+  hiddenPendingRowIds: [...state.hiddenPendingRowIds],
+  pendingKeys: [...state.pendingKeys],
+  selectedMooc: [...state.selectedMooc],
+  backups: cloneBackups(state.backups),
+  done: state.done.map((d) => ({ ...d })),
+  req: { ...state.req },
+});
 
-export function pushUndo(state: UserState): readonly UserStateSnapshot[] {
+export const pushUndo = (state: UserState) => {
   const next = [...state.history, takeSnapshot(state)];
 
   return next.length > 30 ? next.slice(-30) : next;
-}
+};

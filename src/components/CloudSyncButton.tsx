@@ -13,7 +13,7 @@ interface CloudSyncButtonProps {
 const SAVE_LINK_HINT =
   "点击复制专属同步链接，存到微信或备忘录，以后点开即可接着看";
 
-function resolveButtonView(sync: CloudSyncController, copied: boolean) {
+const resolveButtonView = (sync: CloudSyncController, copied: boolean) => {
   if (copied) {
     return {
       label: "已复制链接",
@@ -48,9 +48,14 @@ function resolveButtonView(sync: CloudSyncController, copied: boolean) {
   }
 
   if (sync.status === "error") {
+    const errorText =
+      sync.syncError !== null && sync.syncError !== ""
+        ? sync.syncError
+        : "网络离线";
+
     return {
       label: "离线",
-      tip: `${sync.syncError || "网络离线"}，点击仍可复制同步链接`,
+      tip: `${errorText}，点击仍可复制同步链接`,
       className: "border-warn-border bg-warn-soft text-warn",
       icon: <CloudOff className="h-3.5 w-3.5 shrink-0" />,
     };
@@ -63,9 +68,9 @@ function resolveButtonView(sync: CloudSyncController, copied: boolean) {
       "border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:border-emerald-300",
     icon: <Cloud className="h-3.5 w-3.5 shrink-0 text-emerald-600" />,
   };
-}
+};
 
-export function CloudSyncButton({ sync }: CloudSyncButtonProps) {
+export const CloudSyncButton = ({ sync }: CloudSyncButtonProps) => {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -106,7 +111,9 @@ export function CloudSyncButton({ sync }: CloudSyncButtonProps) {
       <button
         type="button"
         disabled={!sync.linked && sync.status === "syncing"}
-        onClick={() => void handleClick()}
+        onClick={() => {
+          handleClick().catch(console.error);
+        }}
         aria-label={view.label}
         className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition disabled:opacity-60 ${view.className}`}
       >
@@ -115,4 +122,4 @@ export function CloudSyncButton({ sync }: CloudSyncButtonProps) {
       </button>
     </QuickTip>
   );
-}
+};

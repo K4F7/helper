@@ -3,27 +3,29 @@ import { STORAGE_KEY } from "@/domain/constants";
 const DISMISSED_CARDS_KEY = `${STORAGE_KEY}:dismissed-cards`;
 const STARRED_CARDS_KEY = `${STORAGE_KEY}:starred-cards`;
 
-function loadStringSet(storageKey: string): Set<string> {
+const loadStringSet = (storageKey: string) => {
   if (typeof window === "undefined") {
-    return new Set();
+    return new Set<string>();
   }
 
   try {
     const raw = window.localStorage.getItem(storageKey);
 
-    if (!raw) {
-      return new Set();
+    if (raw === null || raw.length === 0) {
+      return new Set<string>();
     }
 
     const parsed: unknown = JSON.parse(raw);
 
-    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+    return Array.isArray(parsed)
+      ? new Set(parsed.map(String))
+      : new Set<string>();
   } catch {
-    return new Set();
+    return new Set<string>();
   }
-}
+};
 
-function saveStringSet(storageKey: string, set: ReadonlySet<string>) {
+const saveStringSet = (storageKey: string, set: ReadonlySet<string>) => {
   if (typeof window === "undefined") {
     return;
   }
@@ -31,27 +33,23 @@ function saveStringSet(storageKey: string, set: ReadonlySet<string>) {
   try {
     window.localStorage.setItem(storageKey, JSON.stringify([...set]));
   } catch {
-    // Ignore storage quota errors
+    void 0;
   }
-}
+};
 
-export function loadDismissedCards(): Set<string> {
-  return loadStringSet(DISMISSED_CARDS_KEY);
-}
+export const loadDismissedCards = () => loadStringSet(DISMISSED_CARDS_KEY);
 
-export function loadStarredCards(): Set<string> {
-  return loadStringSet(STARRED_CARDS_KEY);
-}
+export const loadStarredCards = () => loadStringSet(STARRED_CARDS_KEY);
 
-export function saveDismissedCards(cards: ReadonlySet<string>) {
+export const saveDismissedCards = (cards: ReadonlySet<string>) => {
   saveStringSet(DISMISSED_CARDS_KEY, cards);
-}
+};
 
-export function saveStarredCards(cards: ReadonlySet<string>) {
+export const saveStarredCards = (cards: ReadonlySet<string>) => {
   saveStringSet(STARRED_CARDS_KEY, cards);
-}
+};
 
-export function clearStoredCardMarks() {
+export const clearStoredCardMarks = () => {
   if (typeof window === "undefined") {
     return;
   }
@@ -60,6 +58,6 @@ export function clearStoredCardMarks() {
     window.localStorage.removeItem(DISMISSED_CARDS_KEY);
     window.localStorage.removeItem(STARRED_CARDS_KEY);
   } catch {
-    // Ignore storage errors
+    void 0;
   }
-}
+};

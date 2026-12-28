@@ -39,10 +39,11 @@ const scopedVitestPreset = {
 };
 
 const appVersion =
-  process.env.APP_VERSION ||
-  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  process.env.APP_VERSION !== undefined && process.env.APP_VERSION.length > 0
+    ? process.env.APP_VERSION
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-function versionManifestPlugin(version: string): Plugin {
+const versionManifestPlugin = (version: string) => {
   const payload = JSON.stringify({ version });
 
   return {
@@ -57,7 +58,7 @@ function versionManifestPlugin(version: string): Plugin {
       });
     },
     generateBundle() {
-      if (this.environment && this.environment.name !== "client") {
+      if (this.environment.name !== "client") {
         return;
       }
 
@@ -67,8 +68,8 @@ function versionManifestPlugin(version: string): Plugin {
         source: payload,
       });
     },
-  };
-}
+  } satisfies Plugin;
+};
 
 export default defineConfig({
   define: {
@@ -84,12 +85,12 @@ export default defineConfig({
                 {
                   name: "react-vendor",
                   priority: 30,
-                  test: /node_modules[/\\](?:react|react-dom|scheduler)[/\\]/,
+                  test: /node_modules[/\\](?:react|react-dom|scheduler)[/\\]/u,
                 },
                 {
                   name: "ui-vendor",
                   priority: 20,
-                  test: /node_modules[/\\](?:@radix-ui|lucide-react|sonner|clsx|tailwind-merge)[/\\]/,
+                  test: /node_modules[/\\](?:@radix-ui|lucide-react|sonner|clsx|tailwind-merge)[/\\]/u,
                 },
               ],
             },

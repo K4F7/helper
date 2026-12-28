@@ -1,5 +1,5 @@
 import { Check, SlidersHorizontal } from "lucide-react";
-import { useRef, useState } from "react";
+import { useReducer, useRef } from "react";
 
 import {
   EXTERNAL_ONLINE_CREDIT_LIMIT,
@@ -10,7 +10,10 @@ import {
   SCHOOL_MOOC_CREDIT_LIMIT,
   SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT,
 } from "@/domain/constants";
-import type { CreditDimensionLedger } from "@/domain/creditDimensions";
+import type {
+  CreditDimensionLedger,
+  CreditDimensionRow,
+} from "@/domain/creditDimensions";
 import { fmtCredit } from "@/domain/format";
 import type { PriorProgressPatch } from "@/domain/types";
 
@@ -29,7 +32,101 @@ interface PriorProgressPopoverProps {
   onChange: (patch: PriorProgressPatch) => void;
 }
 
-function parseClampedCredits(raw: string, max: number): number {
+interface PopoverState {
+  open: boolean;
+  editingOpenTarget: boolean;
+  extDraft: string;
+  moocDraft: string;
+  majorPriorDraft: string;
+  majorReqDraft: string;
+  openReqDraft: string;
+}
+
+type PopoverAction =
+  | {
+      type: "open_with_drafts";
+      extDraft: string;
+      moocDraft: string;
+      majorPriorDraft: string;
+      majorReqDraft: string;
+      openReqDraft: string;
+    }
+  | { type: "close" }
+  | { type: "toggle_open_target"; openReqDraft?: string }
+  | {
+      type: "set_draft";
+      field:
+        | "extDraft"
+        | "moocDraft"
+        | "majorPriorDraft"
+        | "majorReqDraft"
+        | "openReqDraft";
+      value: string;
+    }
+  | { type: "reset_req_drafts"; majorReqDraft: string; openReqDraft: string }
+  | { type: "clear_prior_drafts"; clearOnline: boolean };
+
+const INITIAL_STATE: PopoverState = {
+  open: false,
+  editingOpenTarget: false,
+  extDraft: "",
+  moocDraft: "",
+  majorPriorDraft: "",
+  majorReqDraft: "",
+  openReqDraft: "",
+};
+
+const popoverReducer = (state: PopoverState, action: PopoverAction) => {
+  switch (action.type) {
+    case "open_with_drafts": {
+      return {
+        open: true,
+        editingOpenTarget: false,
+        extDraft: action.extDraft,
+        moocDraft: action.moocDraft,
+        majorPriorDraft: action.majorPriorDraft,
+        majorReqDraft: action.majorReqDraft,
+        openReqDraft: action.openReqDraft,
+      };
+    }
+
+    case "close": {
+      return { ...state, open: false };
+    }
+
+    case "toggle_open_target": {
+      return {
+        ...state,
+        editingOpenTarget: !state.editingOpenTarget,
+        openReqDraft: action.openReqDraft ?? state.openReqDraft,
+      };
+    }
+
+    case "set_draft": {
+      return { ...state, [action.field]: action.value };
+    }
+
+    case "reset_req_drafts": {
+      return {
+        ...state,
+        majorReqDraft: action.majorReqDraft,
+        openReqDraft: action.openReqDraft,
+      };
+    }
+
+    case "clear_prior_drafts": {
+      return action.clearOnline
+        ? { ...state, majorPriorDraft: "", extDraft: "", moocDraft: "" }
+        : { ...state, majorPriorDraft: "" };
+    }
+
+    default: {
+      return state;
+    }
+  }
+};
+
+const parseClampedCredits = (raw: string, max: number) => {
   const trimmed = raw.trim();
 
   if (trimmed === "") {
@@ -39,156 +136,681 @@ function parseClampedCredits(raw: string, max: number): number {
   const val = Number(trimmed);
 
   return Number.isFinite(val) ? Math.max(0, Math.min(max, val)) : 0;
-}
+};
 
-function formatNumInput(value: number | null | undefined): string {
-  return value && value > 0 ? String(value) : "";
-}
+const formatNumInput = (value: number | null | undefined) =>
+  value !== null && value !== undefined && value > 0 ? String(value) : "";
 
-export function PriorProgressPopover({
-  ledger,
-  priorExternalOnlineCredits,
-  priorSchoolMoocCredits,
-  currentExternalOnlineCredits = 0,
-  currentSchoolMoocCredits = 0,
-  showOnlineQuotas = false,
-  completedModules,
-  priorModuleCredits,
-  req,
-  onChange,
-}: PriorProgressPopoverProps) {
-  const [open, setOpen] = useState(false);
-  const [editingOpenTarget, setEditingOpenTarget] = useState(false);
-  const [extDraft, setExtDraft] = useState("");
-  const [moocDraft, setMoocDraft] = useState("");
-  const [majorPriorDraft, setMajorPriorDraft] = useState("");
-  const [majorReqDraft, setMajorReqDraft] = useState("");
-  const [openReqDraft, setOpenReqDraft] = useState("");
+const computeTargetReqValue = (raw: string, presetRequired: number | null) => {
+  const val = parseClampedCredits(raw, MAX_MODULE_CREDITS);
 
-  const extDraftRef = useRef("");
-  const moocDraftRef = useRef("");
-  const majorPriorDraftRef = useRef("");
-  const majorReqDraftRef = useRef("");
-  const openReqDraftRef = useRef("");
+  if (
+    val <= 0 ||
+    (presetRequired !== null && Math.abs(val - presetRequired) < 1e-6)
+  ) {
+    return null;
+  }
 
-  const toggleableRows = ledger.rows.filter((r) => r.toggleable);
-  const majorRow = ledger.rows.find((r) => r.block === MAJOR_ELECTIVE_BLOCK);
-  const openRow = ledger.rows.find((r) => r.block === OPEN_ELECTIVE_BLOCK);
-  const satisfiedToggleCount = toggleableRows.filter((r) => r.satisfied).length;
+  return val;
+};
 
-  const currentMajorPrior = priorModuleCredits[MAJOR_ELECTIVE_BLOCK] ?? 0;
+const TriggerSummary = ({
+  showOnlineQuotas,
+  totalExt,
+  totalMooc,
+  satisfiedToggleCount,
+  totalToggleCount,
+}: {
+  showOnlineQuotas: boolean;
+  totalExt: number;
+  totalMooc: number;
+  satisfiedToggleCount: number;
+  totalToggleCount: number;
+}) => {
+  if (showOnlineQuotas) {
+    return (
+      <span className="text-[10px] font-semibold tabular-nums">
+        · 外{fmtCredit(totalExt)}/{EXTERNAL_ONLINE_CREDIT_LIMIT} 校
+        {fmtCredit(totalMooc)}/{SCHOOL_MOOC_CREDIT_LIMIT}
+      </span>
+    );
+  }
 
-  const buildTargetReqPatch = (
-    block: string,
-    raw: string,
-    presetRequired: number | null
-  ): Record<string, number | null> => {
-    const val = parseClampedCredits(raw, MAX_MODULE_CREDITS);
+  if (satisfiedToggleCount > 0) {
+    return (
+      <span className="text-[10px] font-semibold tabular-nums">
+        · {satisfiedToggleCount}/{totalToggleCount}
+      </span>
+    );
+  }
 
-    if (
-      val <= 0 ||
-      (presetRequired !== null && Math.abs(val - presetRequired) < 1e-6)
-    ) {
-      return { [block]: null };
-    }
+  return null;
+};
 
-    return { [block]: val };
+const computeClosePatch = (params: {
+  drafts: {
+    extDraft: string;
+    moocDraft: string;
+    majorPriorDraft: string;
+    majorReqDraft: string;
+    openReqDraft: string;
   };
+  editingOpenTarget: boolean;
+  priorExternalOnlineCredits: number;
+  priorSchoolMoocCredits: number;
+  currentMajorPrior: number;
+  majorRow: CreditDimensionRow | undefined;
+  openRow: CreditDimensionRow | undefined;
+  req: Readonly<Record<string, number>>;
+}) => {
+  const {
+    drafts,
+    editingOpenTarget,
+    priorExternalOnlineCredits,
+    priorSchoolMoocCredits,
+    currentMajorPrior,
+    majorRow,
+    openRow,
+    req,
+  } = params;
+
+  let patch: PriorProgressPatch = {};
+  let hasChanges = false;
+
+  const nextExt = parseClampedCredits(drafts.extDraft, MAX_PRIOR_CREDITS);
+  const nextMooc = parseClampedCredits(drafts.moocDraft, MAX_PRIOR_CREDITS);
+
+  if (nextExt !== priorExternalOnlineCredits) {
+    patch = { ...patch, priorExternalOnlineCredits: nextExt };
+    hasChanges = true;
+  }
+
+  if (nextMooc !== priorSchoolMoocCredits) {
+    patch = { ...patch, priorSchoolMoocCredits: nextMooc };
+    hasChanges = true;
+  }
+
+  const nextMajorPrior = parseClampedCredits(
+    drafts.majorPriorDraft,
+    MAX_MODULE_CREDITS
+  );
+
+  if (nextMajorPrior !== currentMajorPrior) {
+    patch = {
+      ...patch,
+      priorModuleCredits: {
+        [MAJOR_ELECTIVE_BLOCK]: nextMajorPrior > 0 ? nextMajorPrior : null,
+      },
+    };
+    hasChanges = true;
+  }
+
+  const reqEntries: [string, number | null][] = [];
+
+  const nextMajorTarget = computeTargetReqValue(
+    drafts.majorReqDraft,
+    majorRow?.presetRequired ?? null
+  );
+
+  if (nextMajorTarget !== (req[MAJOR_ELECTIVE_BLOCK] ?? null)) {
+    reqEntries.push([MAJOR_ELECTIVE_BLOCK, nextMajorTarget]);
+  }
+
+  if (editingOpenTarget) {
+    const nextOpenTarget = computeTargetReqValue(
+      drafts.openReqDraft,
+      openRow?.presetRequired ?? null
+    );
+
+    if (nextOpenTarget !== (req[OPEN_ELECTIVE_BLOCK] ?? null)) {
+      reqEntries.push([OPEN_ELECTIVE_BLOCK, nextOpenTarget]);
+    }
+  }
+
+  if (reqEntries.length > 0) {
+    patch = { ...patch, req: Object.fromEntries(reqEntries) };
+    hasChanges = true;
+  }
+
+  return hasChanges ? patch : null;
+};
+
+const getTriggerToneClass = (hasWarning: boolean, isActive: boolean) => {
+  if (hasWarning) {
+    return "border-warn-border bg-warn-soft text-warn";
+  }
+
+  if (isActive) {
+    return "border-brand/60 bg-brand-soft text-brand";
+  }
+
+  return "border-line bg-surface text-muted hover:border-line-strong hover:text-ink";
+};
+
+const getTriggerTooltip = (params: {
+  showOnlineQuotas: boolean;
+  totalExt: number;
+  totalMooc: number;
+  majorRow: CreditDimensionRow | undefined;
+  satisfiedToggleCount: number;
+  totalToggleCount: number;
+}) => {
+  const {
+    showOnlineQuotas,
+    totalExt,
+    totalMooc,
+    majorRow,
+    satisfiedToggleCount,
+    totalToggleCount,
+  } = params;
+
+  if (showOnlineQuotas) {
+    return `外校网课累计 ${fmtCredit(totalExt)} 分（加权折 ${EXTERNAL_ONLINE_CREDIT_LIMIT} 分）；校级慕课累计 ${fmtCredit(totalMooc)} 分（课程加权折 ${SCHOOL_MOOC_CREDIT_LIMIT} 分、推免折 ${SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT} 分）`;
+  }
+
+  if (majorRow !== undefined && majorRow.required !== null) {
+    const status = majorRow.satisfied
+      ? "已满"
+      : `差 ${fmtCredit(majorRow.remaining ?? 0)} 分`;
+
+    return `已修模块 ${satisfiedToggleCount}/${totalToggleCount} · 专业选修 ${fmtCredit(majorRow.earned)}/${fmtCredit(majorRow.required)} 分（${status}）`;
+  }
+
+  return "标记已修模块与配置培养方案学分要求";
+};
+
+const getModuleButtonClass = (lockedByCurrent: boolean, satisfied: boolean) => {
+  if (lockedByCurrent) {
+    return "border-brand bg-brand-soft text-brand cursor-default";
+  }
+
+  if (satisfied) {
+    return "border-brand bg-brand-soft text-brand hover:border-brand-hover cursor-pointer";
+  }
+
+  return "border-line bg-subtle/50 text-ink hover:border-line-strong cursor-pointer";
+};
+
+const getModuleButtonTitle = (
+  lockedByCurrent: boolean,
+  target: number | null,
+  manualDone: boolean
+) => {
+  if (lockedByCurrent && target !== null) {
+    return `本学期已选满 ${fmtCredit(target)} 分`;
+  }
+
+  return manualDone ? "取消标记已修满" : "标记为已修满";
+};
+
+const getModuleStatusText = (row: CreditDimensionRow) => {
+  if (row.manualDone && row.current === 0) {
+    return "已修";
+  }
+
+  if (row.required !== null) {
+    return `${fmtCredit(row.current)}/${fmtCredit(row.required)}`;
+  }
+
+  return `${fmtCredit(row.current)}分`;
+};
+
+const MajorStatusLabel = ({ majorRow }: { majorRow: CreditDimensionRow }) => {
+  if (majorRow.required === null) {
+    return <span className="text-muted text-[10px]">按本专业培养方案填写</span>;
+  }
+
+  if (majorRow.satisfied) {
+    return (
+      <span className="text-brand font-semibold">
+        已满 · {fmtCredit(majorRow.earned)}/{fmtCredit(majorRow.required)}分
+      </span>
+    );
+  }
+
+  return (
+    <span className="text-muted">
+      差{" "}
+      <strong className="text-ink">{fmtCredit(majorRow.remaining ?? 0)}</strong>{" "}
+      分
+    </span>
+  );
+};
+
+interface ModulePillsSectionProps {
+  planLabel: string | null;
+  toggleableRows: readonly CreditDimensionRow[];
+  openRow: CreditDimensionRow | undefined;
+  editingOpenTarget: boolean;
+  openReqDraft: string;
+  hasCustomReq: boolean;
+  onToggleOpenTarget: () => void;
+  onToggleModule: (block: string) => void;
+  onUpdateTargetDraft: (
+    block: typeof MAJOR_ELECTIVE_BLOCK | typeof OPEN_ELECTIVE_BLOCK,
+    raw: string,
+    presetRequired: number | null,
+    formatOnBlur: boolean,
+    badInput?: boolean
+  ) => void;
+  onResetCustomReq: () => void;
+}
+
+const ModulePillsSection = ({
+  planLabel,
+  toggleableRows,
+  openRow,
+  editingOpenTarget,
+  openReqDraft,
+  hasCustomReq,
+  onToggleOpenTarget,
+  onToggleModule,
+  onUpdateTargetDraft,
+  onResetCustomReq,
+}: ModulePillsSectionProps) => (
+  <div className="space-y-1.5">
+    <div className="flex items-center justify-between gap-2 text-[11px]">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className="text-ink font-semibold">已修模块</span>
+        {planLabel !== null && planLabel !== "" ? (
+          <span className="bg-subtle text-muted truncate rounded px-1.5 py-px text-[10px]">
+            {planLabel}
+          </span>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        onClick={onToggleOpenTarget}
+        className="text-muted hover:text-brand focus-visible:ring-brand/40 shrink-0 cursor-pointer rounded text-[10px] transition outline-none focus-visible:ring-2"
+      >
+        {editingOpenTarget ? "收起" : "改要求"}
+      </button>
+    </div>
+
+    <div className="grid grid-cols-2 gap-1.5">
+      {toggleableRows.map((row) => {
+        const lockedByCurrent = row.autoSatisfied && !row.manualDone;
+
+        return (
+          <button
+            key={row.block}
+            type="button"
+            disabled={lockedByCurrent}
+            onClick={() => {
+              onToggleModule(row.block);
+            }}
+            title={getModuleButtonTitle(
+              lockedByCurrent,
+              row.required,
+              row.manualDone
+            )}
+            className={`inline-flex h-7 items-center justify-between gap-1 rounded-md border px-2 text-[11px] font-medium transition ${getModuleButtonClass(
+              lockedByCurrent,
+              row.satisfied
+            )}`}
+          >
+            <span className="inline-flex min-w-0 items-center gap-1">
+              {row.satisfied ? <Check className="h-3 w-3 shrink-0" /> : null}
+              <span className="truncate">{row.short}</span>
+            </span>
+            <span
+              className={`shrink-0 text-[10px] tabular-nums ${
+                row.satisfied ? "text-brand font-semibold" : "text-muted"
+              }`}
+            >
+              {getModuleStatusText(row)}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+
+    {editingOpenTarget && openRow !== undefined ? (
+      <div className="border-line/80 bg-subtle/40 flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-[11px]">
+        <label className="text-muted inline-flex items-center gap-1.5">
+          <span>学科开放要求</span>
+          <input
+            type="number"
+            min="0"
+            max={MAX_MODULE_CREDITS}
+            step="0.5"
+            placeholder={
+              openRow.presetRequired === null
+                ? "未设"
+                : String(openRow.presetRequired)
+            }
+            value={openReqDraft}
+            onChange={(e) => {
+              onUpdateTargetDraft(
+                OPEN_ELECTIVE_BLOCK,
+                e.target.value,
+                openRow.presetRequired,
+                false,
+                e.target.validity.badInput
+              );
+            }}
+            onBlur={(e) => {
+              onUpdateTargetDraft(
+                OPEN_ELECTIVE_BLOCK,
+                e.target.value,
+                openRow.presetRequired,
+                true
+              );
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.currentTarget.blur();
+              }
+            }}
+            className="border-line bg-surface text-ink focus:border-brand h-6 w-12 rounded border px-1.5 text-center text-[11px] font-semibold tabular-nums outline-none"
+          />
+          <span>分</span>
+        </label>
+        {hasCustomReq ? (
+          <button
+            type="button"
+            onClick={onResetCustomReq}
+            className="text-muted hover:text-brand cursor-pointer text-[10px] transition"
+          >
+            恢复默认
+          </button>
+        ) : null}
+      </div>
+    ) : null}
+  </div>
+);
+
+interface MajorElectiveSectionProps {
+  majorRow: CreditDimensionRow;
+  majorPriorDraft: string;
+  majorReqDraft: string;
+  onUpdateMajorPriorDraft: (
+    raw: string,
+    formatOnBlur: boolean,
+    badInput?: boolean
+  ) => void;
+  onUpdateTargetDraft: (
+    block: typeof MAJOR_ELECTIVE_BLOCK | typeof OPEN_ELECTIVE_BLOCK,
+    raw: string,
+    presetRequired: number | null,
+    formatOnBlur: boolean,
+    badInput?: boolean
+  ) => void;
+}
+
+const MajorElectiveSection = ({
+  majorRow,
+  majorPriorDraft,
+  majorReqDraft,
+  onUpdateMajorPriorDraft,
+  onUpdateTargetDraft,
+}: MajorElectiveSectionProps) => {
+  const hasPositiveTarget = majorRow.required !== null && majorRow.required > 0;
+
+  const majorPriorPct = hasPositiveTarget
+    ? Math.min(100, (majorRow.prior / (majorRow.required ?? 1)) * 100)
+    : 0;
+
+  const majorCurrentPct = hasPositiveTarget
+    ? Math.min(
+        100 - majorPriorPct,
+        (majorRow.current / (majorRow.required ?? 1)) * 100
+      )
+    : 0;
+
+  return (
+    <div className="border-line/70 space-y-1.5 border-t pt-2.5">
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <span className="text-ink font-semibold">{majorRow.short}</span>
+        <span className="text-[11px] tabular-nums">
+          <MajorStatusLabel majorRow={majorRow} />
+        </span>
+      </div>
+
+      {majorRow.required === null ? null : (
+        <div className="bg-line flex h-1.5 w-full overflow-hidden rounded-full">
+          <div
+            className="h-full bg-stone-500 transition-[width]"
+            style={{ width: `${majorPriorPct}%` }}
+          />
+          <div
+            className="bg-brand h-full transition-[width]"
+            style={{ width: `${majorCurrentPct}%` }}
+          />
+        </div>
+      )}
+
+      <div className="text-muted flex items-center justify-between gap-1 text-[11px] tabular-nums">
+        <div className="flex items-center gap-1">
+          <span>已修</span>
+          <input
+            type="number"
+            aria-label="专业选修已修学分"
+            min="0"
+            max={MAX_MODULE_CREDITS}
+            step="0.5"
+            placeholder="0"
+            value={majorPriorDraft}
+            onChange={(e) => {
+              onUpdateMajorPriorDraft(
+                e.target.value,
+                false,
+                e.target.validity.badInput
+              );
+            }}
+            onBlur={(e) => {
+              onUpdateMajorPriorDraft(e.target.value, true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.currentTarget.blur();
+              }
+            }}
+            className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-11 rounded border px-1 text-center text-[11px] font-semibold tabular-nums outline-none"
+          />
+          <span>+ 本选</span>
+          <strong className={majorRow.current > 0 ? "text-brand" : "text-ink"}>
+            {fmtCredit(majorRow.current)}
+          </strong>
+        </div>
+        <div className="flex items-center gap-1">
+          <span>/ 要求</span>
+          <input
+            type="number"
+            aria-label="专业选修培养方案要求学分"
+            min="0"
+            max={MAX_MODULE_CREDITS}
+            step="0.5"
+            placeholder={
+              majorRow.presetRequired === null
+                ? "未设"
+                : String(majorRow.presetRequired)
+            }
+            value={majorReqDraft}
+            onChange={(e) => {
+              onUpdateTargetDraft(
+                MAJOR_ELECTIVE_BLOCK,
+                e.target.value,
+                majorRow.presetRequired,
+                false,
+                e.target.validity.badInput
+              );
+            }}
+            onBlur={(e) => {
+              onUpdateTargetDraft(
+                MAJOR_ELECTIVE_BLOCK,
+                e.target.value,
+                majorRow.presetRequired,
+                true
+              );
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.currentTarget.blur();
+              }
+            }}
+            className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-11 rounded border px-1 text-center text-[11px] font-semibold tabular-nums outline-none"
+          />
+          <span>分</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface OnlineQuotasSectionProps {
+  totalExt: number;
+  totalMooc: number;
+  extDraft: string;
+  moocDraft: string;
+  onUpdateOnlineDraft: (
+    kind: "ext" | "mooc",
+    raw: string,
+    formatOnBlur: boolean,
+    badInput?: boolean
+  ) => void;
+}
+
+const OnlineQuotasSection = ({
+  totalExt,
+  totalMooc,
+  extDraft,
+  moocDraft,
+  onUpdateOnlineDraft,
+}: OnlineQuotasSectionProps) => (
+  <div className="border-line/70 grid grid-cols-2 gap-2 border-t pt-2">
+    <label className="text-muted space-y-1 text-[10px]">
+      <span className="tabular-nums">
+        外校已修 ({fmtCredit(totalExt)}/{EXTERNAL_ONLINE_CREDIT_LIMIT})
+      </span>
+      <input
+        type="number"
+        min="0"
+        max={MAX_PRIOR_CREDITS}
+        step="0.5"
+        placeholder="0"
+        value={extDraft}
+        onChange={(e) => {
+          onUpdateOnlineDraft(
+            "ext",
+            e.target.value,
+            false,
+            e.target.validity.badInput
+          );
+        }}
+        onBlur={(e) => {
+          onUpdateOnlineDraft("ext", e.target.value, true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.currentTarget.blur();
+          }
+        }}
+        className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-full rounded border px-1.5 text-[11px] font-semibold tabular-nums outline-none"
+      />
+    </label>
+    <label className="text-muted space-y-1 text-[10px]">
+      <span className="tabular-nums">
+        慕课已修 ({fmtCredit(totalMooc)}/{SCHOOL_MOOC_CREDIT_LIMIT})
+      </span>
+      <input
+        type="number"
+        min="0"
+        max={MAX_PRIOR_CREDITS}
+        step="0.5"
+        placeholder="0"
+        value={moocDraft}
+        onChange={(e) => {
+          onUpdateOnlineDraft(
+            "mooc",
+            e.target.value,
+            false,
+            e.target.validity.badInput
+          );
+        }}
+        onBlur={(e) => {
+          onUpdateOnlineDraft("mooc", e.target.value, true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.currentTarget.blur();
+          }
+        }}
+        className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-full rounded border px-1.5 text-[11px] font-semibold tabular-nums outline-none"
+      />
+    </label>
+  </div>
+);
+
+const usePriorProgressDrafts = (params: {
+  priorExternalOnlineCredits: number;
+  priorSchoolMoocCredits: number;
+  currentMajorPrior: number;
+  majorRow: CreditDimensionRow | undefined;
+  openRow: CreditDimensionRow | undefined;
+  completedModules: readonly string[];
+  priorModuleCredits: Readonly<Record<string, number>>;
+  req: Readonly<Record<string, number>>;
+  showOnlineQuotas: boolean;
+  onChange: (patch: PriorProgressPatch) => void;
+}) => {
+  const {
+    priorExternalOnlineCredits,
+    priorSchoolMoocCredits,
+    currentMajorPrior,
+    majorRow,
+    openRow,
+    completedModules,
+    priorModuleCredits,
+    req,
+    showOnlineQuotas,
+    onChange,
+  } = params;
+
+  const [ui, dispatch] = useReducer(popoverReducer, INITIAL_STATE);
+
+  const draftsRef = useRef({
+    extDraft: "",
+    moocDraft: "",
+    majorPriorDraft: "",
+    majorReqDraft: "",
+    openReqDraft: "",
+  });
 
   const handleOpenChange = (nextOpen: boolean) => {
-    if (nextOpen && !open) {
-      const nextExt = formatNumInput(priorExternalOnlineCredits);
-      const nextMooc = formatNumInput(priorSchoolMoocCredits);
-      const nextMajorPrior = formatNumInput(currentMajorPrior);
-      const nextMajorReq = formatNumInput(majorRow?.required);
-      const nextOpenReq = formatNumInput(openRow?.required);
+    if (nextOpen && !ui.open) {
+      const nextDrafts = {
+        extDraft: formatNumInput(priorExternalOnlineCredits),
+        moocDraft: formatNumInput(priorSchoolMoocCredits),
+        majorPriorDraft: formatNumInput(currentMajorPrior),
+        majorReqDraft: formatNumInput(majorRow?.required),
+        openReqDraft: formatNumInput(openRow?.required),
+      };
 
-      setExtDraft(nextExt);
-      setMoocDraft(nextMooc);
-      setMajorPriorDraft(nextMajorPrior);
-      setMajorReqDraft(nextMajorReq);
-      setOpenReqDraft(nextOpenReq);
-      extDraftRef.current = nextExt;
-      moocDraftRef.current = nextMooc;
-      majorPriorDraftRef.current = nextMajorPrior;
-      majorReqDraftRef.current = nextMajorReq;
-      openReqDraftRef.current = nextOpenReq;
-      setEditingOpenTarget(false);
-    } else if (!nextOpen && open) {
-      const patch: {
-        priorExternalOnlineCredits?: number;
-        priorSchoolMoocCredits?: number;
-        priorModuleCredits?: Record<string, number | null>;
-        req?: Record<string, number | null>;
-      } = {};
+      draftsRef.current = nextDrafts;
+      dispatch({ type: "open_with_drafts", ...nextDrafts });
 
-      const nextExt = parseClampedCredits(
-        extDraftRef.current,
-        MAX_PRIOR_CREDITS
-      );
-
-      const nextMooc = parseClampedCredits(
-        moocDraftRef.current,
-        MAX_PRIOR_CREDITS
-      );
-
-      if (nextExt !== priorExternalOnlineCredits) {
-        patch.priorExternalOnlineCredits = nextExt;
-      }
-
-      if (nextMooc !== priorSchoolMoocCredits) {
-        patch.priorSchoolMoocCredits = nextMooc;
-      }
-
-      const nextMajorPrior = parseClampedCredits(
-        majorPriorDraftRef.current,
-        MAX_MODULE_CREDITS
-      );
-
-      if (nextMajorPrior !== currentMajorPrior) {
-        patch.priorModuleCredits = {
-          [MAJOR_ELECTIVE_BLOCK]: nextMajorPrior > 0 ? nextMajorPrior : null,
-        };
-      }
-
-      const reqPatch: Record<string, number | null> = {};
-
-      const nextMajorTarget = buildTargetReqPatch(
-        MAJOR_ELECTIVE_BLOCK,
-        majorReqDraftRef.current,
-        majorRow?.presetRequired ?? null
-      );
-
-      const existingMajorCustom = req[MAJOR_ELECTIVE_BLOCK] ?? null;
-
-      if (nextMajorTarget[MAJOR_ELECTIVE_BLOCK] !== existingMajorCustom) {
-        reqPatch[MAJOR_ELECTIVE_BLOCK] = nextMajorTarget[MAJOR_ELECTIVE_BLOCK];
-      }
-
-      if (editingOpenTarget) {
-        const nextOpenTarget = buildTargetReqPatch(
-          OPEN_ELECTIVE_BLOCK,
-          openReqDraftRef.current,
-          openRow?.presetRequired ?? null
-        );
-
-        const existingOpenCustom = req[OPEN_ELECTIVE_BLOCK] ?? null;
-
-        if (nextOpenTarget[OPEN_ELECTIVE_BLOCK] !== existingOpenCustom) {
-          reqPatch[OPEN_ELECTIVE_BLOCK] = nextOpenTarget[OPEN_ELECTIVE_BLOCK];
-        }
-      }
-
-      if (Object.keys(reqPatch).length > 0) {
-        patch.req = reqPatch;
-      }
-
-      if (Object.keys(patch).length > 0) {
-        onChange(patch);
-      }
+      return;
     }
 
-    setOpen(nextOpen);
+    if (!nextOpen && ui.open) {
+      const patch = computeClosePatch({
+        drafts: draftsRef.current,
+        editingOpenTarget: ui.editingOpenTarget,
+        priorExternalOnlineCredits,
+        priorSchoolMoocCredits,
+        currentMajorPrior,
+        majorRow,
+        openRow,
+        req,
+      });
+
+      if (patch !== null) {
+        onChange(patch);
+      }
+
+      dispatch({ type: "close" });
+    }
   };
 
   const updateOnlineDraft = (
@@ -204,20 +826,25 @@ export function PriorProgressPopover({
     const clamped = parseClampedCredits(raw, MAX_PRIOR_CREDITS);
     const nextValue = formatOnBlur ? formatNumInput(clamped) : raw;
 
-    if (kind === "ext") {
-      extDraftRef.current = nextValue;
-      setExtDraft(nextValue);
+    const shouldEmit =
+      formatOnBlur || raw.trim() === "" || Number.isFinite(Number(raw));
 
-      if (formatOnBlur || raw.trim() === "" || Number.isFinite(Number(raw))) {
+    if (kind === "ext") {
+      draftsRef.current.extDraft = nextValue;
+      dispatch({ type: "set_draft", field: "extDraft", value: nextValue });
+
+      if (shouldEmit) {
         onChange({ priorExternalOnlineCredits: clamped });
       }
-    } else {
-      moocDraftRef.current = nextValue;
-      setMoocDraft(nextValue);
 
-      if (formatOnBlur || raw.trim() === "" || Number.isFinite(Number(raw))) {
-        onChange({ priorSchoolMoocCredits: clamped });
-      }
+      return;
+    }
+
+    draftsRef.current.moocDraft = nextValue;
+    dispatch({ type: "set_draft", field: "moocDraft", value: nextValue });
+
+    if (shouldEmit) {
+      onChange({ priorSchoolMoocCredits: clamped });
     }
   };
 
@@ -232,8 +859,8 @@ export function PriorProgressPopover({
 
     const clamped = parseClampedCredits(raw, MAX_MODULE_CREDITS);
     const nextValue = formatOnBlur ? formatNumInput(clamped) : raw;
-    majorPriorDraftRef.current = nextValue;
-    setMajorPriorDraft(nextValue);
+    draftsRef.current.majorPriorDraft = nextValue;
+    dispatch({ type: "set_draft", field: "majorPriorDraft", value: nextValue });
 
     if (formatOnBlur || raw.trim() === "" || Number.isFinite(Number(raw))) {
       onChange({
@@ -262,28 +889,140 @@ export function PriorProgressPopover({
       ? formatNumInput(val > 0 ? val : presetRequired)
       : raw;
 
-    if (block === MAJOR_ELECTIVE_BLOCK) {
-      majorReqDraftRef.current = formatted;
-      setMajorReqDraft(formatted);
-    } else {
-      openReqDraftRef.current = formatted;
-      setOpenReqDraft(formatted);
-    }
+    const field =
+      block === MAJOR_ELECTIVE_BLOCK ? "majorReqDraft" : "openReqDraft";
+
+    draftsRef.current[field] = formatted;
+    dispatch({ type: "set_draft", field, value: formatted });
 
     if (formatOnBlur || trimmed === "" || Number.isFinite(Number(trimmed))) {
-      onChange({ req: buildTargetReqPatch(block, raw, presetRequired) });
+      onChange({
+        req: { [block]: computeTargetReqValue(raw, presetRequired) },
+      });
     }
   };
 
   const toggleModule = (block: string) => {
-    const exists = completedModules.includes(block);
-
-    const next = exists
+    const next = completedModules.includes(block)
       ? completedModules.filter((b) => b !== block)
       : [...completedModules, block];
 
     onChange({ completedModules: next });
   };
+
+  const handleToggleOpenTarget = () => {
+    if (!ui.editingOpenTarget) {
+      const nextOpenReq = formatNumInput(openRow?.required);
+      draftsRef.current.openReqDraft = nextOpenReq;
+      dispatch({ type: "toggle_open_target", openReqDraft: nextOpenReq });
+
+      return;
+    }
+
+    dispatch({ type: "toggle_open_target" });
+  };
+
+  const handleResetCustomReq = () => {
+    const clearPatch = Object.fromEntries(
+      Object.keys(req).map((k) => [k, null])
+    );
+
+    onChange({ req: clearPatch });
+    const resetMajor = formatNumInput(majorRow?.presetRequired);
+    const resetOpen = formatNumInput(openRow?.presetRequired);
+    draftsRef.current.majorReqDraft = resetMajor;
+    draftsRef.current.openReqDraft = resetOpen;
+    dispatch({
+      type: "reset_req_drafts",
+      majorReqDraft: resetMajor,
+      openReqDraft: resetOpen,
+    });
+  };
+
+  const handleClearPrior = () => {
+    draftsRef.current.majorPriorDraft = "";
+
+    const clearModulePrior = Object.fromEntries(
+      [MAJOR_ELECTIVE_BLOCK, ...Object.keys(priorModuleCredits)].map((k) => [
+        k,
+        null,
+      ])
+    );
+
+    dispatch({ type: "clear_prior_drafts", clearOnline: showOnlineQuotas });
+
+    if (showOnlineQuotas) {
+      draftsRef.current.extDraft = "";
+      draftsRef.current.moocDraft = "";
+      onChange({
+        priorExternalOnlineCredits: 0,
+        priorSchoolMoocCredits: 0,
+        completedModules: [],
+        priorModuleCredits: clearModulePrior,
+      });
+
+      return;
+    }
+
+    onChange({
+      completedModules: [],
+      priorModuleCredits: clearModulePrior,
+    });
+  };
+
+  return {
+    ui,
+    handleOpenChange,
+    updateOnlineDraft,
+    updateMajorPriorDraft,
+    updateTargetDraft,
+    toggleModule,
+    handleToggleOpenTarget,
+    handleResetCustomReq,
+    handleClearPrior,
+  };
+};
+
+export const PriorProgressPopover = ({
+  ledger,
+  priorExternalOnlineCredits,
+  priorSchoolMoocCredits,
+  currentExternalOnlineCredits = 0,
+  currentSchoolMoocCredits = 0,
+  showOnlineQuotas = false,
+  completedModules,
+  priorModuleCredits,
+  req,
+  onChange,
+}: PriorProgressPopoverProps) => {
+  const toggleableRows = ledger.rows.filter((r) => r.toggleable);
+  const majorRow = ledger.rows.find((r) => r.block === MAJOR_ELECTIVE_BLOCK);
+  const openRow = ledger.rows.find((r) => r.block === OPEN_ELECTIVE_BLOCK);
+  const satisfiedToggleCount = toggleableRows.filter((r) => r.satisfied).length;
+  const currentMajorPrior = priorModuleCredits[MAJOR_ELECTIVE_BLOCK] ?? 0;
+
+  const {
+    ui,
+    handleOpenChange,
+    updateOnlineDraft,
+    updateMajorPriorDraft,
+    updateTargetDraft,
+    toggleModule,
+    handleToggleOpenTarget,
+    handleResetCustomReq,
+    handleClearPrior,
+  } = usePriorProgressDrafts({
+    priorExternalOnlineCredits,
+    priorSchoolMoocCredits,
+    currentMajorPrior,
+    majorRow,
+    openRow,
+    completedModules,
+    priorModuleCredits,
+    req,
+    showOnlineQuotas,
+    onChange,
+  });
 
   const hasModulePrior = completedModules.length > 0 || currentMajorPrior > 0;
 
@@ -294,7 +1033,6 @@ export function PriorProgressPopover({
     : hasModulePrior;
 
   const hasCustomReq = Object.keys(req).length > 0;
-
   const totalExt = priorExternalOnlineCredits + currentExternalOnlineCredits;
   const totalMooc = priorSchoolMoocCredits + currentSchoolMoocCredits;
 
@@ -308,51 +1046,35 @@ export function PriorProgressPopover({
     !quotaExceeded &&
     totalMooc > SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT;
 
-  const majorPriorPct =
-    majorRow?.required && majorRow.required > 0
-      ? Math.min(100, (majorRow.prior / majorRow.required) * 100)
-      : 0;
-
-  const majorCurrentPct =
-    majorRow?.required && majorRow.required > 0
-      ? Math.min(
-          100 - majorPriorPct,
-          (majorRow.current / majorRow.required) * 100
-        )
-      : 0;
-
-  const triggerTooltip = showOnlineQuotas
-    ? `外校网课累计 ${fmtCredit(totalExt)} 分（加权折 ${EXTERNAL_ONLINE_CREDIT_LIMIT} 分）；校级慕课累计 ${fmtCredit(totalMooc)} 分（课程加权折 ${SCHOOL_MOOC_CREDIT_LIMIT} 分、推免折 ${SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT} 分）`
-    : majorRow?.required !== null && majorRow
-      ? `已修模块 ${satisfiedToggleCount}/${toggleableRows.length} · 专业选修 ${fmtCredit(majorRow.earned)}/${fmtCredit(majorRow.required)} 分（${majorRow.satisfied ? "已满" : `差 ${fmtCredit(majorRow.remaining ?? 0)} 分`}）`
-      : "标记已修模块与配置培养方案学分要求";
+  const triggerTooltip = getTriggerTooltip({
+    showOnlineQuotas,
+    totalExt,
+    totalMooc,
+    majorRow,
+    satisfiedToggleCount,
+    totalToggleCount: toggleableRows.length,
+  });
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
+    <Popover open={ui.open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <button
           type="button"
           title={triggerTooltip}
-          className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-medium whitespace-nowrap transition ${
-            quotaExceeded || postgradWarn
-              ? "border-warn-border bg-warn-soft text-warn"
-              : open || hasVisiblePrior || satisfiedToggleCount > 0
-                ? "border-brand/60 bg-brand-soft text-brand"
-                : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink"
-          }`}
+          className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-medium whitespace-nowrap transition ${getTriggerToneClass(
+            quotaExceeded || postgradWarn,
+            ui.open || hasVisiblePrior || satisfiedToggleCount > 0
+          )}`}
         >
           <SlidersHorizontal className="h-3 w-3 shrink-0" />
           <span>已修</span>
-          {showOnlineQuotas ? (
-            <span className="text-[10px] font-semibold tabular-nums">
-              · 外{fmtCredit(totalExt)}/{EXTERNAL_ONLINE_CREDIT_LIMIT} 校
-              {fmtCredit(totalMooc)}/{SCHOOL_MOOC_CREDIT_LIMIT}
-            </span>
-          ) : satisfiedToggleCount > 0 ? (
-            <span className="text-[10px] font-semibold tabular-nums">
-              · {satisfiedToggleCount}/{toggleableRows.length}
-            </span>
-          ) : null}
+          <TriggerSummary
+            showOnlineQuotas={showOnlineQuotas}
+            totalExt={totalExt}
+            totalMooc={totalMooc}
+            satisfiedToggleCount={satisfiedToggleCount}
+            totalToggleCount={toggleableRows.length}
+          />
         </button>
       </PopoverTrigger>
 
@@ -361,364 +1083,44 @@ export function PriorProgressPopover({
         aria-label="已修进度"
         className="w-80 space-y-2.5 p-3"
       >
-        {/* 6 Toggleable Module Pills (学科开放 + 公共外语 + 4 General Modules) */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2 text-[11px]">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span className="text-ink font-semibold">已修模块</span>
-              {ledger.planLabel ? (
-                <span className="bg-subtle text-muted truncate rounded px-1.5 py-px text-[10px]">
-                  {ledger.planLabel}
-                </span>
-              ) : null}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (!editingOpenTarget) {
-                  const nextOpenReq = formatNumInput(openRow?.required);
-                  openReqDraftRef.current = nextOpenReq;
-                  setOpenReqDraft(nextOpenReq);
-                }
+        <ModulePillsSection
+          planLabel={ledger.planLabel}
+          toggleableRows={toggleableRows}
+          openRow={openRow}
+          editingOpenTarget={ui.editingOpenTarget}
+          openReqDraft={ui.openReqDraft}
+          hasCustomReq={hasCustomReq}
+          onToggleOpenTarget={handleToggleOpenTarget}
+          onToggleModule={toggleModule}
+          onUpdateTargetDraft={updateTargetDraft}
+          onResetCustomReq={handleResetCustomReq}
+        />
 
-                setEditingOpenTarget((v) => !v);
-              }}
-              className="text-muted hover:text-brand focus-visible:ring-brand/40 shrink-0 cursor-pointer rounded text-[10px] transition outline-none focus-visible:ring-2"
-            >
-              {editingOpenTarget ? "收起" : "改要求"}
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {toggleableRows.map((row) => {
-              const target = row.required;
-              const lockedByCurrent = row.autoSatisfied && !row.manualDone;
+        {majorRow === undefined ? null : (
+          <MajorElectiveSection
+            majorRow={majorRow}
+            majorPriorDraft={ui.majorPriorDraft}
+            majorReqDraft={ui.majorReqDraft}
+            onUpdateMajorPriorDraft={updateMajorPriorDraft}
+            onUpdateTargetDraft={updateTargetDraft}
+          />
+        )}
 
-              return (
-                <button
-                  key={row.block}
-                  type="button"
-                  disabled={lockedByCurrent}
-                  onClick={() => toggleModule(row.block)}
-                  title={
-                    lockedByCurrent && target !== null
-                      ? `本学期已选满 ${fmtCredit(target)} 分`
-                      : row.manualDone
-                        ? "取消标记已修满"
-                        : "标记为已修满"
-                  }
-                  className={`inline-flex h-7 items-center justify-between gap-1 rounded-md border px-2 text-[11px] font-medium transition ${
-                    lockedByCurrent
-                      ? "border-brand bg-brand-soft text-brand cursor-default"
-                      : row.satisfied
-                        ? "border-brand bg-brand-soft text-brand hover:border-brand-hover cursor-pointer"
-                        : "border-line bg-subtle/50 text-ink hover:border-line-strong cursor-pointer"
-                  }`}
-                >
-                  <span className="inline-flex min-w-0 items-center gap-1">
-                    {row.satisfied ? (
-                      <Check className="h-3 w-3 shrink-0" />
-                    ) : null}
-                    <span className="truncate">{row.short}</span>
-                  </span>
-                  <span
-                    className={`shrink-0 text-[10px] tabular-nums ${
-                      row.satisfied ? "text-brand font-semibold" : "text-muted"
-                    }`}
-                  >
-                    {row.manualDone && row.current === 0
-                      ? "已修"
-                      : target !== null
-                        ? `${fmtCredit(row.current)}/${fmtCredit(target)}`
-                        : `${fmtCredit(row.current)}分`}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {editingOpenTarget && openRow ? (
-            <div className="border-line/80 bg-subtle/40 flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-[11px]">
-              <label className="text-muted inline-flex items-center gap-1.5">
-                <span>学科开放要求</span>
-                <input
-                  type="number"
-                  min="0"
-                  max={MAX_MODULE_CREDITS}
-                  step="0.5"
-                  placeholder={
-                    openRow.presetRequired !== null
-                      ? String(openRow.presetRequired)
-                      : "未设"
-                  }
-                  value={openReqDraft}
-                  onChange={(e) =>
-                    updateTargetDraft(
-                      OPEN_ELECTIVE_BLOCK,
-                      e.target.value,
-                      openRow.presetRequired,
-                      false,
-                      e.target.validity.badInput
-                    )
-                  }
-                  onBlur={(e) =>
-                    updateTargetDraft(
-                      OPEN_ELECTIVE_BLOCK,
-                      e.target.value,
-                      openRow.presetRequired,
-                      true
-                    )
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  className="border-line bg-surface text-ink focus:border-brand h-6 w-12 rounded border px-1.5 text-center text-[11px] font-semibold tabular-nums outline-none"
-                />
-                <span>分</span>
-              </label>
-              {hasCustomReq ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const clearPatch: Record<string, null> = {};
-
-                    for (const k of Object.keys(req)) {
-                      clearPatch[k] = null;
-                    }
-
-                    onChange({ req: clearPatch });
-                    const resetMajor = formatNumInput(majorRow?.presetRequired);
-                    const resetOpen = formatNumInput(openRow.presetRequired);
-                    majorReqDraftRef.current = resetMajor;
-                    openReqDraftRef.current = resetOpen;
-                    setMajorReqDraft(resetMajor);
-                    setOpenReqDraft(resetOpen);
-                  }}
-                  className="text-muted hover:text-brand cursor-pointer text-[10px] transition"
-                >
-                  恢复默认
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-
-        {/* Major Elective Cumulative Progress (Preset for 25 软件工程; self-configurable for other majors) */}
-        {majorRow ? (
-          <div className="border-line/70 space-y-1.5 border-t pt-2.5">
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="text-ink font-semibold">{majorRow.short}</span>
-              <span className="text-[11px] tabular-nums">
-                {majorRow.required !== null ? (
-                  majorRow.satisfied ? (
-                    <span className="text-brand font-semibold">
-                      已满 · {fmtCredit(majorRow.earned)}/
-                      {fmtCredit(majorRow.required)}分
-                    </span>
-                  ) : (
-                    <span className="text-muted">
-                      差{" "}
-                      <strong className="text-ink">
-                        {fmtCredit(majorRow.remaining ?? 0)}
-                      </strong>{" "}
-                      分
-                    </span>
-                  )
-                ) : (
-                  <span className="text-muted text-[10px]">
-                    按本专业培养方案填写
-                  </span>
-                )}
-              </span>
-            </div>
-
-            {majorRow.required !== null ? (
-              <div className="bg-line flex h-1.5 w-full overflow-hidden rounded-full">
-                <div
-                  className="h-full bg-stone-500 transition-[width]"
-                  style={{ width: `${majorPriorPct}%` }}
-                />
-                <div
-                  className="bg-brand h-full transition-[width]"
-                  style={{ width: `${majorCurrentPct}%` }}
-                />
-              </div>
-            ) : null}
-
-            <div className="text-muted flex items-center justify-between gap-1 text-[11px] tabular-nums">
-              <div className="flex items-center gap-1">
-                <span>已修</span>
-                <input
-                  type="number"
-                  aria-label="专业选修已修学分"
-                  min="0"
-                  max={MAX_MODULE_CREDITS}
-                  step="0.5"
-                  placeholder="0"
-                  value={majorPriorDraft}
-                  onChange={(e) =>
-                    updateMajorPriorDraft(
-                      e.target.value,
-                      false,
-                      e.target.validity.badInput
-                    )
-                  }
-                  onBlur={(e) => updateMajorPriorDraft(e.target.value, true)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-11 rounded border px-1 text-center text-[11px] font-semibold tabular-nums outline-none"
-                />
-                <span>+ 本选</span>
-                <strong
-                  className={majorRow.current > 0 ? "text-brand" : "text-ink"}
-                >
-                  {fmtCredit(majorRow.current)}
-                </strong>
-              </div>
-              <div className="flex items-center gap-1">
-                <span>/ 要求</span>
-                <input
-                  type="number"
-                  aria-label="专业选修培养方案要求学分"
-                  min="0"
-                  max={MAX_MODULE_CREDITS}
-                  step="0.5"
-                  placeholder={
-                    majorRow.presetRequired !== null
-                      ? String(majorRow.presetRequired)
-                      : "未设"
-                  }
-                  value={majorReqDraft}
-                  onChange={(e) =>
-                    updateTargetDraft(
-                      MAJOR_ELECTIVE_BLOCK,
-                      e.target.value,
-                      majorRow.presetRequired,
-                      false,
-                      e.target.validity.badInput
-                    )
-                  }
-                  onBlur={(e) =>
-                    updateTargetDraft(
-                      MAJOR_ELECTIVE_BLOCK,
-                      e.target.value,
-                      majorRow.presetRequired,
-                      true
-                    )
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-11 rounded border px-1 text-center text-[11px] font-semibold tabular-nums outline-none"
-                />
-                <span>分</span>
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {/* Online GPA-Weighting Inputs (Online Tab Only) */}
         {showOnlineQuotas ? (
-          <div className="border-line/70 grid grid-cols-2 gap-2 border-t pt-2">
-            <label className="text-muted space-y-1 text-[10px]">
-              <span className="tabular-nums">
-                外校已修 ({fmtCredit(totalExt)}/{EXTERNAL_ONLINE_CREDIT_LIMIT})
-              </span>
-              <input
-                type="number"
-                min="0"
-                max={MAX_PRIOR_CREDITS}
-                step="0.5"
-                placeholder="0"
-                value={extDraft}
-                onChange={(e) =>
-                  updateOnlineDraft(
-                    "ext",
-                    e.target.value,
-                    false,
-                    e.target.validity.badInput
-                  )
-                }
-                onBlur={(e) => updateOnlineDraft("ext", e.target.value, true)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.currentTarget.blur();
-                  }
-                }}
-                className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-full rounded border px-1.5 text-[11px] font-semibold tabular-nums outline-none"
-              />
-            </label>
-            <label className="text-muted space-y-1 text-[10px]">
-              <span className="tabular-nums">
-                慕课已修 ({fmtCredit(totalMooc)}/{SCHOOL_MOOC_CREDIT_LIMIT})
-              </span>
-              <input
-                type="number"
-                min="0"
-                max={MAX_PRIOR_CREDITS}
-                step="0.5"
-                placeholder="0"
-                value={moocDraft}
-                onChange={(e) =>
-                  updateOnlineDraft(
-                    "mooc",
-                    e.target.value,
-                    false,
-                    e.target.validity.badInput
-                  )
-                }
-                onBlur={(e) => updateOnlineDraft("mooc", e.target.value, true)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.currentTarget.blur();
-                  }
-                }}
-                className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-full rounded border px-1.5 text-[11px] font-semibold tabular-nums outline-none"
-              />
-            </label>
-          </div>
+          <OnlineQuotasSection
+            totalExt={totalExt}
+            totalMooc={totalMooc}
+            extDraft={ui.extDraft}
+            moocDraft={ui.moocDraft}
+            onUpdateOnlineDraft={updateOnlineDraft}
+          />
         ) : null}
 
         {hasVisiblePrior ? (
           <div className="border-line/60 flex justify-end border-t pt-1.5">
             <button
               type="button"
-              onClick={() => {
-                majorPriorDraftRef.current = "";
-                setMajorPriorDraft("");
-
-                const clearModulePrior: Record<string, null> = {
-                  [MAJOR_ELECTIVE_BLOCK]: null,
-                };
-
-                for (const k of Object.keys(priorModuleCredits)) {
-                  clearModulePrior[k] = null;
-                }
-
-                if (showOnlineQuotas) {
-                  extDraftRef.current = "";
-                  moocDraftRef.current = "";
-                  setExtDraft("");
-                  setMoocDraft("");
-                  onChange({
-                    priorExternalOnlineCredits: 0,
-                    priorSchoolMoocCredits: 0,
-                    completedModules: [],
-                    priorModuleCredits: clearModulePrior,
-                  });
-                } else {
-                  onChange({
-                    completedModules: [],
-                    priorModuleCredits: clearModulePrior,
-                  });
-                }
-              }}
+              onClick={handleClearPrior}
               className="text-muted hover:text-danger cursor-pointer text-[11px] transition"
             >
               清空已修
@@ -728,4 +1130,4 @@ export function PriorProgressPopover({
       </PopoverContent>
     </Popover>
   );
-}
+};
