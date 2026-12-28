@@ -24,12 +24,7 @@ export {
   hasMajorOverflowSelections,
   pruneStaleMajorElectiveSelections,
 } from "./selector/pruning";
-export {
-  classHits,
-  pendingOfferKeys,
-  resolveClassInput,
-  selectedStats,
-} from "./selector/queries";
+export { classHits, pendingOfferKeys, resolveClassInput, selectedStats } from "./selector/queries";
 export { reconcileStateForDataset } from "./selector/reconcile";
 export {
   adminPresetCourseIds,
