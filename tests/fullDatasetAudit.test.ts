@@ -34,10 +34,7 @@ import {
 import { CourseDatasetSchema } from "@/domain/types";
 import type { CandidateItem, IndexedDataset, UserState } from "@/domain/types";
 
-const REAL_DATASET_PATH = path.resolve(
-  process.cwd(),
-  "public/courses-262.json"
-);
+const REAL_DATASET_PATH = path.resolve(process.cwd(), "public/courses-262.json");
 
 const hasRealDataset = existsSync(REAL_DATASET_PATH);
 
@@ -98,9 +95,7 @@ const KNOWN_COURSE_CATEGORIES: ReadonlySet<string> = new Set([
 ]);
 
 const loadRealDataset = () => {
-  const raw = CourseDatasetSchema.parse(
-    JSON.parse(readFileSync(REAL_DATASET_PATH, "utf-8"))
-  );
+  const raw = CourseDatasetSchema.parse(JSON.parse(readFileSync(REAL_DATASET_PATH, "utf-8")));
 
   return buildIndexedDataset(raw);
 };
@@ -108,10 +103,7 @@ const loadRealDataset = () => {
 const stateForClass = (dataset: IndexedDataset, className: string) =>
   applyLoadClass(dataset, createDefaultState(), className, false);
 
-const countUniqueSectionPairs = (
-  dataset: IndexedDataset,
-  items: readonly CandidateItem[]
-) => {
+const countUniqueSectionPairs = (dataset: IndexedDataset, items: readonly CandidateItem[]) => {
   const seen = new Set<string>();
 
   for (const item of items) {
@@ -131,11 +123,7 @@ const collectMinorOfferKeys = (dataset: IndexedDataset) => {
   const minorOfferKeys = new Set<string>();
 
   for (const offer of dataset.offerings) {
-    if (
-      offer.rows.some(
-        (r) => isMinorTextRow(r) || isCrossMajorMinorRequiredRow(r)
-      )
-    ) {
+    if (offer.rows.some((r) => isMinorTextRow(r) || isCrossMajorMinorRequiredRow(r))) {
       minorOfferKeys.add(offer.offerKey);
     }
   }
@@ -161,9 +149,7 @@ const collectMinorLeakViolations = (
     for (const item of list) {
       for (const s of item.sessions) {
         if (minorOfferKeys.has(s.offerKey)) {
-          violations.push(
-            `${clsName}: minor session in ${tabName} (${s.offerKey})`
-          );
+          violations.push(`${clsName}: minor session in ${tabName} (${s.offerKey})`);
         }
       }
     }
@@ -189,9 +175,7 @@ const collectFreshmanViolations = (
   }
 
   const invalidR1 = r1.filter(
-    (c) =>
-      !FRESHMAN_NATIONAL_SECURITY_CODES.has(c.code) ||
-      c.code === FRESHMAN_PRESET_PE_CODE
+    (c) => !FRESHMAN_NATIONAL_SECURITY_CODES.has(c.code) || c.code === FRESHMAN_PRESET_PE_CODE
   );
 
   if (invalidR1.length > 0 || r1.length === 0 || r1.length > 2) {
@@ -209,20 +193,12 @@ const collectFreshmanViolations = (
   const onlineNs = r1.find((c) => c.code === "1002300011")?.sessions[0];
 
   if (onlineNs) {
-    const picked = applySelectKey(
-      dataset,
-      state,
-      onlineNs.offerKey,
-      onlineNs.rowId,
-      false
-    );
+    const picked = applySelectKey(dataset, state, onlineNs.offerKey, onlineNs.rowId, false);
 
     const cw = crossCampusWarnings(selectedRows(dataset, picked));
 
     if (cw.length > 0) {
-      violations.push(
-        `${clsName}: false cross-campus warning on 1002300011 (${cw[0]})`
-      );
+      violations.push(`${clsName}: false cross-campus warning on 1002300011 (${cw[0]})`);
     }
   }
 
@@ -241,9 +217,7 @@ const collectYukeViolations = (
   const stats = selectedStats(dataset, state);
 
   if (stats.lockedCredits !== 35) {
-    violations.push(
-      `${clsName}: yuke expected 35 lockedCredits, got ${stats.lockedCredits}`
-    );
+    violations.push(`${clsName}: yuke expected 35 lockedCredits, got ${stats.lockedCredits}`);
   }
 
   if (r1.length !== 0 || r2.length !== 0 || online.length !== 0) {
@@ -293,9 +267,7 @@ const collectFenglinMoocViolations = (
     });
 
     if (!campusMatched) {
-      violations.push(
-        `${clsName} (枫林校区): mismatched MOOC campus on ${item.code}`
-      );
+      violations.push(`${clsName} (枫林校区): mismatched MOOC campus on ${item.code}`);
     }
 
     if (!explicitlyListed) {
@@ -304,9 +276,7 @@ const collectFenglinMoocViolations = (
   }
 
   if (moocCourses.length > 22 && inferredCount > 22) {
-    violations.push(
-      `${clsName} (枫林校区): unexpected non-explicit MOOC count ${inferredCount}`
-    );
+    violations.push(`${clsName} (枫林校区): unexpected non-explicit MOOC count ${inferredCount}`);
   }
 
   return violations;
@@ -342,9 +312,7 @@ const collectStandardCohortViolations = (
   const extCourses = online.filter((c) => isExternalOnlineCode(c.code));
 
   if (extCourses.length !== 135) {
-    violations.push(
-      `${clsName}: expected 135 external 16* courses, got ${extCourses.length}`
-    );
+    violations.push(`${clsName}: expected 135 external 16* courses, got ${extCourses.length}`);
   }
 
   const moocCourses = online.filter((c) => isSchoolMoocCode(c.code));
@@ -356,9 +324,7 @@ const collectStandardCohortViolations = (
       );
     }
   } else if (campus === "枫林校区") {
-    violations.push(
-      ...collectFenglinMoocViolations(dataset, clsName, moocCourses)
-    );
+    violations.push(...collectFenglinMoocViolations(dataset, clsName, moocCourses));
   }
 
   return violations;
@@ -373,32 +339,11 @@ const auditClassInvariants = (
   const cohort = classifyClassCohort(clsName);
   const campus = primaryCampusForState(dataset, state);
 
-  const r1 = workflowCandidates(
-    dataset,
-    state,
-    "round1",
-    "",
-    EMPTY_FILTERS,
-    false
-  );
+  const r1 = workflowCandidates(dataset, state, "round1", "", EMPTY_FILTERS, false);
 
-  const r2 = workflowCandidates(
-    dataset,
-    state,
-    "round2",
-    "",
-    EMPTY_FILTERS,
-    false
-  );
+  const r2 = workflowCandidates(dataset, state, "round2", "", EMPTY_FILTERS, false);
 
-  const online = workflowCandidates(
-    dataset,
-    state,
-    "online",
-    "",
-    EMPTY_FILTERS,
-    false
-  );
+  const online = workflowCandidates(dataset, state, "online", "", EMPTY_FILTERS, false);
 
   const violations = collectMinorLeakViolations(
     clsName,
@@ -421,108 +366,92 @@ const auditClassInvariants = (
   }
 
   if (cohort === "regular_freshman") {
-    violations.push(
-      ...collectFreshmanViolations(dataset, clsName, state, r1, r2, online)
-    );
+    violations.push(...collectFreshmanViolations(dataset, clsName, state, r1, r2, online));
   } else if (cohort === "yuke") {
-    violations.push(
-      ...collectYukeViolations(dataset, clsName, state, r1, r2, online)
-    );
+    violations.push(...collectYukeViolations(dataset, clsName, state, r1, r2, online));
   } else {
-    violations.push(
-      ...collectStandardCohortViolations(dataset, clsName, campus, r2, online)
-    );
+    violations.push(...collectStandardCohortViolations(dataset, clsName, campus, r2, online));
   }
 
   return violations;
 };
 
-describe.skipIf(!hasRealDataset)(
-  "whole-university exhaustive 262 dataset audit",
-  () => {
-    const dataset = hasRealDataset
-      ? loadRealDataset()
-      : buildIndexedDataset({
-          blocks: [],
-          classes: [],
-          schedule: [],
-          generalCourses: [],
-        });
+describe.skipIf(!hasRealDataset)("whole-university exhaustive 262 dataset audit", () => {
+  const dataset = hasRealDataset
+    ? loadRealDataset()
+    : buildIndexedDataset({
+        blocks: [],
+        classes: [],
+        schedule: [],
+        generalCourses: [],
+      });
 
-    it("1. all 5,728+ schedule rows pass weeks expansion and exhaustive category whitelist integrity", () => {
-      expect(dataset.schedule.length).toBeGreaterThanOrEqual(5728);
+  it("1. all 5,728+ schedule rows pass weeks expansion and exhaustive category whitelist integrity", () => {
+    expect(dataset.schedule.length).toBeGreaterThanOrEqual(5728);
 
-      const brokenWeeks: string[] = [];
-      const unknownCategories = new Map<string, string>();
+    const brokenWeeks: string[] = [];
+    const unknownCategories = new Map<string, string>();
 
-      for (const row of dataset.schedule) {
-        if (row.weeksRaw.trim() && row.weeks.length === 0) {
-          brokenWeeks.push(
-            `#${row.id} [${row.code}]${row.name} weeksRaw="${row.weeksRaw}"`
-          );
-        }
-
-        const cat = row.category.trim();
-
-        if (!KNOWN_COURSE_CATEGORIES.has(cat) && !unknownCategories.has(cat)) {
-          unknownCategories.set(cat, `[${row.code}]${row.name}`);
-        }
+    for (const row of dataset.schedule) {
+      if (row.weeksRaw.trim() && row.weeks.length === 0) {
+        brokenWeeks.push(`#${row.id} [${row.code}]${row.name} weeksRaw="${row.weeksRaw}"`);
       }
 
-      expect(brokenWeeks).toStrictEqual([]);
-      expect(
-        [...unknownCategories.entries()].map(
-          ([cat, sample]) => `${cat} (e.g. ${sample})`
-        ),
-        "Unrecognized 课程类别 detected; classify explicitly in src/domain/classification.ts before whitelisting"
-      ).toStrictEqual([]);
+      const cat = row.category.trim();
 
-      const offeringsWithExam = dataset.offerings.filter(
-        (o) => o.exam === "考试" || o.exam === "考查"
-      );
-
-      expect(offeringsWithExam.length).toBeGreaterThanOrEqual(5728);
-    });
-
-    it("2. all 663 classes have 0 phantom -0/-digit leakage and 100% resolve to one of the 3 valid campuses", () => {
-      expect(dataset.classes.length).toBeGreaterThanOrEqual(660);
-
-      const phantomMap = collectPhantomClassMap(
-        dataset.schedule,
-        dataset.raw.classes.map((c) => c.name)
-      );
-
-      const leakedPhantoms = dataset.classes
-        .map((c) => c.name)
-        .filter(
-          (name) =>
-            phantomDashZeroBase(name) !== null || phantomMap.has(norm(name))
-        );
-
-      expect(leakedPhantoms).toStrictEqual([]);
-
-      const invalidCampusClasses: string[] = [];
-
-      for (const cls of dataset.classes) {
-        const state = stateForClass(dataset, cls.name);
-        const campus = primaryCampusForState(dataset, state);
-
-        if (!VALID_CAMPUSES.has(campus)) {
-          invalidCampusClasses.push(`${cls.name} -> "${campus}"`);
-        }
+      if (!KNOWN_COURSE_CATEGORIES.has(cat) && !unknownCategories.has(cat)) {
+        unknownCategories.set(cat, `[${row.code}]${row.name}`);
       }
+    }
 
-      expect(invalidCampusClasses).toStrictEqual([]);
-    }, 15_000);
+    expect(brokenWeeks).toStrictEqual([]);
+    expect(
+      [...unknownCategories.entries()].map(([cat, sample]) => `${cat} (e.g. ${sample})`),
+      "Unrecognized 课程类别 detected; classify explicitly in src/domain/classification.ts before whitelisting"
+    ).toStrictEqual([]);
 
-    it("3. all 663 classes have 0 minor leakage and strictly satisfy cohort & campus invariants", () => {
-      const minorOfferKeys = collectMinorOfferKeys(dataset);
+    const offeringsWithExam = dataset.offerings.filter(
+      (o) => o.exam === "考试" || o.exam === "考查"
+    );
 
-      const violations = dataset.classes.flatMap((cls) =>
-        auditClassInvariants(dataset, cls.name, minorOfferKeys)
-      );
+    expect(offeringsWithExam.length).toBeGreaterThanOrEqual(5728);
+  });
 
-      expect(violations).toStrictEqual([]);
-    }, 30_000);
-  }
-);
+  it("2. all 663 classes have 0 phantom -0/-digit leakage and 100% resolve to one of the 3 valid campuses", () => {
+    expect(dataset.classes.length).toBeGreaterThanOrEqual(660);
+
+    const phantomMap = collectPhantomClassMap(
+      dataset.schedule,
+      dataset.raw.classes.map((c) => c.name)
+    );
+
+    const leakedPhantoms = dataset.classes
+      .map((c) => c.name)
+      .filter((name) => phantomDashZeroBase(name) !== null || phantomMap.has(norm(name)));
+
+    expect(leakedPhantoms).toStrictEqual([]);
+
+    const invalidCampusClasses: string[] = [];
+
+    for (const cls of dataset.classes) {
+      const state = stateForClass(dataset, cls.name);
+      const campus = primaryCampusForState(dataset, state);
+
+      if (!VALID_CAMPUSES.has(campus)) {
+        invalidCampusClasses.push(`${cls.name} -> "${campus}"`);
+      }
+    }
+
+    expect(invalidCampusClasses).toStrictEqual([]);
+  }, 15_000);
+
+  it("3. all 663 classes have 0 minor leakage and strictly satisfy cohort & campus invariants", () => {
+    const minorOfferKeys = collectMinorOfferKeys(dataset);
+
+    const violations = dataset.classes.flatMap((cls) =>
+      auditClassInvariants(dataset, cls.name, minorOfferKeys)
+    );
+
+    expect(violations).toStrictEqual([]);
+  }, 30_000);
+});

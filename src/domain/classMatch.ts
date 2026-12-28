@@ -4,11 +4,9 @@ import type { ScheduleRow } from "./types";
 export const PHANTOM_DASH_ZERO_CLASS_RE = /^(?<base>.+\d{2,4})[-－]0$/u;
 export const PHANTOM_DASH_DIGIT_CLASS_RE = /^(?<base>.+\d{2,4})[-－]\d+$/u;
 
-const LEAD_CLASS_META_RE =
-  /^(?<grade>\d{2})(?<major>.+?)(?:[A-Z]+\d+班|\d+班)$/u;
+const LEAD_CLASS_META_RE = /^(?<grade>\d{2})(?<major>.+?)(?:[A-Z]+\d+班|\d+班)$/u;
 
-const TRAIL_CLASS_META_RE =
-  /^(?<major>.+?)(?<grade>\d{2})\d{1,2}(?:[-－]\d+)?$/u;
+const TRAIL_CLASS_META_RE = /^(?<major>.+?)(?<grade>\d{2})\d{1,2}(?:[-－]\d+)?$/u;
 
 const CLASS_SPLIT_RE = /[,;\s，；、/]+/u;
 const CLASS_TOKEN_SPLIT_RE = /[,，;；、\s]+/u;
@@ -44,10 +42,7 @@ export const phantomDashDigitBase = (className: string | undefined) => {
 };
 
 const pruneActiveNonZeroCandidates = (
-  schedule: readonly Pick<
-    ScheduleRow,
-    "adminClass" | "classText" | "category"
-  >[],
+  schedule: readonly Pick<ScheduleRow, "adminClass" | "classText" | "category">[],
   candidateBases: Map<string, string>,
   nonZeroCandidates: ReadonlySet<string>
 ) => {
@@ -70,9 +65,7 @@ const pruneActiveNonZeroCandidates = (
     }
 
     const src =
-      row.adminClass !== undefined && row.adminClass !== ""
-        ? row.adminClass
-        : row.classText;
+      row.adminClass !== undefined && row.adminClass !== "" ? row.adminClass : row.classText;
 
     for (const tok of splitClassTokens(src)) {
       const key = norm(tok);
@@ -95,10 +88,7 @@ const pruneActiveNonZeroCandidates = (
  *   （必修/选修/限选/产教融合）排课行时视为占位班，避免误伤未来学期真实拆分行政班。
  */
 export const collectPhantomClassMap = (
-  schedule: readonly Pick<
-    ScheduleRow,
-    "adminClass" | "classText" | "category"
-  >[],
+  schedule: readonly Pick<ScheduleRow, "adminClass" | "classText" | "category">[],
   rawClassNames: Iterable<string>
 ) => {
   const byNorm = new Map<string, string>();
@@ -185,9 +175,7 @@ export const classMatchesSearch = (name: string, query: string) => {
 
   const hay = classSearchNorm(name);
 
-  return Boolean(
-    tokens.length && tokens.every((token) => classContainsLoose(hay, token))
-  );
+  return Boolean(tokens.length && tokens.every((token) => classContainsLoose(hay, token)));
 };
 
 export const classHitRank = (name: string, query: string) => {
@@ -241,8 +229,7 @@ export const parseClassMeta = (text: string) => {
   };
 };
 
-export const baseMajorName = (major: string) =>
-  major.replace(/[（(].*$/u, "").trim();
+export const baseMajorName = (major: string) => major.replace(/[（(].*$/u, "").trim();
 
 export const classMajorToken = (text: string) => parseClassMeta(text).major;
 
@@ -282,14 +269,7 @@ export const classFieldGradeMajorMatches = (
 };
 
 export const rowClassBlob = (row: ScheduleRow) =>
-  [
-    row.classText,
-    row.adminClass,
-    row.groupName,
-    row.mainClass,
-    row.className,
-    row.classGroup,
-  ]
+  [row.classText, row.adminClass, row.groupName, row.mainClass, row.className, row.classGroup]
     .map((x) => x ?? "")
     .join(" ");
 
@@ -347,11 +327,7 @@ export const rowMatchesClassQuery = (row: ScheduleRow, query: string) => {
   return getRowClassTokenSet(row).has(target);
 };
 
-export const rowMatchesGradeMajorQuery = (
-  row: ScheduleRow,
-  major: string,
-  grade: string
-) => {
+export const rowMatchesGradeMajorQuery = (row: ScheduleRow, major: string, grade: string) => {
   if (!major) {
     return true;
   }

@@ -17,9 +17,7 @@ const loadStringSet = (storageKey: string) => {
 
     const parsed: unknown = JSON.parse(raw);
 
-    return Array.isArray(parsed)
-      ? new Set(parsed.map(String))
-      : new Set<string>();
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set<string>();
   } catch {
     return new Set<string>();
   }

@@ -10,10 +10,7 @@ import {
   SCHOOL_MOOC_CREDIT_LIMIT,
   SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT,
 } from "@/domain/constants";
-import type {
-  CreditDimensionLedger,
-  CreditDimensionRow,
-} from "@/domain/creditDimensions";
+import type { CreditDimensionLedger, CreditDimensionRow } from "@/domain/creditDimensions";
 import { fmtCredit } from "@/domain/format";
 import type { PriorProgressPatch } from "@/domain/types";
 
@@ -55,12 +52,7 @@ type PopoverAction =
   | { type: "toggle_open_target"; openReqDraft?: string }
   | {
       type: "set_draft";
-      field:
-        | "extDraft"
-        | "moocDraft"
-        | "majorPriorDraft"
-        | "majorReqDraft"
-        | "openReqDraft";
+      field: "extDraft" | "moocDraft" | "majorPriorDraft" | "majorReqDraft" | "openReqDraft";
       value: string;
     }
   | { type: "reset_req_drafts"; majorReqDraft: string; openReqDraft: string }
@@ -144,10 +136,7 @@ const formatNumInput = (value: number | null | undefined) =>
 const computeTargetReqValue = (raw: string, presetRequired: number | null) => {
   const val = parseClampedCredits(raw, MAX_MODULE_CREDITS);
 
-  if (
-    val <= 0 ||
-    (presetRequired !== null && Math.abs(val - presetRequired) < 1e-6)
-  ) {
+  if (val <= 0 || (presetRequired !== null && Math.abs(val - presetRequired) < 1e-6)) {
     return null;
   }
 
@@ -170,8 +159,8 @@ const TriggerSummary = ({
   if (showOnlineQuotas) {
     return (
       <span className="text-[10px] font-semibold tabular-nums">
-        · 外{fmtCredit(totalExt)}/{EXTERNAL_ONLINE_CREDIT_LIMIT} 校
-        {fmtCredit(totalMooc)}/{SCHOOL_MOOC_CREDIT_LIMIT}
+        · 外{fmtCredit(totalExt)}/{EXTERNAL_ONLINE_CREDIT_LIMIT} 校{fmtCredit(totalMooc)}/
+        {SCHOOL_MOOC_CREDIT_LIMIT}
       </span>
     );
   }
@@ -230,10 +219,7 @@ const computeClosePatch = (params: {
     hasChanges = true;
   }
 
-  const nextMajorPrior = parseClampedCredits(
-    drafts.majorPriorDraft,
-    MAX_MODULE_CREDITS
-  );
+  const nextMajorPrior = parseClampedCredits(drafts.majorPriorDraft, MAX_MODULE_CREDITS);
 
   if (nextMajorPrior !== currentMajorPrior) {
     patch = {
@@ -309,9 +295,7 @@ const getTriggerTooltip = (params: {
   }
 
   if (majorRow !== undefined && majorRow.required !== null) {
-    const status = majorRow.satisfied
-      ? "已满"
-      : `差 ${fmtCredit(majorRow.remaining ?? 0)} 分`;
+    const status = majorRow.satisfied ? "已满" : `差 ${fmtCredit(majorRow.remaining ?? 0)} 分`;
 
     return `已修模块 ${satisfiedToggleCount}/${totalToggleCount} · 专业选修 ${fmtCredit(majorRow.earned)}/${fmtCredit(majorRow.required)} 分（${status}）`;
   }
@@ -370,9 +354,7 @@ const MajorStatusLabel = ({ majorRow }: { majorRow: CreditDimensionRow }) => {
 
   return (
     <span className="text-muted">
-      差{" "}
-      <strong className="text-ink">{fmtCredit(majorRow.remaining ?? 0)}</strong>{" "}
-      分
+      差 <strong className="text-ink">{fmtCredit(majorRow.remaining ?? 0)}</strong> 分
     </span>
   );
 };
@@ -439,11 +421,7 @@ const ModulePillsSection = ({
             onClick={() => {
               onToggleModule(row.block);
             }}
-            title={getModuleButtonTitle(
-              lockedByCurrent,
-              row.required,
-              row.manualDone
-            )}
+            title={getModuleButtonTitle(lockedByCurrent, row.required, row.manualDone)}
             className={`inline-flex h-7 items-center justify-between gap-1 rounded-md border px-2 text-[11px] font-medium transition ${getModuleButtonClass(
               lockedByCurrent,
               row.satisfied
@@ -474,11 +452,7 @@ const ModulePillsSection = ({
             min="0"
             max={MAX_MODULE_CREDITS}
             step="0.5"
-            placeholder={
-              openRow.presetRequired === null
-                ? "未设"
-                : String(openRow.presetRequired)
-            }
+            placeholder={openRow.presetRequired === null ? "未设" : String(openRow.presetRequired)}
             value={openReqDraft}
             onChange={(e) => {
               onUpdateTargetDraft(
@@ -524,11 +498,7 @@ interface MajorElectiveSectionProps {
   majorRow: CreditDimensionRow;
   majorPriorDraft: string;
   majorReqDraft: string;
-  onUpdateMajorPriorDraft: (
-    raw: string,
-    formatOnBlur: boolean,
-    badInput?: boolean
-  ) => void;
+  onUpdateMajorPriorDraft: (raw: string, formatOnBlur: boolean, badInput?: boolean) => void;
   onUpdateTargetDraft: (
     block: typeof MAJOR_ELECTIVE_BLOCK | typeof OPEN_ELECTIVE_BLOCK,
     raw: string,
@@ -552,10 +522,7 @@ const MajorElectiveSection = ({
     : 0;
 
   const majorCurrentPct = hasPositiveTarget
-    ? Math.min(
-        100 - majorPriorPct,
-        (majorRow.current / (majorRow.required ?? 1)) * 100
-      )
+    ? Math.min(100 - majorPriorPct, (majorRow.current / (majorRow.required ?? 1)) * 100)
     : 0;
 
   return (
@@ -592,11 +559,7 @@ const MajorElectiveSection = ({
             placeholder="0"
             value={majorPriorDraft}
             onChange={(e) => {
-              onUpdateMajorPriorDraft(
-                e.target.value,
-                false,
-                e.target.validity.badInput
-              );
+              onUpdateMajorPriorDraft(e.target.value, false, e.target.validity.badInput);
             }}
             onBlur={(e) => {
               onUpdateMajorPriorDraft(e.target.value, true);
@@ -622,9 +585,7 @@ const MajorElectiveSection = ({
             max={MAX_MODULE_CREDITS}
             step="0.5"
             placeholder={
-              majorRow.presetRequired === null
-                ? "未设"
-                : String(majorRow.presetRequired)
+              majorRow.presetRequired === null ? "未设" : String(majorRow.presetRequired)
             }
             value={majorReqDraft}
             onChange={(e) => {
@@ -691,12 +652,7 @@ const OnlineQuotasSection = ({
         placeholder="0"
         value={extDraft}
         onChange={(e) => {
-          onUpdateOnlineDraft(
-            "ext",
-            e.target.value,
-            false,
-            e.target.validity.badInput
-          );
+          onUpdateOnlineDraft("ext", e.target.value, false, e.target.validity.badInput);
         }}
         onBlur={(e) => {
           onUpdateOnlineDraft("ext", e.target.value, true);
@@ -721,12 +677,7 @@ const OnlineQuotasSection = ({
         placeholder="0"
         value={moocDraft}
         onChange={(e) => {
-          onUpdateOnlineDraft(
-            "mooc",
-            e.target.value,
-            false,
-            e.target.validity.badInput
-          );
+          onUpdateOnlineDraft("mooc", e.target.value, false, e.target.validity.badInput);
         }}
         onBlur={(e) => {
           onUpdateOnlineDraft("mooc", e.target.value, true);
@@ -826,8 +777,7 @@ const usePriorProgressDrafts = (params: {
     const clamped = parseClampedCredits(raw, MAX_PRIOR_CREDITS);
     const nextValue = formatOnBlur ? formatNumInput(clamped) : raw;
 
-    const shouldEmit =
-      formatOnBlur || raw.trim() === "" || Number.isFinite(Number(raw));
+    const shouldEmit = formatOnBlur || raw.trim() === "" || Number.isFinite(Number(raw));
 
     if (kind === "ext") {
       draftsRef.current.extDraft = nextValue;
@@ -848,11 +798,7 @@ const usePriorProgressDrafts = (params: {
     }
   };
 
-  const updateMajorPriorDraft = (
-    raw: string,
-    formatOnBlur: boolean,
-    badInput = false
-  ) => {
+  const updateMajorPriorDraft = (raw: string, formatOnBlur: boolean, badInput = false) => {
     if (!formatOnBlur && badInput) {
       return;
     }
@@ -885,12 +831,9 @@ const usePriorProgressDrafts = (params: {
     const trimmed = raw.trim();
     const val = parseClampedCredits(raw, MAX_MODULE_CREDITS);
 
-    const formatted = formatOnBlur
-      ? formatNumInput(val > 0 ? val : presetRequired)
-      : raw;
+    const formatted = formatOnBlur ? formatNumInput(val > 0 ? val : presetRequired) : raw;
 
-    const field =
-      block === MAJOR_ELECTIVE_BLOCK ? "majorReqDraft" : "openReqDraft";
+    const field = block === MAJOR_ELECTIVE_BLOCK ? "majorReqDraft" : "openReqDraft";
 
     draftsRef.current[field] = formatted;
     dispatch({ type: "set_draft", field, value: formatted });
@@ -923,9 +866,7 @@ const usePriorProgressDrafts = (params: {
   };
 
   const handleResetCustomReq = () => {
-    const clearPatch = Object.fromEntries(
-      Object.keys(req).map((k) => [k, null])
-    );
+    const clearPatch = Object.fromEntries(Object.keys(req).map((k) => [k, null]));
 
     onChange({ req: clearPatch });
     const resetMajor = formatNumInput(majorRow?.presetRequired);
@@ -943,10 +884,7 @@ const usePriorProgressDrafts = (params: {
     draftsRef.current.majorPriorDraft = "";
 
     const clearModulePrior = Object.fromEntries(
-      [MAJOR_ELECTIVE_BLOCK, ...Object.keys(priorModuleCredits)].map((k) => [
-        k,
-        null,
-      ])
+      [MAJOR_ELECTIVE_BLOCK, ...Object.keys(priorModuleCredits)].map((k) => [k, null])
     );
 
     dispatch({ type: "clear_prior_drafts", clearOnline: showOnlineQuotas });
@@ -1027,9 +965,7 @@ export const PriorProgressPopover = ({
   const hasModulePrior = completedModules.length > 0 || currentMajorPrior > 0;
 
   const hasVisiblePrior = showOnlineQuotas
-    ? priorExternalOnlineCredits > 0 ||
-      priorSchoolMoocCredits > 0 ||
-      hasModulePrior
+    ? priorExternalOnlineCredits > 0 || priorSchoolMoocCredits > 0 || hasModulePrior
     : hasModulePrior;
 
   const hasCustomReq = Object.keys(req).length > 0;
@@ -1038,13 +974,10 @@ export const PriorProgressPopover = ({
 
   const quotaExceeded =
     showOnlineQuotas &&
-    (totalExt > EXTERNAL_ONLINE_CREDIT_LIMIT ||
-      totalMooc > SCHOOL_MOOC_CREDIT_LIMIT);
+    (totalExt > EXTERNAL_ONLINE_CREDIT_LIMIT || totalMooc > SCHOOL_MOOC_CREDIT_LIMIT);
 
   const postgradWarn =
-    showOnlineQuotas &&
-    !quotaExceeded &&
-    totalMooc > SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT;
+    showOnlineQuotas && !quotaExceeded && totalMooc > SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT;
 
   const triggerTooltip = getTriggerTooltip({
     showOnlineQuotas,
@@ -1078,11 +1011,7 @@ export const PriorProgressPopover = ({
         </button>
       </PopoverTrigger>
 
-      <PopoverContent
-        align="end"
-        aria-label="已修进度"
-        className="w-80 space-y-2.5 p-3"
-      >
+      <PopoverContent align="end" aria-label="已修进度" className="w-80 space-y-2.5 p-3">
         <ModulePillsSection
           planLabel={ledger.planLabel}
           toggleableRows={toggleableRows}

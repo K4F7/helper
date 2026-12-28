@@ -13,14 +13,7 @@ interface SheetProps {
   children: ReactNode;
 }
 
-export const Sheet = ({
-  open,
-  onOpenChange,
-  title,
-  subtitle,
-  className,
-  children,
-}: SheetProps) => (
+export const Sheet = ({ open, onOpenChange, title, subtitle, className, children }: SheetProps) => (
   <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
     <RadixDialog.Portal>
       <RadixDialog.Overlay className="fixed inset-0 z-50 bg-stone-900/35 backdrop-blur-[1px]" />

@@ -85,10 +85,7 @@ export const clearLegacyStorageKeys = () => {
 export const clampCredits = (value: number, max: number) =>
   Number.isFinite(value) ? Math.max(0, Math.min(max, value)) : 0;
 
-const clampUnknownCredit = (
-  raw: LooseUserState["priorExternalOnlineCredits"],
-  max: number
-) => {
+const clampUnknownCredit = (raw: LooseUserState["priorExternalOnlineCredits"], max: number) => {
   const parsed = NumberOrStringSchema.safeParse(raw);
 
   if (!parsed.success) {
@@ -308,13 +305,9 @@ export const sanitizeUserState = (raw: LooseUserState | undefined) => {
       ? Math.max(0, Math.min(60, limitParsed.data))
       : DEFAULT_CREDIT_LIMIT;
 
-  const currentClassParsed = StringSchema.safeParse(
-    parsedRaw.data.currentClass
-  );
+  const currentClassParsed = StringSchema.safeParse(parsedRaw.data.currentClass);
 
-  const requiredSeededParsed = StringSchema.safeParse(
-    parsedRaw.data.requiredSeededClass
-  );
+  const requiredSeededParsed = StringSchema.safeParse(parsedRaw.data.requiredSeededClass);
 
   const selectedKeys = strArr(parsedRaw.data.selectedKeys);
   const selectedMooc = strArr(parsedRaw.data.selectedMooc);
@@ -324,20 +317,14 @@ export const sanitizeUserState = (raw: LooseUserState | undefined) => {
     week: safeWeek,
     creditLimit,
     currentClass: currentClassParsed.success ? currentClassParsed.data : "",
-    requiredSeededClass: requiredSeededParsed.success
-      ? requiredSeededParsed.data
-      : "",
+    requiredSeededClass: requiredSeededParsed.success ? requiredSeededParsed.data : "",
     lockedKeys: strArr(parsedRaw.data.lockedKeys),
     selectedKeys,
     selectedRowIds: strArr(parsedRaw.data.selectedRowIds),
     hiddenPendingRowIds: strArr(parsedRaw.data.hiddenPendingRowIds),
     pendingKeys: strArr(parsedRaw.data.pendingKeys),
     selectedMooc,
-    backups: pruneOrphanBackups(
-      parseBackups(parsedRaw.data.backups),
-      selectedKeys,
-      selectedMooc
-    ),
+    backups: pruneOrphanBackups(parseBackups(parsedRaw.data.backups), selectedKeys, selectedMooc),
     done: parseDoneCourses(parsedRaw.data.done),
     req: parseCreditRecord(parsedRaw.data.req),
     priorExternalOnlineCredits: clampUnknownCredit(
@@ -410,8 +397,7 @@ export const legacyCompatStateStorage: StateStorage = {
       return JSON.stringify({
         state: {
           legacySnapshot: recordParsed.data,
-          strictScopePruned:
-            window.localStorage.getItem(LEGACY_STRICT_SCOPE_KEY) !== null,
+          strictScopePruned: window.localStorage.getItem(LEGACY_STRICT_SCOPE_KEY) !== null,
         },
         version: 0,
       });

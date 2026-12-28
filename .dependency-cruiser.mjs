@@ -12,8 +12,7 @@ export default {
     {
       name: "domain-must-be-pure",
       severity: "error",
-      comment:
-        "src/domain 为纯业务规则层，禁止依赖 UI、Store、Services、Worker 或前端框架包。",
+      comment: "src/domain 为纯业务规则层，禁止依赖 UI、Store、Services、Worker 或前端框架包。",
       from: {
         path: "^src/domain/",
       },
@@ -34,11 +33,7 @@ export default {
         path: "^src/services/",
       },
       to: {
-        path: [
-          "^src/(components|store)/",
-          "^src/(App|main)\\.tsx$",
-          "^worker/",
-        ],
+        path: ["^src/(components|store)/", "^src/(App|main)\\.tsx$", "^worker/"],
       },
     },
     {
@@ -49,11 +44,7 @@ export default {
         path: "^src/lib/",
       },
       to: {
-        path: [
-          "^src/(domain|services|store|components)/",
-          "^src/(App|main)\\.tsx$",
-          "^worker/",
-        ],
+        path: ["^src/(domain|services|store|components)/", "^src/(App|main)\\.tsx$", "^worker/"],
       },
     },
     {
@@ -81,8 +72,7 @@ export default {
     {
       name: "worker-isolation",
       severity: "error",
-      comment:
-        "worker 仅允许复用共享 Schema、常量与学期配置，禁止依赖前端组件、Store 或浏览器库。",
+      comment: "worker 仅允许复用共享 Schema、常量与学期配置，禁止依赖前端组件、Store 或浏览器库。",
       from: {
         path: "^worker/",
       },

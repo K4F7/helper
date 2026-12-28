@@ -49,13 +49,7 @@ export const FEEDBACK_CATEGORY_OPTIONS: readonly FeedbackCategoryOption[] = [
   },
 ] as const;
 
-export const FeedbackWorkflowTabSchema = z.enum([
-  "locked",
-  "round1",
-  "round2",
-  "online",
-  "retake",
-]);
+export const FeedbackWorkflowTabSchema = z.enum(["locked", "round1", "round2", "online", "retake"]);
 
 export const FeedbackContextSchema = z.object({
   activeTab: z.optional(FeedbackWorkflowTabSchema),

@@ -21,8 +21,7 @@ const STRIPPED_REQUEST_HEADERS = [
 ] as const;
 
 export const isPosthogProxyPath = (pathname: string) =>
-  pathname === POSTHOG_PROXY_PREFIX ||
-  pathname.startsWith(`${POSTHOG_PROXY_PREFIX}/`);
+  pathname === POSTHOG_PROXY_PREFIX || pathname.startsWith(`${POSTHOG_PROXY_PREFIX}/`);
 
 const isAssetsSubpath = (subpath: string) =>
   subpath.startsWith("/static/") || subpath.startsWith("/array/");
@@ -43,10 +42,7 @@ type StreamingRequestInit = RequestInit & {
   readonly duplex?: "half";
 };
 
-export const handlePosthogProxy = async (
-  request: Request,
-  fetchImpl: typeof fetch = fetch
-) => {
+export const handlePosthogProxy = async (request: Request, fetchImpl: typeof fetch = fetch) => {
   const url = new URL(request.url);
 
   if (!isPosthogProxyPath(url.pathname)) {
@@ -63,11 +59,7 @@ export const handlePosthogProxy = async (
     });
   }
 
-  if (
-    request.method !== "GET" &&
-    request.method !== "HEAD" &&
-    request.method !== "POST"
-  ) {
+  if (request.method !== "GET" && request.method !== "HEAD" && request.method !== "POST") {
     return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, {
       Allow: "GET, HEAD, POST, OPTIONS",
     });

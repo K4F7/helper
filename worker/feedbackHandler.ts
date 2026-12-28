@@ -4,10 +4,7 @@ import {
   FEEDBACK_TTL_SECONDS,
   FeedbackSubmissionSchema,
 } from "../src/services/feedbackSchema";
-import type {
-  FeedbackCategory,
-  StoredFeedbackRecord,
-} from "../src/services/feedbackSchema";
+import type { FeedbackCategory, StoredFeedbackRecord } from "../src/services/feedbackSchema";
 import {
   clientIp,
   isSameOriginWrite,
@@ -25,11 +22,7 @@ export { FEEDBACK_TTL_SECONDS } from "../src/services/feedbackSchema";
 const POSTHOG_REPLAY_BASE_URL = "https://us.posthog.com/replay/";
 
 export interface FeedbackKvStore {
-  put: (
-    key: string,
-    value: string,
-    options?: { expirationTtl?: number }
-  ) => Promise<void>;
+  put: (key: string, value: string, options?: { expirationTtl?: number }) => Promise<void>;
 }
 
 export interface FeedbackExecutionContext {
@@ -44,16 +37,10 @@ export interface FeedbackHandlerOptions {
 }
 
 const categoryLabelOf = (category: FeedbackCategory) =>
-  FEEDBACK_CATEGORY_OPTIONS.find((item) => item.value === category)?.label ??
-  category;
+  FEEDBACK_CATEGORY_OPTIONS.find((item) => item.value === category)?.label ?? category;
 
-export const formatFeedbackNotificationText = (
-  record: StoredFeedbackRecord
-) => {
-  const lines: string[] = [
-    `【课表助手反馈】${categoryLabelOf(record.category)}`,
-    record.message,
-  ];
+export const formatFeedbackNotificationText = (record: StoredFeedbackRecord) => {
+  const lines: string[] = [`【课表助手反馈】${categoryLabelOf(record.category)}`, record.message];
 
   if (record.contact !== undefined && record.contact.length > 0) {
     lines.push(`联系方式：${record.contact}`);
@@ -62,22 +49,13 @@ export const formatFeedbackNotificationText = (
   if (record.context !== undefined) {
     const ctxParts: string[] = [];
 
-    if (
-      record.context.currentClass !== undefined &&
-      record.context.currentClass.length > 0
-    ) {
+    if (record.context.currentClass !== undefined && record.context.currentClass.length > 0) {
       ctxParts.push(record.context.currentClass);
-    } else if (
-      record.context.grade !== undefined &&
-      record.context.grade.length > 0
-    ) {
+    } else if (record.context.grade !== undefined && record.context.grade.length > 0) {
       ctxParts.push(`${record.context.grade}级`);
     }
 
-    if (
-      record.context.campus !== undefined &&
-      record.context.campus.length > 0
-    ) {
+    if (record.context.campus !== undefined && record.context.campus.length > 0) {
       ctxParts.push(record.context.campus);
     }
 
@@ -86,18 +64,11 @@ export const formatFeedbackNotificationText = (
     }
 
     if (record.context.totalCredits !== undefined) {
-      ctxParts.push(
-        `${record.context.totalCredits}分/${record.context.selectedCount ?? 0}门`
-      );
+      ctxParts.push(`${record.context.totalCredits}分/${record.context.selectedCount ?? 0}门`);
     }
 
-    if (
-      record.context.viewport !== undefined &&
-      record.context.viewport.length > 0
-    ) {
-      ctxParts.push(
-        `${record.context.viewport}${record.context.touch === true ? "(触屏)" : ""}`
-      );
+    if (record.context.viewport !== undefined && record.context.viewport.length > 0) {
+      ctxParts.push(`${record.context.viewport}${record.context.touch === true ? "(触屏)" : ""}`);
     }
 
     if (ctxParts.length > 0) {
@@ -105,13 +76,8 @@ export const formatFeedbackNotificationText = (
     }
   }
 
-  if (
-    record.posthogSessionId !== undefined &&
-    record.posthogSessionId.length > 0
-  ) {
-    lines.push(
-      `录屏回放：${POSTHOG_REPLAY_BASE_URL}${record.posthogSessionId}`
-    );
+  if (record.posthogSessionId !== undefined && record.posthogSessionId.length > 0) {
+    lines.push(`录屏回放：${POSTHOG_REPLAY_BASE_URL}${record.posthogSessionId}`);
   }
 
   return lines.join("\n");
@@ -126,10 +92,7 @@ export type WebhookPayload =
   | { readonly content: string }
   | { readonly text: string; readonly feedback: StoredFeedbackRecord };
 
-export const buildWebhookPayload = (
-  webhookUrl: string,
-  record: StoredFeedbackRecord
-) => {
+export const buildWebhookPayload = (webhookUrl: string, record: StoredFeedbackRecord) => {
   const text = formatFeedbackNotificationText(record);
 
   const host = (() => {
@@ -226,10 +189,7 @@ const buildStoredFeedbackRecord = (
     record.posthogSessionId = data.posthogSessionId;
   }
 
-  if (
-    data.posthogDistinctId !== undefined &&
-    data.posthogDistinctId.length > 0
-  ) {
+  if (data.posthogDistinctId !== undefined && data.posthogDistinctId.length > 0) {
     record.posthogDistinctId = data.posthogDistinctId;
   }
 
@@ -297,11 +257,7 @@ export const handleFeedbackRequest = async (
 
   const timestamp = (options.now ?? Date.now)();
 
-  const record = buildStoredFeedbackRecord(
-    validated.data,
-    trimmedMessage,
-    timestamp
-  );
+  const record = buildStoredFeedbackRecord(validated.data, trimmedMessage, timestamp);
 
   const kvKey = `${FEEDBACK_KV_PREFIX}${String(timestamp).padStart(13, "0")}:${record.id}`;
   await kv.put(kvKey, JSON.stringify(record), {
@@ -323,11 +279,7 @@ export const handleFeedbackRequest = async (
   const webhookUrl = options.webhookUrl?.trim();
 
   if (webhookUrl !== undefined && webhookUrl.length > 0) {
-    const task = dispatchFeedbackWebhook(
-      webhookUrl,
-      record,
-      options.fetchImpl ?? fetch
-    );
+    const task = dispatchFeedbackWebhook(webhookUrl, record, options.fetchImpl ?? fetch);
 
     if (options.ctx) {
       options.ctx.waitUntil(task);

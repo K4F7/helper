@@ -129,15 +129,9 @@ export const FeedbackPopover = ({
   const [attachContext, setAttachContext] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
-  const classMeta = useMemo(
-    () => parseClassMeta(state.currentClass),
-    [state.currentClass]
-  );
+  const classMeta = useMemo(() => parseClassMeta(state.currentClass), [state.currentClass]);
 
-  const campus = useMemo(
-    () => primaryCampusForState(dataset, state),
-    [dataset, state]
-  );
+  const campus = useMemo(() => primaryCampusForState(dataset, state), [dataset, state]);
 
   const activeCategoryMeta =
     FEEDBACK_CATEGORY_OPTIONS.find((item) => item.value === category) ??
@@ -243,10 +237,7 @@ export const FeedbackPopover = ({
           <span>反馈</span>
         </button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="w-[340px] max-w-[calc(100vw-24px)] p-3"
-      >
+      <PopoverContent align="end" className="w-[340px] max-w-[calc(100vw-24px)] p-3">
         <form
           onSubmit={(e) => {
             handleSubmit(e).catch(console.error);

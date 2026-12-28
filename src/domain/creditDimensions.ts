@@ -31,9 +31,7 @@ export type CreditLedgerBucket =
   | { readonly kind: "open_general" }
   | { readonly kind: "cross_major_minor" };
 
-const ELECTIVE_BLOCK_SET = new Set(
-  ELECTIVE_DIMENSION_OPTIONS.map((d) => d.block)
-);
+const ELECTIVE_BLOCK_SET = new Set(ELECTIVE_DIMENSION_OPTIONS.map((d) => d.block));
 
 const GENERAL_MODULE_SET = new Set(GENERAL_MODULE_OPTIONS.map((m) => m.block));
 
@@ -48,17 +46,10 @@ const resolveEffectiveBlock = (
   const defaultBlock = offering.rows[0]?.displayBlock ?? "";
 
   if (!inOwnClassScope && isOverflow) {
-    const siblings =
-      getOffersByCourseIdMap(dataset).get(courseIdentity(offering)) ?? [];
+    const siblings = getOffersByCourseIdMap(dataset).get(courseIdentity(offering)) ?? [];
 
     const ownClassSibling = siblings.find((cand) =>
-      offerAllowedForActiveClass(
-        dataset,
-        cand,
-        state,
-        EMPTY_FILTERS,
-        unlockedIds
-      )
+      offerAllowedForActiveClass(dataset, cand, state, EMPTY_FILTERS, unlockedIds)
     );
 
     if (ownClassSibling) {
@@ -92,10 +83,7 @@ export const resolveOfferingCreditBucket = (
   offering: CourseOffering,
   unlockedIds?: ReadonlySet<string>
 ) => {
-  if (
-    offering.rows.length > 0 &&
-    offering.rows.every((r) => isMinorCourseRow(r))
-  ) {
+  if (offering.rows.length > 0 && offering.rows.every((r) => isMinorCourseRow(r))) {
     return { kind: "cross_major_minor" as const };
   }
 
@@ -107,8 +95,7 @@ export const resolveOfferingCreditBucket = (
     return { kind: "required_pe" as const };
   }
 
-  const resolvedUnlocked =
-    unlockedIds ?? unlockedAdminCourseIds(dataset, state);
+  const resolvedUnlocked = unlockedIds ?? unlockedAdminCourseIds(dataset, state);
 
   const inOwnClassScope = offerAllowedForActiveClass(
     dataset,
@@ -131,11 +118,7 @@ export const resolveOfferingCreditBucket = (
     isOverflow
   );
 
-  if (
-    effectiveBlock === null ||
-    effectiveBlock === "必修课" ||
-    effectiveBlock === "体育"
-  ) {
+  if (effectiveBlock === null || effectiveBlock === "必修课" || effectiveBlock === "体育") {
     return { kind: "required_pe" as const };
   }
 
@@ -169,12 +152,7 @@ export const offeringDimensionLabel = (
   offering: CourseOffering,
   unlockedIds?: ReadonlySet<string>
 ) => {
-  const bucket = resolveOfferingCreditBucket(
-    dataset,
-    state,
-    offering,
-    unlockedIds
-  );
+  const bucket = resolveOfferingCreditBucket(dataset, state, offering, unlockedIds);
 
   if (bucket.kind === "dimension") {
     return bucket.short;
@@ -213,10 +191,7 @@ export interface CreditDimensionLedger {
   readonly totalSelectedCredits: number;
 }
 
-const positiveFiniteOr = <TFallback>(
-  raw: number | undefined,
-  fallback: TFallback
-) => {
+const positiveFiniteOr = <TFallback>(raw: number | undefined, fallback: TFallback) => {
   if (raw !== undefined && Number.isFinite(raw) && raw > 0) {
     return raw;
   }
@@ -228,9 +203,7 @@ const courseCreditKey = (code: string, name: string, fallback: string) => {
   const trimmedCode = code.trim();
   const trimmedName = name.trim();
 
-  return trimmedCode || trimmedName
-    ? `${trimmedCode}|${trimmedName}`
-    : fallback;
+  return trimmedCode || trimmedName ? `${trimmedCode}|${trimmedName}` : fallback;
 };
 
 const buildDimensionRow = (
@@ -253,9 +226,7 @@ const buildDimensionRow = (
   let remaining: number | null = null;
 
   if (required !== null) {
-    remaining = manualDone
-      ? 0
-      : Math.max(0, Number((required - earned).toFixed(2)));
+    remaining = manualDone ? 0 : Math.max(0, Number((required - earned).toFixed(2)));
   }
 
   return {
@@ -279,10 +250,7 @@ const buildDimensionRow = (
  * 计算当前学生的 7 项培养方案选修维度进度 + 本学期全账闭合核对表：
  * `electiveCurrentTotal + requiredAndPeCredits + openGeneralCredits + crossMajorOrMinorCredits === selectedStats(dataset, state).credits`
  */
-export const computeCreditDimensionLedger = (
-  dataset: IndexedDataset,
-  state: UserState
-) => {
+export const computeCreditDimensionLedger = (dataset: IndexedDataset, state: UserState) => {
   const unlockedIds = unlockedAdminCourseIds(dataset, state);
   const off = selectedOfferings(dataset, state);
   const mo = selectedGeneral(dataset, state);
@@ -307,10 +275,7 @@ export const computeCreditDimensionLedger = (
     const bucket = resolveOfferingCreditBucket(dataset, state, o, unlockedIds);
 
     if (bucket.kind === "dimension") {
-      currentByBlock.set(
-        bucket.block,
-        (currentByBlock.get(bucket.block) ?? 0) + credit
-      );
+      currentByBlock.set(bucket.block, (currentByBlock.get(bucket.block) ?? 0) + credit);
     } else if (bucket.kind === "required_pe") {
       requiredAndPeCredits += credit;
     } else if (bucket.kind === "open_general") {
@@ -349,10 +314,7 @@ export const computeCreditDimensionLedger = (
   });
 
   const totalSelectedCredits =
-    electiveCurrentTotal +
-    requiredAndPeCredits +
-    openGeneralCredits +
-    crossMajorOrMinorCredits;
+    electiveCurrentTotal + requiredAndPeCredits + openGeneralCredits + crossMajorOrMinorCredits;
 
   return {
     planLabel: plan?.label ?? null,

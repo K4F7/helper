@@ -16,11 +16,7 @@ import {
   SYNC_DEBOUNCE_MS,
   writeStoredSyncMeta,
 } from "@/services/cloudSync";
-import type {
-  CloudSyncController,
-  CloudSyncStatus,
-  PullResult,
-} from "@/services/cloudSync";
+import type { CloudSyncController, CloudSyncStatus, PullResult } from "@/services/cloudSync";
 import type { SyncEnvelope } from "@/services/syncSchema";
 
 import { useCourseZustandStore } from "./useCourseStore";
@@ -33,13 +29,8 @@ interface PushOptions {
   readonly forceTimestamp?: boolean;
 }
 
-const computeSyncUpdatedAt = (
-  localUpdatedAt: number,
-  forceTimestamp: boolean
-) =>
-  localUpdatedAt > 0 && !forceTimestamp
-    ? localUpdatedAt
-    : Math.max(Date.now(), localUpdatedAt + 1);
+const computeSyncUpdatedAt = (localUpdatedAt: number, forceTimestamp: boolean) =>
+  localUpdatedAt > 0 && !forceTimestamp ? localUpdatedAt : Math.max(Date.now(), localUpdatedAt + 1);
 
 const buildStoreSyncEnvelope = (forceTimestamp: boolean) => {
   const store = useCourseZustandStore.getState();
@@ -60,10 +51,7 @@ const setupTokenSyncListeners = (
   clearPushTimer: () => void,
   resolveKeyHash: (rawToken: string) => Promise<string>,
   schedulePush: (rawToken: string, delayMs: number, silent: boolean) => void,
-  pushCurrentStore: (
-    rawToken: string,
-    options?: PushOptions
-  ) => Promise<PushOutcome>
+  pushCurrentStore: (rawToken: string, options?: PushOptions) => Promise<PushOutcome>
 ) => {
   void resolveKeyHash(token);
   let lastMutationSeq = useCourseZustandStore.getState()._localMutationSeq;
@@ -92,21 +80,14 @@ const setupTokenSyncListeners = (
     clearPushTimer();
 
     const cachedHash =
-      hashCacheRef.current?.token === activeToken
-        ? hashCacheRef.current.hash
-        : null;
+      hashCacheRef.current?.token === activeToken ? hashCacheRef.current.hash : null;
 
     if (cachedHash === null) {
       void pushCurrentStore(activeToken, { keepalive: true, silent: true });
     } else {
       const { envelope } = buildStoreSyncEnvelope(false);
 
-      void putRemoteRecord(
-        cachedHash,
-        envelope,
-        lastSyncedAtRef.current ?? 0,
-        true
-      );
+      void putRemoteRecord(cachedHash, envelope, lastSyncedAtRef.current ?? 0, true);
     }
   };
 
@@ -131,9 +112,7 @@ export const useCloudSync = (datasetLoading: boolean) => {
   const initialBoot = useMemo(
     () => ({
       hashToken:
-        typeof window === "undefined"
-          ? null
-          : extractSyncTokenFromHash(window.location.hash),
+        typeof window === "undefined" ? null : extractSyncTokenFromHash(window.location.hash),
       stored: readStoredSyncMeta(),
     }),
     []
@@ -143,18 +122,14 @@ export const useCloudSync = (datasetLoading: boolean) => {
     () => initialBoot.hashToken ?? initialBoot.stored?.token ?? null
   );
 
-  const [status, setStatus] = useState<CloudSyncStatus>(() =>
-    token === null ? "idle" : "synced"
-  );
+  const [status, setStatus] = useState<CloudSyncStatus>(() => (token === null ? "idle" : "synced"));
 
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const tokenRef = useRef<string | null>(token);
   const pendingHashTokenRef = useRef<string | null>(initialBoot.hashToken);
 
-  const lastSyncedAtRef = useRef<number | null>(
-    initialBoot.stored?.lastSyncedAt ?? null
-  );
+  const lastSyncedAtRef = useRef<number | null>(initialBoot.stored?.lastSyncedAt ?? null);
 
   const hashCacheRef = useRef<{ token: string; hash: string } | null>(null);
   const pushTimerRef = useRef<number | null>(null);
@@ -204,29 +179,20 @@ export const useCloudSync = (datasetLoading: boolean) => {
     return hash;
   }, []);
 
-  const persistMeta = useCallback(
-    (rawToken: string, syncedAt: number | null) => {
-      lastSyncedAtRef.current = syncedAt;
-      writeStoredSyncMeta({ token: rawToken, lastSyncedAt: syncedAt });
-    },
-    []
-  );
+  const persistMeta = useCallback((rawToken: string, syncedAt: number | null) => {
+    lastSyncedAtRef.current = syncedAt;
+    writeStoredSyncMeta({ token: rawToken, lastSyncedAt: syncedAt });
+  }, []);
 
-  const applyCloudRecordWithDataset = useCallback(
-    async (record: SyncEnvelope) => {
-      const store = useCourseZustandStore.getState();
+  const applyCloudRecordWithDataset = useCallback(async (record: SyncEnvelope) => {
+    const store = useCourseZustandStore.getState();
 
-      if (
-        store.dataset.schedule.length === 0 &&
-        hasMeaningfulSyncData(record.state)
-      ) {
-        await store.ensureDatasetForSync();
-      }
+    if (store.dataset.schedule.length === 0 && hasMeaningfulSyncData(record.state)) {
+      await store.ensureDatasetForSync();
+    }
 
-      useCourseZustandStore.getState().applyRemoteSyncSnapshot(record);
-    },
-    []
-  );
+    useCourseZustandStore.getState().applyRemoteSyncSnapshot(record);
+  }, []);
 
   const handlePushConflict = useCallback(
     async (
@@ -278,24 +244,17 @@ export const useCloudSync = (datasetLoading: boolean) => {
 
       const keyHash = await resolveKeyHash(rawToken);
 
-      const { pushedMutationSeq, envelope } =
-        buildStoreSyncEnvelope(forceTimestamp);
+      const { pushedMutationSeq, envelope } = buildStoreSyncEnvelope(forceTimestamp);
 
       const expectedUpdatedAt = lastSyncedAtRef.current ?? 0;
 
-      const result = await putRemoteRecord(
-        keyHash,
-        envelope,
-        expectedUpdatedAt,
-        keepalive
-      );
+      const result = await putRemoteRecord(keyHash, envelope, expectedUpdatedAt, keepalive);
 
       if (tokenRef.current !== rawToken || seq !== opSeqRef.current) {
         return "aborted" satisfies PushOutcome;
       }
 
-      const latestMutationSeq =
-        useCourseZustandStore.getState()._localMutationSeq;
+      const latestMutationSeq = useCourseZustandStore.getState()._localMutationSeq;
 
       const hadConcurrentEdit = latestMutationSeq > pushedMutationSeq;
 
@@ -521,24 +480,19 @@ export const useCloudSync = (datasetLoading: boolean) => {
     return cleanup;
   }, [clearPushTimer, pushCurrentStore, resolveKeyHash, schedulePush, token]);
 
-  const copyShareLink = useCallback(
-    async (rawToken: string, justEnabled: boolean) => {
-      const copied = await copyTextToClipboard(
-        buildSyncShareText(window.location.origin, rawToken)
-      );
+  const copyShareLink = useCallback(async (rawToken: string, justEnabled: boolean) => {
+    const copied = await copyTextToClipboard(buildSyncShareText(window.location.origin, rawToken));
 
-      if (copied) {
-        toast.success("已复制同步链接，存到微信或备忘录，以后点开即可接着看");
-      } else if (justEnabled) {
-        toast.success("已开启云同步，请再点一次复制链接");
-      } else {
-        toast.error("复制失败，请检查剪贴板权限");
-      }
+    if (copied) {
+      toast.success("已复制同步链接，存到微信或备忘录，以后点开即可接着看");
+    } else if (justEnabled) {
+      toast.success("已开启云同步，请再点一次复制链接");
+    } else {
+      toast.error("复制失败，请检查剪贴板权限");
+    }
 
-      return copied;
-    },
-    []
-  );
+    return copied;
+  }, []);
 
   const enableCloudSync = useCallback(async () => {
     opSeqRef.current += 1;

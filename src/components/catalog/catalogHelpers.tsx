@@ -59,10 +59,7 @@ export type CreditFilter = "all" | "fit" | "le1" | "2" | "ge3";
 
 export type ExamFilter = "all" | "考查" | "考试";
 
-export const sessionMatchesSlot = (
-  session: SessionPart,
-  slot: SlotFilter | null
-) => {
+export const sessionMatchesSlot = (session: SessionPart, slot: SlotFilter | null) => {
   if (!slot || (slot.weekday === 0 && slot.start === 0)) {
     return true;
   }
@@ -76,9 +73,7 @@ export const sessionMatchesSlot = (
   }
 
   if (slot.start > 0 && slot.end > 0) {
-    return (
-      Math.max(session.start, slot.start) <= Math.min(session.end, slot.end)
-    );
+    return Math.max(session.start, slot.start) <= Math.min(session.end, slot.end);
   }
 
   return true;
@@ -141,8 +136,7 @@ export const slotPresetOf = (slot: SlotFilter | null) => {
 export const formatPeriodRangeLabel = (start: number, end: number) =>
   start === end ? `第${start}节` : `第${start}-${end}节`;
 
-export const TABLE_GRID_COLS =
-  "grid-cols-[minmax(210px,1.75fr)_112px_minmax(108px,0.75fr)_232px]";
+export const TABLE_GRID_COLS = "grid-cols-[minmax(210px,1.75fr)_112px_minmax(108px,0.75fr)_232px]";
 
 export const ROW_ACTION_BTN =
   "inline-flex h-7 w-[64px] shrink-0 items-center justify-center rounded-lg border text-xs font-semibold transition";
@@ -201,12 +195,9 @@ export const groupByOffer = (
       isCrossCampus: Boolean(mainCampus && g.campus && g.campus !== mainCampus),
       isEarlyEight: g.sessions.some((s) => s.weekday > 0 && s.start === 1),
       isOverflow: g.sessions.some((s) => Boolean(s.isOverflow)),
-      isMinor:
-        g.sessions.length > 0 && g.sessions.every((s) => Boolean(s.isMinor)),
+      isMinor: g.sessions.length > 0 && g.sessions.every((s) => Boolean(s.isMinor)),
     }))
-    .sort(
-      (a, b) => Number(a.isOverflow) - Number(b.isOverflow)
-    ) satisfies GroupedOfferRow[];
+    .sort((a, b) => Number(a.isOverflow) - Number(b.isOverflow)) satisfies GroupedOfferRow[];
 };
 
 export const filterVisibleOfferGroups = (
@@ -219,13 +210,7 @@ export const filterVisibleOfferGroups = (
     slotFilter: SlotFilter | null;
   }
 ) => {
-  const {
-    activeTab,
-    selectedKeySet,
-    hideConflicts,
-    hideEarlyEight,
-    slotFilter,
-  } = options;
+  const { activeTab, selectedKeySet, hideConflicts, hideEarlyEight, slotFilter } = options;
 
   return allGroups.filter((g) => {
     if (selectedKeySet.has(g.offerKey)) {
@@ -257,18 +242,13 @@ export const filterVisibleOfferGroups = (
 };
 
 export const compactPeriodText = (sessions: readonly SessionPart[]) =>
-  [...new Set(sessions.flatMap((s) => (s.period ? [s.period] : [])))].join(
-    " / "
-  );
+  [...new Set(sessions.flatMap((s) => (s.period ? [s.period] : [])))].join(" / ");
 
 export const groupOffersByTeacher = (
   groups: readonly GroupedOfferRow[],
   selectedKeySet: ReadonlySet<string>
 ) => {
-  const map = new Map<
-    string,
-    { teacher: string; option: string; offers: GroupedOfferRow[] }
-  >();
+  const map = new Map<string, { teacher: string; option: string; offers: GroupedOfferRow[] }>();
 
   for (const g of groups) {
     const key = g.option ? `${g.option}|${g.teacher}` : g.teacher;
@@ -297,31 +277,24 @@ export const groupOffersByTeacher = (
         const [firstA] = a.sessions;
         const [firstC] = c.sessions;
 
-        const weekdayA =
-          firstA !== undefined && firstA.weekday !== 0 ? firstA.weekday : 9;
+        const weekdayA = firstA !== undefined && firstA.weekday !== 0 ? firstA.weekday : 9;
 
-        const weekdayC =
-          firstC !== undefined && firstC.weekday !== 0 ? firstC.weekday : 9;
+        const weekdayC = firstC !== undefined && firstC.weekday !== 0 ? firstC.weekday : 9;
 
-        const startA =
-          firstA !== undefined && firstA.start !== 0 ? firstA.start : 99;
+        const startA = firstA !== undefined && firstA.start !== 0 ? firstA.start : 99;
 
-        const startC =
-          firstC !== undefined && firstC.start !== 0 ? firstC.start : 99;
+        const startC = firstC !== undefined && firstC.start !== 0 ? firstC.start : 99;
 
         return weekdayA - weekdayC || startA - startC;
       });
 
-      const pickedOffer =
-        sortedOffers.find((o) => selectedKeySet.has(o.offerKey)) ?? null;
+      const pickedOffer = sortedOffers.find((o) => selectedKeySet.has(o.offerKey)) ?? null;
 
       const freeCount = sortedOffers.filter(
-        (o) =>
-          o.conflicts.length === 0 && (o.partnerConflicts?.length ?? 0) === 0
+        (o) => o.conflicts.length === 0 && (o.partnerConflicts?.length ?? 0) === 0
       ).length;
 
-      const allOverflow =
-        sortedOffers.length > 0 && sortedOffers.every((o) => o.isOverflow);
+      const allOverflow = sortedOffers.length > 0 && sortedOffers.every((o) => o.isOverflow);
 
       return {
         bucketKey,
@@ -355,9 +328,7 @@ export const sharedTimeLabelOf = (groups: readonly GroupedOfferRow[]) => {
   }
 
   const allSame = groups.every(
-    (g) =>
-      g.sessions.some((s) => s.weekday > 0) &&
-      compactPeriodText(g.sessions) === first
+    (g) => g.sessions.some((s) => s.weekday > 0) && compactPeriodText(g.sessions) === first
   );
 
   return allSame ? first : null;

@@ -1,12 +1,5 @@
 import { AlertTriangle, Check, Info, Search, X } from "lucide-react";
-import {
-  memo,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { toast } from "sonner";
 
@@ -28,11 +21,7 @@ import {
   stripOnlinePlatformSuffix,
 } from "@/domain/classification";
 import { getCohortPolicy } from "@/domain/cohortPolicy";
-import {
-  DAYS,
-  DEFAULT_CREDIT_LIMIT,
-  MAX_BACKUPS_PER_COURSE,
-} from "@/domain/constants";
+import { DAYS, DEFAULT_CREDIT_LIMIT, MAX_BACKUPS_PER_COURSE } from "@/domain/constants";
 import { courseIdentity } from "@/domain/courseMeta";
 import { computeCreditDimensionLedger } from "@/domain/creditDimensions";
 import { fmtCredit } from "@/domain/format";
@@ -47,12 +36,7 @@ import {
   selectedStats,
 } from "@/domain/selector";
 import { SEMESTER_CONFIG } from "@/domain/semesterConfig";
-import type {
-  BackupTarget,
-  IndexedDataset,
-  PriorProgressPatch,
-  UserState,
-} from "@/domain/types";
+import type { BackupTarget, IndexedDataset, PriorProgressPatch, UserState } from "@/domain/types";
 import { sanitizeSearchQueryForEvent, trackEvent } from "@/services/telemetry";
 
 import { AdminPresetList } from "./catalog/AdminPresetList";
@@ -136,10 +120,7 @@ const resolveOnlineFilterClass = (isActive: boolean, val: OnlineFilter) => {
   return "bg-surface text-ink font-semibold shadow-2xs";
 };
 
-const resolveToolbarBasisClass = (
-  activeTab: WorkflowTab,
-  activeSlotFilter: SlotFilter | null
-) => {
+const resolveToolbarBasisClass = (activeTab: WorkflowTab, activeSlotFilter: SlotFilter | null) => {
   if (activeTab === "online") {
     return "basis-[260px]";
   }
@@ -159,13 +140,7 @@ const useSlashSearchShortcut = (
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.isComposing ||
-        e.key !== "/" ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.altKey
-      ) {
+      if (e.isComposing || e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) {
         return;
       }
 
@@ -220,8 +195,7 @@ const useBackupEscShortcut = (
   });
 
   useEffect(() => {
-    const shouldListen =
-      backupTargetPrimary !== null && backupTargetPrimary !== "";
+    const shouldListen = backupTargetPrimary !== null && backupTargetPrimary !== "";
 
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !document.querySelector('[role="dialog"]')) {
@@ -289,14 +263,7 @@ const useZeroResultTracking = ({
         window.clearTimeout(timer);
       }
     };
-  }, [
-    activeTab,
-    hasSlotFilter,
-    hasSubFilters,
-    includeOverflow,
-    searchQuery,
-    visibleCount,
-  ]);
+  }, [activeTab, hasSlotFilter, hasSubFilters, includeOverflow, searchQuery, visibleCount]);
 };
 
 const TabInfoPopoverBody = ({
@@ -327,8 +294,7 @@ const TabInfoPopoverBody = ({
               ）和线上《当代大学生国家安全教育》（
               {SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode}
               ）里选一门就行（点另一个会自动换掉）。《体育2》（1
-              学分）教务已经按人分好班，不用再选，但会占{" "}
-              {SEMESTER_CONFIG.defaultCreditLimit}{" "}
+              学分）教务已经按人分好班，不用再选，但会占 {SEMESTER_CONFIG.defaultCreditLimit}{" "}
               分上限；通识和网课这轮不对大一开。
             </p>
           </>
@@ -356,9 +322,7 @@ const TabInfoPopoverBody = ({
   if (infoKey === "round2") {
     return (
       <div className="space-y-1.5">
-        <div className="text-ink font-semibold">
-          第二轮：选「通识选修 / 外专业课」
-        </div>
+        <div className="text-ink font-semibold">第二轮：选「通识选修 / 外专业课」</div>
         <p className="text-muted text-[11px]">
           <strong className="text-ink">时间：</strong>
           麦庐 / 枫林 {SEMESTER_CONFIG.schedule.round2.mailuFenglin}
@@ -371,11 +335,8 @@ const TabInfoPopoverBody = ({
         <p className="text-muted text-[11px]">
           <strong className="text-ink">怎么搜：</strong>
           复制右侧清单的课程代码或课名去搜（
-          <strong className="text-danger">
-            别选年级和专业下拉框，选了反而搜不到
-          </strong>
-          ）。四大通识模块（历史政治 / 哲学语言 / 科学技术 / 美育）一般各修满 2
-          分就行。
+          <strong className="text-danger">别选年级和专业下拉框，选了反而搜不到</strong>
+          ）。四大通识模块（历史政治 / 哲学语言 / 科学技术 / 美育）一般各修满 2 分就行。
         </p>
       </div>
     );
@@ -384,9 +345,7 @@ const TabInfoPopoverBody = ({
   if (infoKey === "online") {
     return (
       <div className="space-y-1.5">
-        <div className="text-ink font-semibold">
-          网课：校级慕课（15）与外校网课（16）
-        </div>
+        <div className="text-ink font-semibold">网课：校级慕课（15）与外校网课（16）</div>
         <p className="text-muted text-[11px]">
           <strong className="text-ink">怎么选：</strong>
           网课也在<strong className="text-ink">第二轮</strong>
@@ -399,16 +358,16 @@ const TabInfoPopoverBody = ({
         <p className="text-muted text-[11px]">
           <strong className="text-ink">开学后：</strong>
           15 校级慕课去「中国大学MOOC」认证进慕课堂（别用 163 邮箱，≥
-          {SEMESTER_CONFIG.schoolMoocOfflineExamCredit}{" "}
-          分的一般要线下期末考）；16 外校网课用
+          {SEMESTER_CONFIG.schoolMoocOfflineExamCredit} 分的一般要线下期末考）；16 外校网课用
           <strong className="text-ink">10 位一卡通号</strong>
           绑学习通/知到，按时间把网课和线上考试做完（没补考）。
         </p>
         <p className="text-muted text-[11px]">
           <strong className="text-ink">学分与加权：</strong>
           网课选修学分不限，所选都会计入学分；所有智慧树/尔雅网课先计算加权后以最高{" "}
-          {SEMESTER_CONFIG.externalOnlineCreditLimit}{" "}
-          学分计入总加权，校级慕课先计算加权后以最高{" "}
+          {
+            SEMESTER_CONFIG.externalOnlineCreditLimit
+          } 学分计入总加权，校级慕课先计算加权后以最高{" "}
           {SEMESTER_CONFIG.schoolMoocCreditLimit} 学分计入总课程加权、以最高{" "}
           {SEMESTER_CONFIG.schoolMoocPostgradCreditLimit} 学分计入推免加权。
         </p>
@@ -438,9 +397,7 @@ const TabInfoPopoverBody = ({
       </p>
       <p className="text-muted text-[11px]">
         <strong className="text-ink">提醒：</strong>
-        这些课都算进本学期学分上限（常规 {
-          SEMESTER_CONFIG.defaultCreditLimit
-        }{" "}
+        这些课都算进本学期学分上限（常规 {SEMESTER_CONFIG.defaultCreditLimit}{" "}
         分，辅修由系统自动扩分），线下课不能跨校区选。
       </p>
     </div>
@@ -467,10 +424,7 @@ const CourseCatalogTabs = ({
       return (
         <div key={t.id} className="flex shrink-0 items-center gap-1.5">
           {t.id === "retake" ? (
-            <span
-              aria-hidden="true"
-              className="bg-line-strong/80 mx-0.5 h-4 w-px shrink-0"
-            />
+            <span aria-hidden="true" className="bg-line-strong/80 mx-0.5 h-4 w-px shrink-0" />
           ) : null}
           <div
             className={`inline-flex shrink-0 items-center rounded-lg border text-xs font-semibold transition ${
@@ -520,10 +474,7 @@ const CourseCatalogTabs = ({
                   align="start"
                   className="w-80 max-w-[calc(100vw-24px)] p-3 leading-relaxed"
                 >
-                  <TabInfoPopoverBody
-                    infoKey={t.infoKey}
-                    isFreshman={isFreshman}
-                  />
+                  <TabInfoPopoverBody infoKey={t.infoKey} isFreshman={isFreshman} />
                 </PopoverContent>
               </Popover>
             ) : null}
@@ -649,10 +600,7 @@ const SlotFilterSelects = ({
           ? [
               {
                 value: "custom" as const,
-                label: formatPeriodRangeLabel(
-                  activeSlotFilter.start,
-                  activeSlotFilter.end
-                ),
+                label: formatPeriodRangeLabel(activeSlotFilter.start, activeSlotFilter.end),
               },
             ]
           : []),
@@ -661,9 +609,7 @@ const SlotFilterSelects = ({
         const day = activeSlotFilter?.weekday ?? 0;
 
         if (val === "all") {
-          onSlotFilterChange(
-            day > 0 ? { weekday: day, start: 0, end: 0 } : null
-          );
+          onSlotFilterChange(day > 0 ? { weekday: day, start: 0, end: 0 } : null);
         } else if (val === "am") {
           onSlotFilterChange({ weekday: day, start: 1, end: 5 });
         } else if (val === "pm") {
@@ -816,11 +762,7 @@ const CourseCatalogToolbar = ({
     ["all", `全部 ${tabCounts.online}`, `全部 ${tabCounts.online}`],
     ["15", `校慕 ${tabCounts.online15}`, `校级慕课 ${tabCounts.online15}`],
     ["erya", `尔雅 ${tabCounts.onlineErya}`, `尔雅 ${tabCounts.onlineErya}`],
-    [
-      "zhihuishu",
-      `智慧树 ${tabCounts.onlineZhs}`,
-      `智慧树 ${tabCounts.onlineZhs}`,
-    ],
+    ["zhihuishu", `智慧树 ${tabCounts.onlineZhs}`, `智慧树 ${tabCounts.onlineZhs}`],
   ] as const;
 
   return (
@@ -841,9 +783,7 @@ const CourseCatalogToolbar = ({
             }}
             title="随时按键盘上的斜杠键 / 可直接跳转到搜索框"
             placeholder={
-              activeTab === "retake"
-                ? "搜重修/跨专业/辅修（/）"
-                : "搜课程/老师（按 / 搜索）"
+              activeTab === "retake" ? "搜重修/跨专业/辅修（/）" : "搜课程/老师（按 / 搜索）"
             }
             className={searchQuery ? "h-7 pr-7 pl-8" : "h-7 pl-8"}
           />
@@ -981,9 +921,7 @@ const DimensionFilterBar = ({
 
   return (
     <div className="border-line/70 bg-subtle/30 flex flex-wrap items-center gap-1.5 border-b px-4 py-1.5 text-[11px]">
-      <span className="text-muted mr-0.5">
-        {activeTab === "round1" ? "维度" : "模块"}
-      </span>
+      <span className="text-muted mr-0.5">{activeTab === "round1" ? "维度" : "模块"}</span>
       <button
         type="button"
         onClick={() => {
@@ -996,9 +934,7 @@ const DimensionFilterBar = ({
         }`}
       >
         <span>全部</span>
-        <span
-          className={effectiveModuleFilter === "" ? "opacity-80" : "text-muted"}
-        >
+        <span className={effectiveModuleFilter === "" ? "opacity-80" : "text-muted"}>
           {totalCount}
         </span>
       </button>
@@ -1022,9 +958,7 @@ const DimensionFilterBar = ({
           >
             {done ? <Check className="h-3 w-3 shrink-0" /> : null}
             <span>{opt.short}</span>
-            <span className={active ? "opacity-80" : "text-muted"}>
-              {count}
-            </span>
+            <span className={active ? "opacity-80" : "text-muted"}>{count}</span>
           </button>
         );
       })}
@@ -1038,11 +972,7 @@ interface OverflowConfirmDialogProps {
   readonly onConfirm: () => void;
 }
 
-const OverflowConfirmDialog = ({
-  open,
-  onOpenChange,
-  onConfirm,
-}: OverflowConfirmDialogProps) => (
+const OverflowConfirmDialog = ({ open, onOpenChange, onConfirm }: OverflowConfirmDialogProps) => (
   <Dialog
     open={open}
     onOpenChange={onOpenChange}
@@ -1097,11 +1027,7 @@ interface CourseCatalogProps {
   onSlotFilterChange: (slot: SlotFilter | null) => void;
   onSetIncludeOverflow: (enabled: boolean) => void;
   onSetPriorProgress: (patch: PriorProgressPatch) => void;
-  onSelectKey: (
-    offerKey: string,
-    rowId?: string | number,
-    allowCrossScope?: boolean
-  ) => void;
+  onSelectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
   onAddKey: (offerKey: string, allowCrossScope?: boolean) => void;
   onRemoveKey: (offerKey: string) => void;
   onAddMooc: (gid: string) => void;
@@ -1147,9 +1073,7 @@ const CourseCatalogBody = ({
   if (visibleEntries.length > 0) {
     return (
       <>
-        {visibleEntries
-          .slice(0, listLimit)
-          .map((entry) => renderCourseItem(entry))}
+        {visibleEntries.slice(0, listLimit).map((entry) => renderCourseItem(entry))}
         {visibleEntries.length > listLimit ? (
           <div className="px-4 py-2.5 text-center">
             <button
@@ -1188,9 +1112,7 @@ const CourseCatalogBody = ({
     );
   }
 
-  return (
-    <div className="text-muted py-12 text-center text-xs">本阶段无匹配课程</div>
-  );
+  return <div className="text-muted py-12 text-center text-xs">本阶段无匹配课程</div>;
 };
 
 const useCatalogBackupContext = (
@@ -1212,13 +1134,10 @@ const useCatalogBackupContext = (
       return null;
     }
 
-    const offer =
-      parsed.kind === "course" ? dataset.offerMap.get(parsed.key) : undefined;
+    const offer = parsed.kind === "course" ? dataset.offerMap.get(parsed.key) : undefined;
 
     const general =
-      parsed.kind === "general"
-        ? dataset.general.find((g) => g.gid === parsed.key)
-        : undefined;
+      parsed.kind === "general" ? dataset.general.find((g) => g.gid === parsed.key) : undefined;
 
     if (!offer && !general) {
       return null;
@@ -1226,13 +1145,9 @@ const useCatalogBackupContext = (
 
     const existingList = state.backups[backupTargetPrimary] ?? [];
 
-    const existingBackupKeys = new Set(
-      existingList.map((b) => backupPrimaryId(b.kind, b.key))
-    );
+    const existingBackupKeys = new Set(existingList.map((b) => backupPrimaryId(b.kind, b.key)));
 
-    const firstTimedRow = offer?.rows.find(
-      (r) => r.weekday > 0 && r.start > 0 && r.end > 0
-    );
+    const firstTimedRow = offer?.rows.find((r) => r.weekday > 0 && r.start > 0 && r.end > 0);
 
     const primarySlot: SlotFilter | null = firstTimedRow
       ? {
@@ -1293,12 +1208,9 @@ const useCatalogTabStats = (dataset: IndexedDataset, state: UserState) => {
       round2: r2.length,
       online: on.length,
       online15: on.filter((item) => isSchoolMoocCode(item.code)).length,
-      onlineErya: on.filter(
-        (item) => externalPlatformOf(item.code, item.name) === "erya"
-      ).length,
-      onlineZhs: on.filter(
-        (item) => externalPlatformOf(item.code, item.name) === "zhihuishu"
-      ).length,
+      onlineErya: on.filter((item) => externalPlatformOf(item.code, item.name) === "erya").length,
+      onlineZhs: on.filter((item) => externalPlatformOf(item.code, item.name) === "zhihuishu")
+        .length,
     };
   }, [dataset, state]);
 
@@ -1336,11 +1248,7 @@ const collectCatalogModuleCounts = (
 ) => {
   const counts: Record<string, number> = {};
 
-  if (
-    activeTab !== "round1" &&
-    activeTab !== "round2" &&
-    activeTab !== "online"
-  ) {
+  if (activeTab !== "round1" && activeTab !== "round2" && activeTab !== "online") {
     return counts;
   }
 
@@ -1362,20 +1270,15 @@ const resolveDimensionBarOptions = (
       return [];
     }
 
-    const available = ROUND1_DIMENSION_OPTIONS.filter(
-      (opt) => (moduleCounts[opt.block] || 0) > 0
-    );
+    const available = ROUND1_DIMENSION_OPTIONS.filter((opt) => (moduleCounts[opt.block] || 0) > 0);
 
-    return available.length >= 2 || effectiveModuleFilter !== ""
-      ? available
-      : [];
+    return available.length >= 2 || effectiveModuleFilter !== "" ? available : [];
   }
 
   if (activeTab === "round2" || activeTab === "online") {
-    return [
-      ...GENERAL_MODULE_OPTIONS,
-      { block: "公共任选课", short: "公共任选" },
-    ].filter((opt) => (moduleCounts[opt.block] || 0) > 0);
+    return [...GENERAL_MODULE_OPTIONS, { block: "公共任选课", short: "公共任选" }].filter(
+      (opt) => (moduleCounts[opt.block] || 0) > 0
+    );
   }
 
   return [];
@@ -1405,25 +1308,17 @@ const filterCatalogCandidates = (
 
   if (options.activeSlotFilter) {
     const slot = options.activeSlotFilter;
-    list = list.filter((item) =>
-      item.sessions.some((s) => sessionMatchesSlot(s, slot))
-    );
+    list = list.filter((item) => item.sessions.some((s) => sessionMatchesSlot(s, slot)));
   }
 
   if (options.creditFilter !== "all") {
     list = list.filter((item) =>
-      creditMatchesFilter(
-        item.credit,
-        options.creditFilter,
-        options.effectiveRemainingCredits
-      )
+      creditMatchesFilter(item.credit, options.creditFilter, options.effectiveRemainingCredits)
     );
   }
 
   if (options.effectiveExamFilter !== "all") {
-    list = list.filter(
-      (item) => examLabel(item) === options.effectiveExamFilter
-    );
+    list = list.filter((item) => examLabel(item) === options.effectiveExamFilter);
   }
 
   return list;
@@ -1442,9 +1337,7 @@ const collectDupOnlineNames = (
   const seen = new Set<string>();
 
   for (const { item: c } of visibleEntries) {
-    const display = externalPlatformOf(c.code, c.name)
-      ? stripOnlinePlatformSuffix(c.name)
-      : c.name;
+    const display = externalPlatformOf(c.code, c.name) ? stripOnlinePlatformSuffix(c.name) : c.name;
 
     if (seen.has(display)) {
       dups.add(display);
@@ -1503,10 +1396,7 @@ const buildCatalogTabs = (
     },
   ] satisfies CatalogTabItem[];
 
-const collectAdminPresetOfferings = (
-  dataset: IndexedDataset,
-  state: UserState
-) => {
+const collectAdminPresetOfferings = (dataset: IndexedDataset, state: UserState) => {
   const presetKeys = keysForClass(dataset, state.currentClass);
   const allKeys = [...new Set([...state.lockedKeys, ...presetKeys])];
   const seen = new Set<string>();
@@ -1635,9 +1525,7 @@ const useCatalogModel = (props: CourseCatalogProps) => {
   const [examFilter, setExamFilter] = useState<ExamFilter>("all");
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
-  const [focusedTeacherKey, setFocusedTeacherKey] = useState<string | null>(
-    null
-  );
+  const [focusedTeacherKey, setFocusedTeacherKey] = useState<string | null>(null);
 
   const [sportFilter, setSportFilter] = useState("");
   const [teacherDayFilter, setTeacherDayFilter] = useState(0);
@@ -1653,40 +1541,22 @@ const useCatalogModel = (props: CourseCatalogProps) => {
 
   const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
 
-  const lockedSet = useMemo(
-    () => new Set(state.lockedKeys),
-    [state.lockedKeys]
-  );
+  const lockedSet = useMemo(() => new Set(state.lockedKeys), [state.lockedKeys]);
 
-  const pickedRows = useMemo(
-    () => selectedRows(dataset, state),
-    [dataset, state]
-  );
+  const pickedRows = useMemo(() => selectedRows(dataset, state), [dataset, state]);
 
-  const selectedKeySet = useMemo(
-    () => new Set(state.selectedKeys),
-    [state.selectedKeys]
-  );
+  const selectedKeySet = useMemo(() => new Set(state.selectedKeys), [state.selectedKeys]);
 
-  const selectedMoocSet = useMemo(
-    () => new Set(state.selectedMooc),
-    [state.selectedMooc]
-  );
+  const selectedMoocSet = useMemo(() => new Set(state.selectedMooc), [state.selectedMooc]);
 
   const equivalentDupMap = useMemo(
     () => buildEquivalentDupMap(selectedOfferings(dataset, state), false),
     [dataset, state]
   );
 
-  const mainCampus = useMemo(
-    () => primaryCampusForState(dataset, state),
-    [dataset, state]
-  );
+  const mainCampus = useMemo(() => primaryCampusForState(dataset, state), [dataset, state]);
 
-  const remainingCredits = Math.max(
-    0,
-    (state.creditLimit || DEFAULT_CREDIT_LIMIT) - stats.credits
-  );
+  const remainingCredits = Math.max(0, (state.creditLimit || DEFAULT_CREDIT_LIMIT) - stats.credits);
 
   const backupContext = useCatalogBackupContext(
     dataset,
@@ -1752,8 +1622,7 @@ const useCatalogModel = (props: CourseCatalogProps) => {
 
   const tabCounts = useCatalogTabStats(dataset, state);
 
-  const activeSlotFilter =
-    activeTab !== "online" && activeTab !== "locked" ? slotFilter : null;
+  const activeSlotFilter = activeTab !== "online" && activeTab !== "locked" ? slotFilter : null;
 
   const activeSlotPreset = resolveSlotPreset(activeSlotFilter);
 
@@ -1785,26 +1654,15 @@ const useCatalogModel = (props: CourseCatalogProps) => {
   );
 
   const effectiveModuleFilter =
-    moduleFilter !== "" && (moduleCounts[moduleFilter] || 0) > 0
-      ? moduleFilter
-      : "";
+    moduleFilter !== "" && (moduleCounts[moduleFilter] || 0) > 0 ? moduleFilter : "";
 
   const dimensionBarOptions = useMemo(
-    () =>
-      resolveDimensionBarOptions(
-        activeTab,
-        isFreshman,
-        moduleCounts,
-        effectiveModuleFilter
-      ),
+    () => resolveDimensionBarOptions(activeTab, isFreshman, moduleCounts, effectiveModuleFilter),
     [activeTab, effectiveModuleFilter, isFreshman, moduleCounts]
   );
 
   const retakeList = useMemo(
-    () =>
-      activeTab === "retake"
-        ? retakeCandidates(dataset, state, searchQuery)
-        : [],
+    () => (activeTab === "retake" ? retakeCandidates(dataset, state, searchQuery) : []),
     [activeTab, dataset, searchQuery, state]
   );
 
@@ -1853,8 +1711,7 @@ const useCatalogModel = (props: CourseCatalogProps) => {
     onlineFilter,
   });
 
-  const hasActiveFilters =
-    searchQuery.trim() !== "" || activeSlotFilter !== null || hasSubFilters;
+  const hasActiveFilters = searchQuery.trim() !== "" || activeSlotFilter !== null || hasSubFilters;
 
   const handleResetFilters = () => {
     setHideConflicts(false);
@@ -2090,9 +1947,7 @@ export const CourseCatalog = memo((props: CourseCatalogProps) => {
     const extPlatform = externalPlatformOf(item.code, item.name);
 
     const displayName =
-      activeTab === "online" && extPlatform
-        ? stripOnlinePlatformSuffix(item.name)
-        : item.name;
+      activeTab === "online" && extPlatform ? stripOnlinePlatformSuffix(item.name) : item.name;
 
     return (
       <CourseRow
@@ -2205,13 +2060,11 @@ export const CourseCatalog = memo((props: CourseCatalogProps) => {
         onSelectModule={model.handleSetModuleFilter}
       />
 
-      {model.isFreshman &&
-      (activeTab === "round2" || activeTab === "online") ? (
+      {model.isFreshman && (activeTab === "round2" || activeTab === "online") ? (
         <div className="border-warn-border bg-warn-soft text-warn flex items-start gap-2 border-b px-4 py-2 text-xs">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
-            {SEMESTER_CONFIG.freshman.grade} 级大一本轮仅于{" "}
-            {SEMESTER_CONFIG.schedule.freshman}{" "}
+            {SEMESTER_CONFIG.freshman.grade} 级大一本轮仅于 {SEMESTER_CONFIG.schedule.freshman}{" "}
             在《国家安全教育》（线下/线上）中二选一，正选一二轮通识选修不对大一开放。
           </span>
         </div>
@@ -2226,10 +2079,7 @@ export const CourseCatalog = memo((props: CourseCatalogProps) => {
         <span className="text-right">状态</span>
       </div>
 
-      <div
-        ref={model.listScrollRef}
-        className="divide-line/70 flex-1 divide-y overflow-y-auto"
-      >
+      <div ref={model.listScrollRef} className="divide-line/70 flex-1 divide-y overflow-y-auto">
         <CourseCatalogBody
           activeTab={activeTab}
           adminPresetList={

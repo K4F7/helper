@@ -46,7 +46,5 @@ export const resolveCurriculumPlan = (currentClass: string) => {
     return null;
   }
 
-  return (
-    BUILT_IN_CURRICULUM_PLAN_MAP.get(`${meta.grade}|${exactMajor}`) ?? null
-  );
+  return BUILT_IN_CURRICULUM_PLAN_MAP.get(`${meta.grade}|${exactMajor}`) ?? null;
 };

@@ -11,10 +11,7 @@ import {
   isSchoolMoocCode,
   stripOnlinePlatformSuffix,
 } from "@/domain/classification";
-import {
-  MAX_BACKUPS_PER_COURSE,
-  SCHOOL_MOOC_OFFLINE_EXAM_CREDIT,
-} from "@/domain/constants";
+import { MAX_BACKUPS_PER_COURSE, SCHOOL_MOOC_OFFLINE_EXAM_CREDIT } from "@/domain/constants";
 import { fmtCredit } from "@/domain/format";
 import { backupPrimaryId } from "@/domain/selector";
 import type { BackupTarget, CandidateItem } from "@/domain/types";
@@ -28,11 +25,7 @@ import {
   sharedTimeLabelOf,
   TABLE_GRID_COLS,
 } from "./catalogHelpers";
-import type {
-  BackupPickingContext,
-  GroupedOfferRow,
-  TimetablePreview,
-} from "./catalogHelpers";
+import type { BackupPickingContext, GroupedOfferRow, TimetablePreview } from "./catalogHelpers";
 import { ExpandedClassPicker } from "./ExpandedClassPicker";
 import type { useCardMarks } from "./useCardMarks";
 
@@ -57,11 +50,7 @@ interface CourseRowProps {
   onSetFocusedTeacherKey: (key: string | null) => void;
   onSetSportFilter: (sport: string) => void;
   onSetTeacherDayFilter: (day: number) => void;
-  onSelectKey: (
-    offerKey: string,
-    rowId?: string | number,
-    allowCrossScope?: boolean
-  ) => void;
+  onSelectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
   onAddKey: (offerKey: string, allowCrossScope?: boolean) => void;
   onRemoveKey: (offerKey: string) => void;
   onAddMooc: (gid: string) => void;
@@ -110,17 +99,12 @@ const buildPlaceInfo = (single: GroupedOfferRow | undefined) => {
   };
 };
 
-const getSingleTeacherText = (
-  single: GroupedOfferRow | undefined,
-  fallbackTeacher: string
-) => {
+const getSingleTeacherText = (single: GroupedOfferRow | undefined, fallbackTeacher: string) => {
   if (single === undefined) {
     return fallbackTeacher;
   }
 
-  return single.option === ""
-    ? single.teacher
-    : `${single.teacher} · ${single.option}`;
+  return single.option === "" ? single.teacher : `${single.teacher} · ${single.option}`;
 };
 
 const getSingleTimeText = (
@@ -229,10 +213,7 @@ const getSelectButtonClass = (
   return "border-line-strong bg-surface text-ink hover:border-brand hover:text-brand";
 };
 
-const getSelectButtonLabel = (
-  isOverflow: boolean,
-  alreadySelected: boolean
-) => {
+const getSelectButtonLabel = (isOverflow: boolean, alreadySelected: boolean) => {
   if (isOverflow) {
     return alreadySelected ? "已捡漏" : "捡漏";
   }
@@ -289,10 +270,7 @@ const CourseBadges = ({
   showOnlineOriginBadge,
 }: CourseBadgesProps) => (
   <>
-    <span
-      className="text-ink truncate text-[13px] font-semibold"
-      title={item.name}
-    >
+    <span className="text-ink truncate text-[13px] font-semibold" title={item.name}>
       {displayName}
     </span>
     {moduleShort === "" ? null : (
@@ -310,13 +288,9 @@ const CourseBadges = ({
         {extPlatformLabel(extPlatform)}
       </span>
     ) : null}
-    <span className="text-muted shrink-0 text-[11px] tabular-nums">
-      {fmtCredit(item.credit)}分
-    </span>
+    <span className="text-muted shrink-0 text-[11px] tabular-nums">{fmtCredit(item.credit)}分</span>
     {isOfflineExamRisk ? (
-      <QuickTip
-        content={`${SCHOOL_MOOC_OFFLINE_EXAM_CREDIT} 学分及以上校级慕课通常需线下期末考`}
-      >
+      <QuickTip content={`${SCHOOL_MOOC_OFFLINE_EXAM_CREDIT} 学分及以上校级慕课通常需线下期末考`}>
         <span className="bg-warn-soft text-warn shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold">
           常线下考
         </span>
@@ -423,9 +397,7 @@ const SingleActionButton = ({
 }: SingleActionButtonProps) => {
   if (isLocked) {
     return (
-      <span
-        className={`${ROW_ACTION_BTN} border-line bg-subtle text-muted font-medium`}
-      >
+      <span className={`${ROW_ACTION_BTN} border-line bg-subtle text-muted font-medium`}>
         已预选
       </span>
     );
@@ -455,12 +427,7 @@ const SingleActionButton = ({
 
     const isBlocked = !isBackedUp && (backupMode.isFull || hasConflict);
 
-    const backupTitle = getBackupButtonTitle(
-      isBackedUp,
-      hasConflict,
-      backupMode.isFull,
-      single
-    );
+    const backupTitle = getBackupButtonTitle(isBackedUp, hasConflict, backupMode.isFull, single);
 
     return (
       <button
@@ -468,10 +435,7 @@ const SingleActionButton = ({
         disabled={isBlocked}
         title={backupTitle === "" ? undefined : backupTitle}
         onClick={onToggleBackup}
-        className={`${ROW_ACTION_BTN} ${getBackupButtonClass(
-          isBlocked,
-          isBackedUp
-        )}`}
+        className={`${ROW_ACTION_BTN} ${getBackupButtonClass(isBlocked, isBackedUp)}`}
       >
         {getBackupButtonLabel(isBackedUp, backupMode.isFull)}
       </button>
@@ -483,11 +447,7 @@ const SingleActionButton = ({
   return (
     <button
       type="button"
-      title={
-        isOverflow
-          ? "外班班次：第一轮不对本班开放，需第二轮选课有余位时捡漏"
-          : undefined
-      }
+      title={isOverflow ? "外班班次：第一轮不对本班开放，需第二轮选课有余位时捡漏" : undefined}
       onClick={onSelect}
       className={`${ROW_ACTION_BTN} cursor-pointer ${getSelectButtonClass(
         isOverflow,
@@ -520,9 +480,7 @@ interface SharedRowMeta {
 const OverCapBadge = ({ exceedsCap }: { exceedsCap: boolean }) =>
   exceedsCap ? (
     <QuickTip content="选修此课将超过本学期可修学分上限">
-      <span className="text-danger text-[11px] font-medium whitespace-nowrap">
-        超可修学分上限
-      </span>
+      <span className="text-danger text-[11px] font-medium whitespace-nowrap">超可修学分上限</span>
     </QuickTip>
   ) : null;
 
@@ -550,10 +508,7 @@ const SingleCourseRow = ({ props, meta }: SingleCourseRowProps) => {
 
   const [single] = visibleGroups;
 
-  const hasConflict =
-    single !== undefined &&
-    !meta.alreadySelected &&
-    single.conflicts.length > 0;
+  const hasConflict = single !== undefined && !meta.alreadySelected && single.conflicts.length > 0;
 
   const isLocked = single !== undefined && lockedSet.has(single.offerKey);
   const teacherText = getSingleTeacherText(single, item.teacher);
@@ -567,11 +522,9 @@ const SingleCourseRow = ({ props, meta }: SingleCourseRowProps) => {
 
   const singleTargetId = backupPrimaryId(singleTarget.kind, singleTarget.key);
 
-  const isBackupPrimarySelf =
-    backupMode !== null && singleTargetId === backupMode.primaryId;
+  const isBackupPrimarySelf = backupMode !== null && singleTargetId === backupMode.primaryId;
 
-  const isBackedUp =
-    backupMode !== null && backupMode.existingBackupKeys.has(singleTargetId);
+  const isBackedUp = backupMode !== null && backupMode.existingBackupKeys.has(singleTargetId);
 
   const handleSelectClick = () => {
     onHoverPreview(null);
@@ -610,18 +563,12 @@ const SingleCourseRow = ({ props, meta }: SingleCourseRowProps) => {
     <div
       title={placeTooltip === "" ? undefined : placeTooltip}
       onMouseEnter={() => {
-        if (
-          single !== undefined &&
-          single.sessions.some((s) => s.weekday > 0)
-        ) {
+        if (single !== undefined && single.sessions.some((s) => s.weekday > 0)) {
           onHoverPreview({
             code: item.code,
             courseName: item.name,
             block: item.block,
-            name:
-              single.option === ""
-                ? item.name
-                : `${item.name} · ${single.option}`,
+            name: single.option === "" ? item.name : `${item.name} · ${single.option}`,
             teacher: single.teacher,
             sessions: single.sessions,
             excludeOfferKeys:
@@ -686,10 +633,7 @@ const SingleCourseRow = ({ props, meta }: SingleCourseRowProps) => {
       </div>
 
       <div className="flex shrink-0 items-center justify-end gap-2">
-        <DupBadge
-          dupEquivalent={dupEquivalent}
-          isFreshmanGuoan={meta.isFreshmanGuoan}
-        />
+        <DupBadge dupEquivalent={dupEquivalent} isFreshmanGuoan={meta.isFreshmanGuoan} />
         {(single?.isCrossCampus ?? false) && activeTab !== "online" ? (
           <span className="text-warn text-[11px] font-medium">跨校区</span>
         ) : null}
@@ -749,9 +693,7 @@ const MultiTeacherCell = ({
         {singleBucket.option === ""
           ? singleBucket.teacher
           : `${singleBucket.teacher} · ${singleBucket.option}`}
-        <span className="text-muted ml-1 font-normal">
-          ({visibleGroups.length}班)
-        </span>
+        <span className="text-muted ml-1 font-normal">({visibleGroups.length}班)</span>
       </span>
     );
   }
@@ -770,16 +712,10 @@ interface MultiTimeCellProps {
   freeCount: number;
 }
 
-const MultiTimeCell = ({
-  pickedGroup,
-  sharedTime,
-  freeCount,
-}: MultiTimeCellProps) => {
+const MultiTimeCell = ({ pickedGroup, sharedTime, freeCount }: MultiTimeCellProps) => {
   if (pickedGroup !== undefined) {
     return (
-      <span className="text-brand font-medium">
-        {compactPeriodText(pickedGroup.sessions)}
-      </span>
+      <span className="text-brand font-medium">{compactPeriodText(pickedGroup.sessions)}</span>
     );
   }
 
@@ -811,9 +747,7 @@ const MultiStatusBadge = ({
 }: MultiStatusBadgeProps) => {
   if (backedUpGroupCount > 0) {
     return (
-      <span
-        className={`${ROW_ACTION_BTN} gap-1 border-amber-500 bg-amber-500 text-white`}
-      >
+      <span className={`${ROW_ACTION_BTN} gap-1 border-amber-500 bg-amber-500 text-white`}>
         <Check className="h-3 w-3" />含{backedUpGroupCount}备
       </span>
     );
@@ -852,12 +786,7 @@ interface MultiOfferRowProps {
   pickedGroup: GroupedOfferRow | undefined;
 }
 
-const MultiOfferRow = ({
-  props,
-  meta,
-  rowIdKey,
-  pickedGroup,
-}: MultiOfferRowProps) => {
+const MultiOfferRow = ({ props, meta, rowIdKey, pickedGroup }: MultiOfferRowProps) => {
   const {
     item,
     visibleGroups,
@@ -883,9 +812,7 @@ const MultiOfferRow = ({
 
   const teacherBuckets = groupOffersByTeacher(visibleGroups, selectedKeySet);
 
-  const freeCount = visibleGroups.filter(
-    (g) => g.conflicts.length === 0
-  ).length;
+  const freeCount = visibleGroups.filter((g) => g.conflicts.length === 0).length;
 
   const sharedTime = sharedTimeLabelOf(visibleGroups);
 
@@ -893,9 +820,7 @@ const MultiOfferRow = ({
     backupMode === null
       ? 0
       : visibleGroups.filter((g) =>
-          backupMode.existingBackupKeys.has(
-            backupPrimaryId("course", g.offerKey)
-          )
+          backupMode.existingBackupKeys.has(backupPrimaryId("course", g.offerKey))
         ).length;
 
   return (
@@ -936,18 +861,11 @@ const MultiOfferRow = ({
         </div>
 
         <div className="truncate tabular-nums">
-          <MultiTimeCell
-            pickedGroup={pickedGroup}
-            sharedTime={sharedTime}
-            freeCount={freeCount}
-          />
+          <MultiTimeCell pickedGroup={pickedGroup} sharedTime={sharedTime} freeCount={freeCount} />
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-2">
-          <DupBadge
-            dupEquivalent={dupEquivalent}
-            isFreshmanGuoan={meta.isFreshmanGuoan}
-          />
+          <DupBadge dupEquivalent={dupEquivalent} isFreshmanGuoan={meta.isFreshmanGuoan} />
           <OverCapBadge exceedsCap={meta.exceedsCap} />
           <MultiStatusBadge
             backedUpGroupCount={backedUpGroupCount}
@@ -1005,11 +923,9 @@ export const CourseRow = (props: CourseRowProps) => {
   const pickedGroup = visibleGroups.find((g) => selectedKeySet.has(g.offerKey));
   const isDirectSelected = isDirect && selectedKeySet.has(item.key);
 
-  const isGeneralAdded =
-    item.kind === "general" && selectedMoocSet.has(item.key);
+  const isGeneralAdded = item.kind === "general" && selectedMoocSet.has(item.key);
 
-  const alreadySelected =
-    pickedGroup !== undefined || isDirectSelected || isGeneralAdded;
+  const alreadySelected = pickedGroup !== undefined || isDirectSelected || isGeneralAdded;
 
   const meta: SharedRowMeta = {
     allowCross: allowCrossScope || activeTab === "retake",

@@ -18,15 +18,8 @@ import {
   SyncEnvelopeSchema,
 } from "@/services/syncSchema";
 
-import {
-  handleSyncRequest,
-  SYNC_RATE_LIMIT_WINDOW_SECONDS,
-} from "../worker/syncHandler";
-import type {
-  SyncKvStore,
-  SyncRateLimiter,
-  SyncRateLimiters,
-} from "../worker/syncHandler";
+import { handleSyncRequest, SYNC_RATE_LIMIT_WINDOW_SECONDS } from "../worker/syncHandler";
+import type { SyncKvStore, SyncRateLimiter, SyncRateLimiters } from "../worker/syncHandler";
 
 interface StoredEntry {
   value: string;
@@ -55,11 +48,7 @@ const createMockKv = () => {
 
       return await Promise.resolve(store.get(key)?.value ?? null);
     },
-    async put(
-      key: string,
-      value: string,
-      options?: { expirationTtl?: number }
-    ) {
+    async put(key: string, value: string, options?: { expirationTtl?: number }) {
       putCount += 1;
       store.set(key, { value, expirationTtl: options?.expirationTtl });
 
@@ -94,11 +83,7 @@ const createMockLimiters = (readByIp = 180, writeByKey = 15, writeByIp = 120) =>
     writeByIp: makeCounterLimiter(writeByIp),
   }) satisfies SyncRateLimiters;
 
-const putRequest = (
-  url: string,
-  body: BodyInit,
-  extraHeaders?: Record<string, string>
-) =>
+const putRequest = (url: string, body: BodyInit, extraHeaders?: Record<string, string>) =>
   new Request(url, {
     method: "PUT",
     headers: {
@@ -157,9 +142,7 @@ describe("cloud sync token helpers", () => {
     expect(extractSyncTokenFromHash(`#sync=${token1}`)).toBe(token1);
     expect(extractSyncTokenFromHash(`#sync=${token1}&tab=round1`)).toBe(token1);
     expect(extractSyncTokenFromHash("#sync=short")).toBeNull();
-    expect(
-      extractSyncTokenFromHash("#sync=../escape-attempt-12345")
-    ).toBeNull();
+    expect(extractSyncTokenFromHash("#sync=../escape-attempt-12345")).toBeNull();
     expect(extractSyncTokenFromHash("#other=1234567890123456")).toBeNull();
   });
 
@@ -167,9 +150,7 @@ describe("cloud sync token helpers", () => {
     const token1 = generateSyncToken();
     const shareText = buildSyncShareText(`${SAME_ORIGIN}/`, token1);
 
-    expect(buildSyncUrl(`${SAME_ORIGIN}/`, token1)).toBe(
-      `${SAME_ORIGIN}/#sync=${token1}`
-    );
+    expect(buildSyncUrl(`${SAME_ORIGIN}/`, token1)).toBe(`${SAME_ORIGIN}/#sync=${token1}`);
     expect(shareText.endsWith(`\n${SAME_ORIGIN}/#sync=${token1}`)).toBeTruthy();
   });
 });
@@ -190,11 +171,7 @@ describe("cloud sync Worker KV API", () => {
       limiters
     );
 
-    const postRes = await handleSyncRequest(
-      new Request(apiUrl, { method: "POST" }),
-      kv,
-      limiters
-    );
+    const postRes = await handleSyncRequest(new Request(apiUrl, { method: "POST" }), kv, limiters);
 
     expect(unknownRes.status).toBe(404);
     expect(badKeyRes.status).toBe(400);
@@ -254,11 +231,7 @@ describe("cloud sync Worker KV API", () => {
   it("returns 404 with security headers on missing GET", async () => {
     const { kv, limiters, apiUrl } = await setupSyncContext();
 
-    const missRes = await handleSyncRequest(
-      new Request(apiUrl, { method: "GET" }),
-      kv,
-      limiters
-    );
+    const missRes = await handleSyncRequest(new Request(apiUrl, { method: "GET" }), kv, limiters);
 
     expect(missRes.status).toBe(404);
     expect(missRes.headers.get("Cache-Control")).toBe("no-store");
@@ -266,31 +239,16 @@ describe("cloud sync Worker KV API", () => {
   });
 
   it("stores valid PUT snapshot with 400-day TTL and returns it verbatim on GET", async () => {
-    const { store, kv, counts, limiters, keyHash, apiUrl } =
-      await setupSyncContext();
+    const { store, kv, counts, limiters, keyHash, apiUrl } = await setupSyncContext();
 
-    const envV1 = buildSyncEnvelope(
-      createSyncSampleState(),
-      false,
-      1_700_000_000_100
-    );
+    const envV1 = buildSyncEnvelope(createSyncSampleState(), false, 1_700_000_000_100);
 
-    const put1 = await handleSyncRequest(
-      putRequest(apiUrl, JSON.stringify(envV1)),
-      kv,
-      limiters
-    );
+    const put1 = await handleSyncRequest(putRequest(apiUrl, JSON.stringify(envV1)), kv, limiters);
 
-    const get1 = await handleSyncRequest(
-      new Request(apiUrl, { method: "GET" }),
-      kv,
-      limiters
-    );
+    const get1 = await handleSyncRequest(new Request(apiUrl, { method: "GET" }), kv, limiters);
 
     expect(put1.status).toBe(200);
-    expect(store.get(`sync:v1:${keyHash}`)?.expirationTtl).toBe(
-      SYNC_TTL_SECONDS
-    );
+    expect(store.get(`sync:v1:${keyHash}`)?.expirationTtl).toBe(SYNC_TTL_SECONDS);
     expect(counts().putCount).toBe(1);
     expect(get1.status).toBe(200);
     await expect(get1.json()).resolves.toStrictEqual({
@@ -304,11 +262,7 @@ describe("cloud sync Worker KV API", () => {
     const state = createSyncSampleState();
     const envV1 = buildSyncEnvelope(state, false, 1_700_000_000_100);
 
-    await handleSyncRequest(
-      putRequest(apiUrl, JSON.stringify(envV1)),
-      kv,
-      limiters
-    );
+    await handleSyncRequest(putRequest(apiUrl, JSON.stringify(envV1)), kv, limiters);
 
     const envSame = buildSyncEnvelope(
       { ...state, req: { 学科开放选修课: 2, 专业方向选修课: 21 } },
@@ -338,11 +292,7 @@ describe("cloud sync Worker KV API", () => {
     const state = createSyncSampleState();
     const envV1 = buildSyncEnvelope(state, false, 1_700_000_000_100);
 
-    await handleSyncRequest(
-      putRequest(apiUrl, JSON.stringify(envV1)),
-      kv,
-      limiters
-    );
+    await handleSyncRequest(putRequest(apiUrl, JSON.stringify(envV1)), kv, limiters);
 
     const staleEnv = buildSyncEnvelope(
       { ...state, currentClass: "会计学251" },
@@ -383,11 +333,7 @@ describe("cloud sync Worker KV API", () => {
     const state = createSyncSampleState();
     const envV1 = buildSyncEnvelope(state, false, 1_700_000_000_100);
 
-    await handleSyncRequest(
-      putRequest(apiUrl, JSON.stringify(envV1)),
-      kv,
-      limiters
-    );
+    await handleSyncRequest(putRequest(apiUrl, JSON.stringify(envV1)), kv, limiters);
 
     const newerEnv = buildSyncEnvelope(
       { ...state, priorModuleCredits: { 专业方向选修课: 6 } },
@@ -403,11 +349,7 @@ describe("cloud sync Worker KV API", () => {
       limiters
     );
 
-    const get2 = await handleSyncRequest(
-      new Request(apiUrl, { method: "GET" }),
-      kv,
-      limiters
-    );
+    const get2 = await handleSyncRequest(new Request(apiUrl, { method: "GET" }), kv, limiters);
 
     const get2Json = SyncGetResponseSchema.parse(await get2.json());
 
@@ -422,9 +364,7 @@ describe("cloud sync Worker KV API", () => {
 
     const hugeBody = new ReadableStream({
       start(controller) {
-        controller.enqueue(
-          new TextEncoder().encode("x".repeat(SYNC_MAX_BYTES + 128))
-        );
+        controller.enqueue(new TextEncoder().encode("x".repeat(SYNC_MAX_BYTES + 128)));
         controller.close();
       },
     });
@@ -441,11 +381,7 @@ describe("cloud sync Worker KV API", () => {
       limiters
     );
 
-    const badJsonRes = await handleSyncRequest(
-      putRequest(apiUrl, "{bad-json"),
-      kv,
-      limiters
-    );
+    const badJsonRes = await handleSyncRequest(putRequest(apiUrl, "{bad-json"), kv, limiters);
 
     const badSchemaRes = await handleSyncRequest(
       putRequest(
@@ -471,11 +407,7 @@ describe("cloud sync Worker KV API", () => {
     const tightLimiters = createMockLimiters(2, 1, 2);
     const urlA = `${SAME_ORIGIN}/api/sync/${await hashSyncToken(generateSyncToken())}`;
 
-    const env = buildSyncEnvelope(
-      createDefaultState(),
-      false,
-      1_700_000_000_001
-    );
+    const env = buildSyncEnvelope(createDefaultState(), false, 1_700_000_000_001);
 
     const wA1 = await handleSyncRequest(
       putRequest(urlA, JSON.stringify(env), { "CF-Connecting-IP": "1.2.3.4" }),
@@ -493,9 +425,7 @@ describe("cloud sync Worker KV API", () => {
 
     expect(wA1.status).toBe(200);
     expect(wA2.status).toBe(429);
-    expect(wA2.headers.get("Retry-After")).toBe(
-      String(SYNC_RATE_LIMIT_WINDOW_SECONDS)
-    );
+    expect(wA2.headers.get("Retry-After")).toBe(String(SYNC_RATE_LIMIT_WINDOW_SECONDS));
     expect(counts()).toStrictEqual(countsAfterWA1);
   });
 
@@ -506,11 +436,7 @@ describe("cloud sync Worker KV API", () => {
     const urlB = `${SAME_ORIGIN}/api/sync/${await hashSyncToken(generateSyncToken())}`;
     const urlC = `${SAME_ORIGIN}/api/sync/${await hashSyncToken(generateSyncToken())}`;
 
-    const env = buildSyncEnvelope(
-      createDefaultState(),
-      false,
-      1_700_000_000_001
-    );
+    const env = buildSyncEnvelope(createDefaultState(), false, 1_700_000_000_001);
 
     await handleSyncRequest(
       putRequest(urlA, JSON.stringify(env), { "CF-Connecting-IP": "1.2.3.4" }),
@@ -532,9 +458,7 @@ describe("cloud sync Worker KV API", () => {
 
     expect(wB1.status).toBe(200);
     expect(wC1.status).toBe(429);
-    expect(wC1.headers.get("Retry-After")).toBe(
-      String(SYNC_RATE_LIMIT_WINDOW_SECONDS)
-    );
+    expect(wC1.headers.get("Retry-After")).toBe(String(SYNC_RATE_LIMIT_WINDOW_SECONDS));
   });
 
   it("enforces per-IP read rate limits with Retry-After before touching KV", async () => {
@@ -542,11 +466,7 @@ describe("cloud sync Worker KV API", () => {
     const tightLimiters = createMockLimiters(2, 1, 2);
     const urlA = `${SAME_ORIGIN}/api/sync/${await hashSyncToken(generateSyncToken())}`;
 
-    const env = buildSyncEnvelope(
-      createDefaultState(),
-      false,
-      1_700_000_000_001
-    );
+    const env = buildSyncEnvelope(createDefaultState(), false, 1_700_000_000_001);
 
     await handleSyncRequest(
       putRequest(urlA, JSON.stringify(env), { "CF-Connecting-IP": "1.2.3.4" }),
@@ -577,9 +497,7 @@ describe("cloud sync Worker KV API", () => {
     expect(r1.status).toBe(200);
     expect(r2.status).toBe(200);
     expect(r3.status).toBe(429);
-    expect(r3.headers.get("Retry-After")).toBe(
-      String(SYNC_RATE_LIMIT_WINDOW_SECONDS)
-    );
+    expect(r3.headers.get("Retry-After")).toBe(String(SYNC_RATE_LIMIT_WINDOW_SECONDS));
     expect(counts()).toStrictEqual(countsBeforeR3);
   });
 });

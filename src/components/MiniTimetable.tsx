@@ -14,15 +14,8 @@ import { rowOptionLabel } from "@/domain/classification";
 import { DAYS, MAX_BACKUPS_PER_COURSE } from "@/domain/constants";
 import { assignBlockStacks, formatPeriod } from "@/domain/courseMeta";
 import { fmtCredit } from "@/domain/format";
-import {
-  conflictWarnings,
-  crossCampusWarnings,
-  currentConflictKeys,
-} from "@/domain/risks";
-import {
-  buildSelectionSummary,
-  formatCourseCode,
-} from "@/domain/selectionSummary";
+import { conflictWarnings, crossCampusWarnings, currentConflictKeys } from "@/domain/risks";
+import { buildSelectionSummary, formatCourseCode } from "@/domain/selectionSummary";
 import type { SelfPickedEntry } from "@/domain/selectionSummary";
 import {
   findSessionConflicts,
@@ -118,9 +111,8 @@ const roundBadgeMeta = (item: SelfPickedEntry) => {
   }
 };
 
-const blockSlotKey = (
-  row: Pick<GridScheduleRow, "offerKey" | "weekday" | "start" | "end">
-) => `${row.offerKey}|${row.weekday}|${row.start}|${row.end}`;
+const blockSlotKey = (row: Pick<GridScheduleRow, "offerKey" | "weekday" | "start" | "end">) =>
+  `${row.offerKey}|${row.weekday}|${row.start}|${row.end}`;
 
 const resolveBlockClassName = (
   isCurrentConflict: boolean,
@@ -147,10 +139,7 @@ const resolveBlockClassName = (
   return "border-brand-border bg-brand-soft text-brand border hover:brightness-95";
 };
 
-const resolveSelfCardClassName = (
-  isPickingThis: boolean,
-  isRound2Card: boolean
-) => {
+const resolveSelfCardClassName = (isPickingThis: boolean, isRound2Card: boolean) => {
   if (isPickingThis) {
     return "bg-amber-50/75";
   }
@@ -162,10 +151,7 @@ const resolveSelfCardClassName = (
   return "";
 };
 
-const resolveBackupButtonClassName = (
-  isPickingThis: boolean,
-  backupCount: number
-) => {
+const resolveBackupButtonClassName = (isPickingThis: boolean, backupCount: number) => {
   if (isPickingThis) {
     return "bg-amber-600 text-white";
   }
@@ -177,11 +163,7 @@ const resolveBackupButtonClassName = (
   return "border-line bg-surface text-muted border hover:border-amber-400 hover:text-amber-800";
 };
 
-const resolveBackupButtonTitle = (
-  isPickingThis: boolean,
-  backupCount: number,
-  name: string
-) => {
+const resolveBackupButtonTitle = (isPickingThis: boolean, backupCount: number, name: string) => {
   if (isPickingThis) {
     return "结束挑选备选";
   }
@@ -202,20 +184,11 @@ const doesSessionCollideWithSelected = (
   previewTarget: { code: string; name: string; block: string }
 ) => {
   for (const r of allSelectedRows) {
-    if (
-      !r.weekday ||
-      !r.start ||
-      !r.end ||
-      excluded?.has(r.offerKey) === true
-    ) {
+    if (!r.weekday || !r.start || !r.end || excluded?.has(r.offerKey) === true) {
       continue;
     }
 
-    if (
-      !strictConflict &&
-      !lockedSet.has(r.offerKey) &&
-      isSameExclusiveCourse(r, previewTarget)
-    ) {
+    if (!strictConflict && !lockedSet.has(r.offerKey) && isSameExclusiveCourse(r, previewTarget)) {
       continue;
     }
 
@@ -255,9 +228,7 @@ const buildPreviewBlocks = (
     block: preview.block,
   };
 
-  const excluded = preview.excludeOfferKeys
-    ? new Set(preview.excludeOfferKeys)
-    : null;
+  const excluded = preview.excludeOfferKeys ? new Set(preview.excludeOfferKeys) : null;
 
   const strictConflict = preview.strictConflict === true;
 
@@ -331,9 +302,7 @@ interface TimetableAlertsProps {
   readonly overCredits: number;
   readonly conflicts: readonly string[];
   readonly cross: readonly string[];
-  readonly droppedAdmin: ReturnType<
-    typeof buildSelectionSummary
-  >["droppedAdmin"];
+  readonly droppedAdmin: ReturnType<typeof buildSelectionSummary>["droppedAdmin"];
 }
 
 const TimetableAlerts = ({
@@ -343,12 +312,7 @@ const TimetableAlerts = ({
   cross,
   droppedAdmin,
 }: TimetableAlertsProps) => {
-  if (
-    !overLimit &&
-    conflicts.length === 0 &&
-    cross.length === 0 &&
-    droppedAdmin.length === 0
-  ) {
+  if (!overLimit && conflicts.length === 0 && cross.length === 0 && droppedAdmin.length === 0) {
     return null;
   }
 
@@ -366,9 +330,7 @@ const TimetableAlerts = ({
       {overLimit ? (
         <div className="border-danger-border bg-danger-soft text-danger flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-          <span className="font-semibold">
-            超上限 {fmtCredit(overCredits)} 分（多余不计入）
-          </span>
+          <span className="font-semibold">超上限 {fmtCredit(overCredits)} 分（多余不计入）</span>
         </div>
       ) : null}
       {conflicts.length > 0 ? (
@@ -516,9 +478,7 @@ const TimetableGridCard = ({
           <div
             key={`mp-${period}`}
             className={`border-line bg-subtle/35 text-muted grid place-items-center border-r text-[10px] tabular-nums ${
-              sep
-                ? "border-b-line-strong/80 border-b-2"
-                : "border-b-line/60 border-b"
+              sep ? "border-b-line-strong/80 border-b-2" : "border-b-line/60 border-b"
             }`}
             style={{ gridColumn: 1, gridRow: period + 1 }}
           >
@@ -553,9 +513,7 @@ const TimetableGridCard = ({
               title={`点击筛选 ${DAYS[day]} 第${period}节课程`}
               onClick={() => {
                 onSelectSlotFilter(
-                  isExactClicked
-                    ? null
-                    : { weekday: day, start: period, end: period }
+                  isExactClicked ? null : { weekday: day, start: period, end: period }
                 );
               }}
               style={{ gridColumn: idx + 2, gridRow: period + 1 }}
@@ -574,21 +532,16 @@ const TimetableGridCard = ({
       {blocks.map((row) => {
         const isLocked = lockedSet.has(row.offerKey);
 
-        const isCurrentWeek =
-          inCurrentWeekByKey.get(blockSlotKey(row)) ?? false;
+        const isCurrentWeek = inCurrentWeekByKey.get(blockSlotKey(row)) ?? false;
 
-        const isCurrentConflict =
-          isCurrentWeek && conflictKeys.has(row.offerKey);
+        const isCurrentConflict = isCurrentWeek && conflictKeys.has(row.offerKey);
 
         const isAnyConflict = allConflictKeys.has(row.offerKey);
         const isOtherWeekConflict = !isCurrentConflict && isAnyConflict;
         const opt = rowOptionLabel(row);
         const label = opt ? `${row.name}·${opt}` : row.name;
 
-        const rawTotal =
-          row._stackTotal !== undefined && row._stackTotal > 0
-            ? row._stackTotal
-            : 1;
+        const rawTotal = row._stackTotal !== undefined && row._stackTotal > 0 ? row._stackTotal : 1;
 
         const total = Math.min(rawTotal, 4);
         const idx = Math.min(row._stack ?? 0, total - 1);
@@ -631,9 +584,7 @@ const TimetableGridCard = ({
               {label}
             </div>
             {row.end - row.start >= 1 && isCurrentWeek ? (
-              <div className="truncate text-[9px] opacity-80">
-                {row.teacher}
-              </div>
+              <div className="truncate text-[9px] opacity-80">{row.teacher}</div>
             ) : null}
           </button>
         );
@@ -652,9 +603,7 @@ const TimetableGridCard = ({
               : "border-brand bg-brand-soft/90 text-brand"
           }`}
         >
-          <span className="truncate">
-            {p.collides ? `撞 · ${p.name}` : p.name}
-          </span>
+          <span className="truncate">{p.collides ? `撞 · ${p.name}` : p.name}</span>
         </div>
       ))}
     </div>
@@ -720,14 +669,10 @@ const SelfPickedItemCard = ({
               <span className="text-muted font-normal">· {item.teacher}</span>
             </div>
           </div>
-          {codeStr !== "" ||
-          (item.dimensionLabel !== undefined && item.dimensionLabel !== "") ? (
+          {codeStr !== "" || (item.dimensionLabel !== undefined && item.dimensionLabel !== "") ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              {codeStr ? (
-                <CopyCodeChip code={codeStr} copyValue={item.code} />
-              ) : null}
-              {item.dimensionLabel !== undefined &&
-              item.dimensionLabel !== "" ? (
+              {codeStr ? <CopyCodeChip code={codeStr} copyValue={item.code} /> : null}
+              {item.dimensionLabel !== undefined && item.dimensionLabel !== "" ? (
                 <span className="bg-subtle text-muted inline-flex h-[18px] shrink-0 items-center rounded px-1.5 text-[10px] font-medium">
                   {item.dimensionLabel}
                 </span>
@@ -741,11 +686,7 @@ const SelfPickedItemCard = ({
             onClick={() => {
               onTogglePickBackup(item.primaryId);
             }}
-            title={resolveBackupButtonTitle(
-              isPickingThis,
-              backupCount,
-              item.name
-            )}
+            title={resolveBackupButtonTitle(isPickingThis, backupCount, item.name)}
             className={`inline-flex h-5 cursor-pointer items-center gap-0.5 rounded px-1.5 text-[10px] font-semibold transition ${resolveBackupButtonClassName(
               isPickingThis,
               backupCount
@@ -758,9 +699,7 @@ const SelfPickedItemCard = ({
                 <Plus className="h-2.5 w-2.5" />
                 <span>
                   备选
-                  {backupCount > 0
-                    ? ` ${backupCount}/${MAX_BACKUPS_PER_COURSE}`
-                    : ""}
+                  {backupCount > 0 ? ` ${backupCount}/${MAX_BACKUPS_PER_COURSE}` : ""}
                 </span>
               </>
             )}
@@ -792,8 +731,7 @@ const SelfPickedItemCard = ({
           {item.backups.map((b, idx) => {
             const bCodeStr = formatCourseCode(b.code, b.classCode);
 
-            const bOffer =
-              b.kind === "course" ? dataset.offerMap.get(b.key) : undefined;
+            const bOffer = b.kind === "course" ? dataset.offerMap.get(b.key) : undefined;
 
             const bSessions = bOffer
               ? bOffer.rows.map((r) => ({
@@ -834,8 +772,7 @@ const SelfPickedItemCard = ({
                       name: b.option ? `${b.name} · ${b.option}` : b.name,
                       teacher: b.teacher,
                       sessions: bSessions,
-                      excludeOfferKeys:
-                        item.kind === "course" ? [item.key] : undefined,
+                      excludeOfferKeys: item.kind === "course" ? [item.key] : undefined,
                       strictConflict: true,
                     });
                   }
@@ -864,19 +801,13 @@ const SelfPickedItemCard = ({
                     <span className="text-muted"> · {b.teacher}</span>
                   </span>
                   {bConflicts.length > 0 ? (
-                    <QuickTip
-                      content={`与其他已选课冲突：${bConflicts.join("、")}`}
-                    >
-                      <span className="text-danger shrink-0 text-[10px] font-semibold">
-                        撞课
-                      </span>
+                    <QuickTip content={`与其他已选课冲突：${bConflicts.join("、")}`}>
+                      <span className="text-danger shrink-0 text-[10px] font-semibold">撞课</span>
                     </QuickTip>
                   ) : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  {bCodeStr ? (
-                    <CopyCodeChip code={bCodeStr} copyValue={b.code} />
-                  ) : null}
+                  {bCodeStr ? <CopyCodeChip code={bCodeStr} copyValue={b.code} /> : null}
                   <QuickTip content={`移除备选《${b.name}》`}>
                     <button
                       type="button"
@@ -906,12 +837,8 @@ interface SelectionListPanelProps {
   readonly dataset: IndexedDataset;
   readonly allSelectedRows: readonly IndexedScheduleRow[];
   readonly selfPicked: ReturnType<typeof buildSelectionSummary>["selfPicked"];
-  readonly swappedAdmin: ReturnType<
-    typeof buildSelectionSummary
-  >["swappedAdmin"];
-  readonly droppedAdmin: ReturnType<
-    typeof buildSelectionSummary
-  >["droppedAdmin"];
+  readonly swappedAdmin: ReturnType<typeof buildSelectionSummary>["swappedAdmin"];
+  readonly droppedAdmin: ReturnType<typeof buildSelectionSummary>["droppedAdmin"];
   readonly selfPickedCredits: number;
   readonly historyLength: number;
   readonly backupTargetPrimary: string | null;
@@ -950,9 +877,7 @@ const SelectionListPanel = ({
   if (selfPicked.length > 0) {
     selfPickedContent = (
       <div>
-        {hasAdminChanges ? (
-          <div className="border-line/60 mx-3 border-t" />
-        ) : null}
+        {hasAdminChanges ? <div className="border-line/60 mx-3 border-t" /> : null}
         <div className="divide-line/45 divide-y">
           {selfPicked.map((item) => (
             <SelfPickedItemCard
@@ -973,18 +898,14 @@ const SelectionListPanel = ({
     );
   } else if (!hasAdminChanges) {
     selfPickedContent = (
-      <div className="text-muted px-3 py-5 text-center text-xs">
-        尚未自选课程
-      </div>
+      <div className="text-muted px-3 py-5 text-center text-xs">尚未自选课程</div>
     );
   }
 
   return (
     <div className="border-line bg-surface flex min-h-[120px] flex-1 flex-col overflow-hidden rounded-xl border shadow-2xs">
       <div className="border-line bg-subtle/70 flex items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px]">
-        <span className="text-ink font-semibold">
-          {hasAdminChanges ? "选课清单" : "本次自选"}
-        </span>
+        <span className="text-ink font-semibold">{hasAdminChanges ? "选课清单" : "本次自选"}</span>
         <div className="flex items-center gap-2">
           {hasAdminChanges ? (
             <span className="text-muted font-semibold tabular-nums">
@@ -999,9 +920,7 @@ const SelectionListPanel = ({
               {swappedAdmin.length > 0 ? (
                 <>
                   换班 <span className="text-ink">{swappedAdmin.length}</span>
-                  {selfPicked.length > 0 ? (
-                    <span className="text-line-strong mx-1">·</span>
-                  ) : null}
+                  {selfPicked.length > 0 ? <span className="text-line-strong mx-1">·</span> : null}
                 </>
               ) : null}
               {selfPicked.length > 0 ? (
@@ -1017,9 +936,7 @@ const SelectionListPanel = ({
           )}
           <QuickTip
             content={
-              historyLength > 0
-                ? "撤销上一步 (⌘Z / Ctrl+Z)"
-                : "暂无可撤销操作 (⌘Z / Ctrl+Z)"
+              historyLength > 0 ? "撤销上一步 (⌘Z / Ctrl+Z)" : "暂无可撤销操作 (⌘Z / Ctrl+Z)"
             }
           >
             <span className="inline-flex">
@@ -1058,9 +975,7 @@ const SelectionListPanel = ({
                     <span className="bg-warn-soft text-warn inline-flex h-[18px] shrink-0 items-center justify-center rounded px-1 text-[10px] font-bold">
                       未补
                     </span>
-                    <span className="text-ink truncate font-semibold">
-                      {item.name}
-                    </span>
+                    <span className="text-ink truncate font-semibold">{item.name}</span>
                   </div>
                   <div className="text-muted mt-0.5 truncate text-[11px]">
                     原：{item.teacher} · {item.time}
@@ -1082,23 +997,16 @@ const SelectionListPanel = ({
 
         {swappedAdmin.length > 0 ? (
           <div className="divide-line/45 divide-y">
-            {droppedAdmin.length > 0 ? (
-              <div className="border-line/60 mx-3 border-t" />
-            ) : null}
+            {droppedAdmin.length > 0 ? <div className="border-line/60 mx-3 border-t" /> : null}
             {swappedAdmin.map((item) => {
-              const oldCodeStr = formatCourseCode(
-                item.oldCode,
-                item.oldClassCode
-              );
+              const oldCodeStr = formatCourseCode(item.oldCode, item.oldClassCode);
 
               const newCodeStr = formatCourseCode(item.code, item.classCode);
 
               return (
                 <div key={`swap-${item.key}`} className="px-3 py-2 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-ink truncate font-semibold">
-                      {item.name}
-                    </span>
+                    <span className="text-ink truncate font-semibold">{item.name}</span>
                     <div className="flex shrink-0 items-center gap-2">
                       <span className="text-muted text-[11px] tabular-nums">
                         {fmtCredit(item.credit)}分
@@ -1139,14 +1047,9 @@ const SelectionListPanel = ({
                       </span>
                       <span className="text-ink min-w-0 flex-1 truncate">
                         <span className="font-semibold">{item.teacher}</span>
-                        <span className="text-brand font-medium tabular-nums">
-                          {" "}
-                          · {item.time}
-                        </span>
+                        <span className="text-brand font-medium tabular-nums"> · {item.time}</span>
                       </span>
-                      {newCodeStr ? (
-                        <CopyCodeChip code={newCodeStr} copyValue={item.code} />
-                      ) : null}
+                      {newCodeStr ? <CopyCodeChip code={newCodeStr} copyValue={item.code} /> : null}
                     </div>
                   </div>
                 </div>
@@ -1180,50 +1083,33 @@ export const MiniTimetable = ({
 }: MiniTimetableProps) => {
   const [shareOpen, setShareOpen] = useState(false);
 
-  const lockedSet = useMemo(
-    () => new Set(state.lockedKeys),
-    [state.lockedKeys]
-  );
+  const lockedSet = useMemo(() => new Set(state.lockedKeys), [state.lockedKeys]);
 
-  const allSelectedRows = useMemo(
-    () => selectedRows(dataset, state),
-    [dataset, state]
-  );
+  const allSelectedRows = useMemo(() => selectedRows(dataset, state), [dataset, state]);
 
   const currentWeekRows = useMemo(
     () => allSelectedRows.filter((r) => weekOK(r, state.week)),
     [allSelectedRows, state.week]
   );
 
-  const conflictKeys = useMemo(
-    () => currentConflictKeys(currentWeekRows),
-    [currentWeekRows]
-  );
+  const conflictKeys = useMemo(() => currentConflictKeys(currentWeekRows), [currentWeekRows]);
 
-  const allConflictKeys = useMemo(
-    () => currentConflictKeys(allSelectedRows),
-    [allSelectedRows]
-  );
+  const allConflictKeys = useMemo(() => currentConflictKeys(allSelectedRows), [allSelectedRows]);
 
   const conflicts = useMemo(
     () => conflictWarnings(allSelectedRows, state.week),
     [allSelectedRows, state.week]
   );
 
-  const cross = useMemo(
-    () => crossCampusWarnings(allSelectedRows),
-    [allSelectedRows]
-  );
+  const cross = useMemo(() => crossCampusWarnings(allSelectedRows), [allSelectedRows]);
 
   const hasSat = useMemo(
-    () =>
-      allSelectedRows.some((r) => r.weekday === 6 && r.start > 0 && r.end > 0),
+    () => allSelectedRows.some((r) => r.weekday === 6 && r.start > 0 && r.end > 0),
     [allSelectedRows]
   );
 
   const hasSun = useMemo(
-    () =>
-      allSelectedRows.some((r) => r.weekday === 7 && r.start > 0 && r.end > 0),
+    () => allSelectedRows.some((r) => r.weekday === 7 && r.start > 0 && r.end > 0),
     [allSelectedRows]
   );
 
@@ -1251,11 +1137,7 @@ export const MiniTimetable = ({
     const labels = new Set<string>();
 
     for (const s of preview.sessions) {
-      if (
-        (s.weekday === 6 || s.weekday === 7) &&
-        !weekdaySet.has(s.weekday) &&
-        s.period !== ""
-      ) {
+      if ((s.weekday === 6 || s.weekday === 7) && !weekdaySet.has(s.weekday) && s.period !== "") {
         labels.add(s.period);
       }
     }

@@ -167,9 +167,7 @@ const SetupClassTab = ({
               }`}
             >
               <div className="truncate font-medium">{cls.name}</div>
-              <div className="text-muted text-[11px] tabular-nums">
-                {cls.count} 条
-              </div>
+              <div className="text-muted text-[11px] tabular-nums">{cls.count} 条</div>
             </button>
           ))}
         </div>
@@ -206,9 +204,7 @@ const SetupClassTab = ({
                 }}
                 className="border-line bg-surface hover:border-brand hover:bg-subtle flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs"
               >
-                <span className="text-ink truncate font-medium">
-                  {group.major}
-                </span>
+                <span className="text-ink truncate font-medium">{group.major}</span>
                 <span className="text-muted shrink-0 text-[11px] tabular-nums">
                   {group.classes.length} 班
                 </span>
@@ -221,8 +217,7 @@ const SetupClassTab = ({
     {pendingClass !== null && pendingClass !== "" ? (
       <div className="border-warn-border bg-warn-soft flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5 text-xs">
         <span className="text-warn">
-          切换至{" "}
-          <strong className="text-ink font-semibold">{pendingClass}</strong>{" "}
+          切换至 <strong className="text-ink font-semibold">{pendingClass}</strong>{" "}
           将覆盖当前课表，确认？
         </span>
         <div className="flex items-center gap-1.5">
@@ -302,10 +297,7 @@ const SetupDataTab = ({
         onSetDragging(true);
       }}
       onDragLeave={(e) => {
-        if (
-          !(e.relatedTarget instanceof Node) ||
-          !e.currentTarget.contains(e.relatedTarget)
-        ) {
+        if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) {
           onSetDragging(false);
         }
       }}
@@ -327,9 +319,7 @@ const SetupDataTab = ({
       <span className="text-ink block font-semibold">
         {busyAction === "file" ? "解析中..." : "拖拽或选择新的课表文件"}
       </span>
-      <span className="text-muted block font-mono text-[11px]">
-        .xls / .xlsx / .csv / .json
-      </span>
+      <span className="text-muted block font-mono text-[11px]">.xls / .xlsx / .csv / .json</span>
       <span className="bg-brand inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-white shadow-2xs">
         <Upload className="h-3.5 w-3.5" />
         选择文件
@@ -344,9 +334,7 @@ const SetupDataTab = ({
 
     <div className="border-line bg-subtle/60 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2.5">
       <div className="flex items-center gap-2">
-        <Badge variant="brand">
-          {SOURCE_LABEL[dataset.meta.source] || dataset.meta.source}
-        </Badge>
+        <Badge variant="brand">{SOURCE_LABEL[dataset.meta.source] || dataset.meta.source}</Badge>
         <span className="text-muted tabular-nums">
           {dataset.schedule.length} 条排课 · {dataset.classes.length} 班
         </span>
@@ -369,9 +357,7 @@ const SetupDataTab = ({
             }}
           >
             <CloudDownload className="h-3.5 w-3.5" />
-            {busyAction === "remote"
-              ? "加载中..."
-              : `${SEMESTER_CONFIG.term}预排表`}
+            {busyAction === "remote" ? "加载中..." : `${SEMESTER_CONFIG.term}预排表`}
           </Button>
         ) : null}
 
@@ -518,13 +504,10 @@ export const SetupDialog = ({
   const filteredMajors = useMemo(() => {
     const q = query.trim().toLowerCase();
 
-    return q
-      ? majorGroups.filter((g) => g.major.toLowerCase().includes(q))
-      : majorGroups;
+    return q ? majorGroups.filter((g) => g.major.toLowerCase().includes(q)) : majorGroups;
   }, [majorGroups, query]);
 
-  const activeMajorGroup =
-    majorGroups.find((g) => g.major === selectedMajor) ?? null;
+  const activeMajorGroup = majorGroups.find((g) => g.major === selectedMajor) ?? null;
 
   const handlePickClass = (name: string) => {
     if (hasSelectedCourses && currentClass && name !== currentClass) {
@@ -608,9 +591,7 @@ export const SetupDialog = ({
               setConfirmClear(false);
             }}
             className={`cursor-pointer rounded-md px-3 py-1 font-medium transition ${
-              tab === "class"
-                ? "bg-surface text-ink shadow-2xs"
-                : "text-muted hover:text-ink"
+              tab === "class" ? "bg-surface text-ink shadow-2xs" : "text-muted hover:text-ink"
             }`}
           >
             切换年级/班级
@@ -623,9 +604,7 @@ export const SetupDialog = ({
               setConfirmClear(false);
             }}
             className={`cursor-pointer rounded-md px-3 py-1 font-medium transition ${
-              tab === "data"
-                ? "bg-surface text-ink shadow-2xs"
-                : "text-muted hover:text-ink"
+              tab === "data" ? "bg-surface text-ink shadow-2xs" : "text-muted hover:text-ink"
             }`}
           >
             课表文件

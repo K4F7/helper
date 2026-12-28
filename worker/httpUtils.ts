@@ -37,9 +37,7 @@ export const jsonResponse = (
     headers: extraHeaders ? { ...JSON_HEADERS, ...extraHeaders } : JSON_HEADERS,
   });
 
-export const rateLimitedResponse = (
-  retryAfterSeconds = RATE_LIMIT_WINDOW_SECONDS
-) =>
+export const rateLimitedResponse = (retryAfterSeconds = RATE_LIMIT_WINDOW_SECONDS) =>
   jsonResponse({ ok: false, error: "rate_limited" }, 429, {
     "Retry-After": String(retryAfterSeconds),
   });

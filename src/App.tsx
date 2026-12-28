@@ -1,18 +1,8 @@
 import { Monitor } from "lucide-react";
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Toaster } from "sonner";
 
-import type {
-  SlotFilter,
-  TimetablePreview,
-} from "@/components/catalog/catalogHelpers";
+import type { SlotFilter, TimetablePreview } from "@/components/catalog/catalogHelpers";
 import { CourseCatalog } from "@/components/CourseCatalog";
 import type { DetailDrawerState } from "@/components/DetailSheet";
 import { MiniTimetable } from "@/components/MiniTimetable";
@@ -22,16 +12,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import type { WorkflowTab } from "@/domain/candidates";
 import { getCohortPolicy } from "@/domain/cohortPolicy";
 import type { CohortPolicy } from "@/domain/cohortPolicy";
-import {
-  backupPrimaryId,
-  keysForClass,
-  parseBackupPrimaryId,
-} from "@/domain/selector";
-import type {
-  IndexedDataset,
-  PriorProgressPatch,
-  UserState,
-} from "@/domain/types";
+import { backupPrimaryId, keysForClass, parseBackupPrimaryId } from "@/domain/selector";
+import type { IndexedDataset, PriorProgressPatch, UserState } from "@/domain/types";
 import {
   checkCourseQuickRevert,
   noteCourseSelection,
@@ -55,20 +37,14 @@ const LazySetupDialog = lazy(async () => {
 });
 
 const clampTabForCohort = (tab: WorkflowTab, policy: CohortPolicy) => {
-  if (
-    (tab === "round2" && !policy.allowRound2) ||
-    (tab === "online" && !policy.allowOnline)
-  ) {
+  if ((tab === "round2" && !policy.allowRound2) || (tab === "online" && !policy.allowOnline)) {
     return policy.defaultTab;
   }
 
   return tab;
 };
 
-const computeHasSelectedCourses = (
-  dataset: IndexedDataset,
-  state: UserState
-) => {
+const computeHasSelectedCourses = (dataset: IndexedDataset, state: UserState) => {
   if (state.selectedMooc.length > 0) {
     return true;
   }
@@ -76,8 +52,7 @@ const computeHasSelectedCourses = (
   const presetSet = new Set(keysForClass(dataset, state.currentClass));
 
   return (
-    state.selectedKeys.some((k) => !presetSet.has(k)) ||
-    state.lockedKeys.length !== presetSet.size
+    state.selectedKeys.some((k) => !presetSet.has(k)) || state.lockedKeys.length !== presetSet.size
   );
 };
 
@@ -91,12 +66,8 @@ const MobileGateNotice = ({ onBypass }: MobileGateNoticeProps) => (
       <Monitor className="h-6 w-6" />
     </div>
     <div className="space-y-1.5">
-      <h1 className="text-ink text-base font-semibold">
-        本工具仅推荐在电脑打开
-      </h1>
-      <p className="text-muted text-xs">
-        请使用电脑浏览器访问以获得完整排课体验
-      </p>
+      <h1 className="text-ink text-base font-semibold">本工具仅推荐在电脑打开</h1>
+      <p className="text-muted text-xs">请使用电脑浏览器访问以获得完整排课体验</p>
     </div>
     <button
       type="button"
@@ -142,11 +113,7 @@ interface AppWorkspaceProps {
   onSelectSlotFilter: (slot: SlotFilter | null) => void;
   onSetIncludeOverflow: (enabled: boolean) => void;
   onSetPriorProgress: (patch: PriorProgressPatch) => void;
-  onSelectKey: (
-    offerKey: string,
-    rowId?: string | number,
-    allowCrossScope?: boolean
-  ) => void;
+  onSelectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
   onAddKey: (offerKey: string, allowCrossScope?: boolean) => void;
   onRemoveKey: (offerKey: string) => void;
   onAddMooc: (gid: string) => void;
@@ -554,19 +521,13 @@ const useAppController = () => {
   const cohortPolicy = getCohortPolicy(state.currentClass);
   const [prevClass, setPrevClass] = useState(state.currentClass);
 
-  const [activeTab, setActiveTab] = useState<WorkflowTab>(
-    () => cohortPolicy.defaultTab
-  );
+  const [activeTab, setActiveTab] = useState<WorkflowTab>(() => cohortPolicy.defaultTab);
 
   const [slotFilter, setSlotFilter] = useState<SlotFilter | null>(null);
 
-  const [hoveredPreview, setHoveredPreview] = useState<TimetablePreview | null>(
-    null
-  );
+  const [hoveredPreview, setHoveredPreview] = useState<TimetablePreview | null>(null);
 
-  const [backupTargetPrimary, setBackupTargetPrimary] = useState<string | null>(
-    null
-  );
+  const [backupTargetPrimary, setBackupTargetPrimary] = useState<string | null>(null);
 
   const [drawer, setDrawer] = useState<DetailDrawerState>({ kind: "closed" });
   const [setupOpen, setSetupOpen] = useState(false);
@@ -604,21 +565,13 @@ const useAppController = () => {
     }
 
     const valid =
-      state.selectedKeys.some(
-        (k) => backupPrimaryId("course", k) === backupTargetPrimary
-      ) ||
-      state.selectedMooc.some(
-        (g) => backupPrimaryId("general", g) === backupTargetPrimary
-      );
+      state.selectedKeys.some((k) => backupPrimaryId("course", k) === backupTargetPrimary) ||
+      state.selectedMooc.some((g) => backupPrimaryId("general", g) === backupTargetPrimary);
 
     return valid ? backupTargetPrimary : null;
   })();
 
-  if (
-    backupTargetPrimary !== null &&
-    backupTargetPrimary !== "" &&
-    activeBackupPrimary === null
-  ) {
+  if (backupTargetPrimary !== null && backupTargetPrimary !== "" && activeBackupPrimary === null) {
     setBackupTargetPrimary(null);
   }
 
@@ -681,16 +634,13 @@ const useAppController = () => {
     [cohortPolicy]
   );
 
-  const handleCatalogSlotFilterChange = useCallback(
-    (slot: SlotFilter | null) => {
-      setSlotFilter(slot);
+  const handleCatalogSlotFilterChange = useCallback((slot: SlotFilter | null) => {
+    setSlotFilter(slot);
 
-      if (slot) {
-        trackFeatureUsed("slot_filter", { source: "catalog" });
-      }
-    },
-    []
-  );
+    if (slot) {
+      trackFeatureUsed("slot_filter", { source: "catalog" });
+    }
+  }, []);
 
   const handleTabChange = useCallback(
     (nextTab: WorkflowTab) => {
@@ -745,9 +695,7 @@ const useAppController = () => {
   });
 
   const effectiveSlotFilter =
-    effectiveActiveTab !== "online" && effectiveActiveTab !== "locked"
-      ? slotFilter
-      : null;
+    effectiveActiveTab !== "online" && effectiveActiveTab !== "locked" ? slotFilter : null;
 
   return {
     dataset,

@@ -79,9 +79,7 @@ interface MutableSelfPickedEntry extends SelectionEntry {
 }
 
 const offeringTimeLabel = (offer: CourseOffering) =>
-  [...new Set(offer.rows.map((r) => formatPeriod(r)))]
-    .filter(Boolean)
-    .join(" / ") || "线上";
+  [...new Set(offer.rows.map((r) => formatPeriod(r)))].filter(Boolean).join(" / ") || "线上";
 
 const offeringPlaceLabel = (offer: CourseOffering) => {
   const places = new Set<string>();
@@ -189,18 +187,11 @@ const classifySelfPickedRound = (
 ) => {
   const isFreshman = cohortPolicy.kind === "regular_freshman";
 
-  if (
-    isFreshman &&
-    inActiveClassScope &&
-    isFreshmanNationalSecurityCode(offering.code)
-  ) {
+  if (isFreshman && inActiveClassScope && isFreshmanNationalSecurityCode(offering.code)) {
     return { roundTag: "大一" as const, roundOrder: 0, isCrossScope: false };
   }
 
-  if (
-    offering.rows.length > 0 &&
-    offering.rows.every((r) => isMinorCourseRow(r))
-  ) {
+  if (offering.rows.length > 0 && offering.rows.every((r) => isMinorCourseRow(r))) {
     return { roundTag: "辅修" as const, roundOrder: 1, isCrossScope: false };
   }
 
@@ -270,12 +261,7 @@ const buildCourseSelfPickedEntry = (
 ) => {
   const primaryId = backupPrimaryId("course", o.offerKey);
 
-  const inActiveClassScope = offerAllowedForActiveClass(
-    dataset,
-    o,
-    state,
-    EMPTY_FILTERS
-  );
+  const inActiveClassScope = offerAllowedForActiveClass(dataset, o, state, EMPTY_FILTERS);
 
   const { roundTag, roundOrder, isCrossScope } = classifySelfPickedRound(
     o,
@@ -293,13 +279,7 @@ const buildCourseSelfPickedEntry = (
     primaryId,
     roundTag,
     roundOrder,
-    backups: resolveBackups(
-      dataset,
-      generalByGid,
-      state.backups[primaryId],
-      state,
-      unlockedIds
-    ),
+    backups: resolveBackups(dataset, generalByGid, state.backups[primaryId], state, unlockedIds),
   };
 
   if (dimensionLabel) {
@@ -317,17 +297,11 @@ const buildCourseSelfPickedEntry = (
   return entry;
 };
 
-export const buildSelectionSummary = (
-  dataset: IndexedDataset,
-  state: UserState
-) => {
+export const buildSelectionSummary = (dataset: IndexedDataset, state: UserState) => {
   const lockedSet = new Set(state.lockedKeys);
   const unlockedIds = unlockedAdminCourseIds(dataset, state);
 
-  const { presetKeySet, presetById } = buildPresetMaps(
-    dataset,
-    state.currentClass
-  );
+  const { presetKeySet, presetById } = buildPresetMaps(dataset, state.currentClass);
 
   const generalByGid = new Map<string, GeneralCourse>();
 
@@ -407,20 +381,13 @@ export const buildSelectionSummary = (
       roundTag: "网课",
       roundOrder: 3,
       dimensionLabel: dimLabel,
-      backups: resolveBackups(
-        dataset,
-        generalByGid,
-        state.backups[primaryId],
-        state,
-        unlockedIds
-      ),
+      backups: resolveBackups(dataset, generalByGid, state.backups[primaryId], state, unlockedIds),
     });
   }
 
   const sortedSelfPicked = [...selfPicked].sort(
     (a, b) =>
-      (a.roundOrder ?? 9) - (b.roundOrder ?? 9) ||
-      a.name.localeCompare(b.name, "zh-Hans-CN")
+      (a.roundOrder ?? 9) - (b.roundOrder ?? 9) || a.name.localeCompare(b.name, "zh-Hans-CN")
   );
 
   for (const [id, presetOffer] of presetById) {

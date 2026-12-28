@@ -62,10 +62,7 @@ export const generateSyncToken = () => {
     binary += String.fromCodePoint(b);
   }
 
-  return btoa(binary)
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(TRAILING_EQUALS_RE, "");
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(TRAILING_EQUALS_RE, "");
 };
 
 export const hashSyncToken = async (token: string) => {
@@ -98,11 +95,7 @@ export const consumeSyncTokenFromLocationHash = () => {
   }
 
   try {
-    window.history.replaceState(
-      null,
-      "",
-      window.location.pathname + window.location.search
-    );
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
   } catch {
     return token;
   }
@@ -196,9 +189,7 @@ export const readStoredSyncMeta = () => {
       return null;
     }
 
-    const lastSyncedParsed = FiniteNumberSchema.safeParse(
-      parsed.data.lastSyncedAt
-    );
+    const lastSyncedParsed = FiniteNumberSchema.safeParse(parsed.data.lastSyncedAt);
 
     const lastSyncedAt =
       lastSyncedParsed.success && Number.isFinite(lastSyncedParsed.data)
@@ -268,8 +259,7 @@ export type PushResult =
 const parseRetryAfterMs = (header: string | null) => {
   const sec = Number(header);
 
-  const clamped =
-    Number.isFinite(sec) && sec > 0 ? Math.max(5, Math.min(120, sec)) : 30;
+  const clamped = Number.isFinite(sec) && sec > 0 ? Math.max(5, Math.min(120, sec)) : 30;
 
   return clamped * 1000;
 };
@@ -349,9 +339,7 @@ export const putRemoteRecord = async (
     if (res.status === 409) {
       const body = RecordEnvelopeBodySchema.safeParse(await res.json());
 
-      const parsed = body.success
-        ? SyncEnvelopeSchema.safeParse(body.data.record)
-        : null;
+      const parsed = body.success ? SyncEnvelopeSchema.safeParse(body.data.record) : null;
 
       if (parsed !== null && parsed.success) {
         return { kind: "conflict", record: parsed.data } satisfies PushResult;

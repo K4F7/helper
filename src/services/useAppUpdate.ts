@@ -21,11 +21,7 @@ export const isNewerRemoteVersion = (
 
   const remote = payload.version;
 
-  return (
-    remote !== undefined &&
-    remote.trim().length > 0 &&
-    remote !== currentVersion
-  );
+  return remote !== undefined && remote.trim().length > 0 && remote !== currentVersion;
 };
 
 const fetchRemoteVersion = async (signal: AbortSignal) => {
@@ -43,10 +39,7 @@ const fetchRemoteVersion = async (signal: AbortSignal) => {
   return parsed.success ? parsed.data : null;
 };
 
-const startVersionPolling = (
-  currentVersion: string,
-  onUpdateDetected: () => void
-) => {
+const startVersionPolling = (currentVersion: string, onUpdateDetected: () => void) => {
   let cancelled = false;
   let detected = false;
   let lastCheckedAt = 0;

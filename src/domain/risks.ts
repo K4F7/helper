@@ -42,13 +42,8 @@ const formatWeeksLabel = (weeks: readonly number[]) => {
   return `第 ${compactPeriods(nums)} 周`;
 };
 
-export const conflictWarnings = (
-  rows: readonly ScheduleRow[],
-  currentWeek?: number
-) => {
-  const timed = rows.filter(
-    (r) => r.weekday >= 1 && r.weekday <= 7 && r.start > 0 && r.end > 0
-  );
+export const conflictWarnings = (rows: readonly ScheduleRow[], currentWeek?: number) => {
+  const timed = rows.filter((r) => r.weekday >= 1 && r.weekday <= 7 && r.start > 0 && r.end > 0);
 
   const groups = new Map<
     string,
@@ -129,9 +124,7 @@ export const conflictWarnings = (
 };
 
 export const currentConflictKeys = (rows: readonly ScheduleRow[]) => {
-  const timed = rows.filter(
-    (r) => r.weekday >= 1 && r.weekday <= 7 && r.start > 0 && r.end > 0
-  );
+  const timed = rows.filter((r) => r.weekday >= 1 && r.weekday <= 7 && r.start > 0 && r.end > 0);
 
   const keys = new Set<string>();
 

@@ -70,8 +70,7 @@ export const createDefaultState = () => {
   } satisfies UserState;
 };
 
-export const backupPrimaryId = (kind: "course" | "general", key: string) =>
-  `${kind}:${key}`;
+export const backupPrimaryId = (kind: "course" | "general", key: string) => `${kind}:${key}`;
 
 export const parseBackupPrimaryId = (primaryId: string) => {
   if (primaryId.startsWith("course:")) {
@@ -89,9 +88,7 @@ export const parseBackupPrimaryId = (primaryId: string) => {
   return null;
 };
 
-export const cloneBackups = (
-  backups: Readonly<Record<string, readonly BackupTarget[]>>
-) => {
+export const cloneBackups = (backups: Readonly<Record<string, readonly BackupTarget[]>>) => {
   const out: Record<string, BackupTarget[]> = {};
 
   for (const [k, list] of Object.entries(backups)) {

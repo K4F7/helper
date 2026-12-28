@@ -1,17 +1,11 @@
 import { isMinorCourseRow, isPeRow, rowOptionLabel } from "./classification";
 import { DAYS } from "./constants";
 import { uniq } from "./format";
-import type {
-  GridScheduleRow,
-  IndexedScheduleRow,
-  ScheduleRow,
-  SessionPart,
-} from "./types";
+import type { GridScheduleRow, IndexedScheduleRow, ScheduleRow, SessionPart } from "./types";
 
 const ZH_COLLATOR = new Intl.Collator("zh-Hans-CN");
 
-const PERIOD_RE =
-  /(?<day>[一二三四五六日])\[(?<start>\d+)(?:-(?<end>\d+))?节?\]/u;
+const PERIOD_RE = /(?<day>[一二三四五六日])\[(?<start>\d+)(?:-(?<end>\d+))?节?\]/u;
 
 const sessionPartsCache = new WeakMap<ScheduleRow, SessionPart>();
 
@@ -39,21 +33,12 @@ export const isAmbiguousSameCourseGroup = (rows: readonly ScheduleRow[]) =>
   uniq(rows.map(teachingClassKey)).length > 1;
 
 export const formatPeriod = (
-  row: Pick<ScheduleRow, "periodRaw" | "weekday"> &
-    Partial<Pick<ScheduleRow, "start" | "end">>
+  row: Pick<ScheduleRow, "periodRaw" | "weekday"> & Partial<Pick<ScheduleRow, "start" | "end">>
 ) => {
   const day = DAYS[row.weekday] || "";
 
-  if (
-    day &&
-    row.start !== undefined &&
-    row.start > 0 &&
-    row.end !== undefined &&
-    row.end > 0
-  ) {
-    return row.start === row.end
-      ? `${day} 第${row.start}节`
-      : `${day} 第${row.start}-${row.end}节`;
+  if (day && row.start !== undefined && row.start > 0 && row.end !== undefined && row.end > 0) {
+    return row.start === row.end ? `${day} 第${row.start}节` : `${day} 第${row.start}-${row.end}节`;
   }
 
   const raw = row.periodRaw.trim();
@@ -67,9 +52,7 @@ export const formatPeriod = (
   if (match?.groups) {
     const { day: d, start: s, end: e } = match.groups;
 
-    return e !== undefined && e !== "" && e !== s
-      ? `周${d} 第${s}-${e}节`
-      : `周${d} 第${s}节`;
+    return e !== undefined && e !== "" && e !== s ? `周${d} 第${s}-${e}节` : `周${d} 第${s}节`;
   }
 
   return day ? `${day} ${raw}` : raw;
@@ -114,12 +97,7 @@ export const compactRows = (rows: readonly IndexedScheduleRow[]) => {
   const map = new Map<string, IndexedScheduleRow>();
 
   for (const row of rows) {
-    map.set(
-      [row.weekday, row.periodRaw, row.weeksRaw, row.campus, row.place].join(
-        "|"
-      ),
-      row
-    );
+    map.set([row.weekday, row.periodRaw, row.weeksRaw, row.campus, row.place].join("|"), row);
   }
 
   return [...map.values()].sort(
@@ -152,9 +130,7 @@ export const sessionParts = (row: ScheduleRow) => {
     end: Number.isFinite(row.end) ? row.end : 0,
   };
 
-  const part: SessionPart = isMinorCourseRow(row)
-    ? { ...basePart, isMinor: true }
-    : basePart;
+  const part: SessionPart = isMinorCourseRow(row) ? { ...basePart, isMinor: true } : basePart;
 
   sessionPartsCache.set(row, part);
 
@@ -170,20 +146,14 @@ export const assignBlockStacks = (blocks: readonly GridScheduleRow[]) => {
     byDay.set(row.weekday, list);
   }
 
-  const stackInfo = new Map<
-    GridScheduleRow,
-    { stack: number; total: number }
-  >();
+  const stackInfo = new Map<GridScheduleRow, { stack: number; total: number }>();
 
   for (const dayRows of byDay.values()) {
     const sorted = [...dayRows].sort(
       (a, b) =>
         (a.start || 0) - (b.start || 0) ||
         (b.end || 0) - (a.end || 0) ||
-        (rowOptionLabel(a) || a.name).localeCompare(
-          rowOptionLabel(b) || b.name,
-          "zh-Hans-CN"
-        )
+        (rowOptionLabel(a) || a.name).localeCompare(rowOptionLabel(b) || b.name, "zh-Hans-CN")
     );
 
     const clusters: GridScheduleRow[][] = [];

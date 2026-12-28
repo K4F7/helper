@@ -1,19 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { CourseDataset, ScheduleRow } from "@/domain/types";
-import {
-  diffCourseDatasets,
-  formatDatasetDiffReport,
-} from "@/services/datasetDiff";
+import { diffCourseDatasets, formatDatasetDiffReport } from "@/services/datasetDiff";
 import { extractEmergencySelectionText } from "@/services/emergencySelection";
 import {
   PRELOAD_RELOAD_COOLDOWN_MS,
   shouldAutoReloadForPreloadError,
 } from "@/services/preloadRecovery";
 
-const makeRow = (
-  overrides: Partial<ScheduleRow> & { id: string; offerKey: string }
-) =>
+const makeRow = (overrides: Partial<ScheduleRow> & { id: string; offerKey: string }) =>
   ({
     id: overrides.id,
     offerKey: overrides.offerKey,
@@ -113,14 +108,9 @@ describe("vite:preloadError auto-reload cooldown guard", () => {
 
     expect(shouldAutoReloadForPreloadError(null, now)).toBeTruthy();
     expect(shouldAutoReloadForPreloadError("invalid", now)).toBeTruthy();
+    expect(shouldAutoReloadForPreloadError(String(now - 3000), now)).toBeFalsy();
     expect(
-      shouldAutoReloadForPreloadError(String(now - 3000), now)
-    ).toBeFalsy();
-    expect(
-      shouldAutoReloadForPreloadError(
-        String(now - PRELOAD_RELOAD_COOLDOWN_MS - 1),
-        now
-      )
+      shouldAutoReloadForPreloadError(String(now - PRELOAD_RELOAD_COOLDOWN_MS - 1), now)
     ).toBeTruthy();
   });
 });
@@ -159,9 +149,7 @@ describe("Course dataset diff analyzer for schedule revisions", () => {
     const diff = buildRevisionDiff();
 
     expect(diff.addedOfferings.map((o) => o.offerKey)).toStrictEqual(["add"]);
-    expect(diff.removedOfferings.map((o) => o.offerKey)).toStrictEqual([
-      "drop",
-    ]);
+    expect(diff.removedOfferings.map((o) => o.offerKey)).toStrictEqual(["drop"]);
     expect(diff.modifiedOfferings).toHaveLength(1);
     expect(diff.modifiedOfferings[0].offerKey).toBe("move");
   });

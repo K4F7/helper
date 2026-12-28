@@ -12,10 +12,7 @@ interface CopyCodeChipProps {
   className?: string;
 }
 
-const copyTextViaExecCommand = (
-  text: string,
-  container: HTMLElement | null
-) => {
+const copyTextViaExecCommand = (text: string, container: HTMLElement | null) => {
   try {
     const ta = document.createElement("textarea");
     ta.value = text;
@@ -36,10 +33,7 @@ const copyTextViaExecCommand = (
   }
 };
 
-const writeTextToClipboard = async (
-  text: string,
-  container: HTMLElement | null
-) => {
+const writeTextToClipboard = async (text: string, container: HTMLElement | null) => {
   const clipboard: Clipboard | undefined = navigator.clipboard;
 
   if (clipboard !== undefined) {
@@ -62,11 +56,7 @@ const writeTextToClipboard = async (
   return copyTextViaExecCommand(text, container);
 };
 
-export const CopyCodeChip = ({
-  code,
-  copyValue,
-  className,
-}: CopyCodeChipProps) => {
+export const CopyCodeChip = ({ code, copyValue, className }: CopyCodeChipProps) => {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const timerRef = useRef<number | null>(null);
@@ -74,9 +64,7 @@ export const CopyCodeChip = ({
 
   const trimmedCode = code.trim();
 
-  const fallbackCode = /^[^-]+-\d+$/u.test(trimmedCode)
-    ? trimmedCode.split("-")[0]
-    : code;
+  const fallbackCode = /^[^-]+-\d+$/u.test(trimmedCode) ? trimmedCode.split("-")[0] : code;
 
   const textToCopy = (
     copyValue !== undefined && copyValue !== "" ? copyValue : fallbackCode

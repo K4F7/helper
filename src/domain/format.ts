@@ -15,10 +15,7 @@ export const queryTokens = (query: string | null | undefined) =>
     .map(norm)
     .filter(Boolean);
 
-export const hasAllQ = (
-  fields: readonly (string | undefined | null)[],
-  query: string
-) => {
+export const hasAllQ = (fields: readonly (string | undefined | null)[], query: string) => {
   const tokens = queryTokens(query);
 
   if (!tokens.length) {
@@ -31,8 +28,7 @@ export const hasAllQ = (
 };
 
 export const fmtCredit = (num: number | undefined | null) => {
-  const safe =
-    num !== null && num !== undefined && Number.isFinite(num) ? num : 0;
+  const safe = num !== null && num !== undefined && Number.isFinite(num) ? num : 0;
 
   return safe.toFixed(1).replace(/\.0$/u, "");
 };

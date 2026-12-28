@@ -162,10 +162,7 @@ export const clearLocalDataset = async () => {
   }
 };
 
-export const shouldRefreshRemoteDataset = (
-  local: CourseDataset,
-  remote: CourseDataset
-) => {
+export const shouldRefreshRemoteDataset = (local: CourseDataset, remote: CourseDataset) => {
   if (local.meta?.source !== "remote-json") {
     return false;
   }
@@ -184,20 +181,14 @@ export const shouldRefreshRemoteDataset = (
   const localTime = Date.parse(local.meta.updatedAt ?? "");
   const remoteTime = Date.parse(remote.meta?.updatedAt ?? "");
 
-  if (
-    Number.isFinite(remoteTime) &&
-    (!Number.isFinite(localTime) || remoteTime > localTime)
-  ) {
+  if (Number.isFinite(remoteTime) && (!Number.isFinite(localTime) || remoteTime > localTime)) {
     return true;
   }
 
   return false;
 };
 
-export const loadRemoteDataset = async (
-  url: string,
-  options?: { revalidate?: boolean }
-) => {
+export const loadRemoteDataset = async (url: string, options?: { revalidate?: boolean }) => {
   const ctrl = new AbortController();
 
   const timer = window.setTimeout(() => {
@@ -230,9 +221,7 @@ export const loadRemoteDataset = async (
       } as const);
     }
 
-    const contentType = (
-      response.headers.get("content-type") ?? ""
-    ).toLowerCase();
+    const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
 
     if (contentType.includes("text/html")) {
       return err({
@@ -267,8 +256,7 @@ export const loadRemoteDataset = async (
     const decoded = parsed.data;
     const rawLabel = decoded.meta?.label;
 
-    const label =
-      rawLabel !== undefined && rawLabel.length > 0 ? rawLabel : "云端预置课表";
+    const label = rawLabel !== undefined && rawLabel.length > 0 ? rawLabel : "云端预置课表";
 
     return ok({
       ...decoded,

@@ -82,12 +82,9 @@ const unwrapPersistedUserState = (root: RawPersistedRoot) => {
   } satisfies RawRecoveredState;
 };
 
-const humanizeStoredKey = (rawKey: string) =>
-  rawKey.replaceAll(/\|+/gu, " · ").trim();
+const humanizeStoredKey = (rawKey: string) => rawKey.replaceAll(/\|+/gu, " · ").trim();
 
-export const extractEmergencySelectionText = (
-  rawPersistedJson: string | null
-) => {
+export const extractEmergencySelectionText = (rawPersistedJson: string | null) => {
   if (rawPersistedJson === null || rawPersistedJson.trim().length === 0) {
     return "本地暂未检测到已保存的选课记录。";
   }
@@ -137,9 +134,7 @@ export const extractEmergencySelectionText = (
   }
 
   if (selfPicked.length === 0 && recovered.selectedMooc.length === 0) {
-    lines.push(
-      `当前仅包含行政预选课程（${recovered.lockedKeys.length} 门），暂无额外自选条目。`
-    );
+    lines.push(`当前仅包含行政预选课程（${recovered.lockedKeys.length} 门），暂无额外自选条目。`);
   }
 
   return lines.join("\n");

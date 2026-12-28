@@ -42,17 +42,12 @@ import { SEMESTER_CONFIG } from "@/domain/semesterConfig";
 import { CourseDatasetSchema } from "@/domain/types";
 import type { IndexedDataset, UserState } from "@/domain/types";
 
-const REAL_DATASET_PATH = path.resolve(
-  process.cwd(),
-  "public/courses-262.json"
-);
+const REAL_DATASET_PATH = path.resolve(process.cwd(), "public/courses-262.json");
 
 const hasRealDataset = existsSync(REAL_DATASET_PATH);
 
 const loadRealDataset = () => {
-  const raw = CourseDatasetSchema.parse(
-    JSON.parse(readFileSync(REAL_DATASET_PATH, "utf-8"))
-  );
+  const raw = CourseDatasetSchema.parse(JSON.parse(readFileSync(REAL_DATASET_PATH, "utf-8")));
 
   return buildIndexedDataset(raw);
 };
@@ -63,13 +58,9 @@ const stateForClass = (dataset: IndexedDataset, className: string) =>
 const setupSwapFixture = (dataset: IndexedDataset) => {
   const state = stateForClass(dataset, "软件工程257");
 
-  const reqOfferKey = state.lockedKeys.find(
-    (k) => dataset.offerMap.get(k)?.code === "1005404152"
-  );
+  const reqOfferKey = state.lockedKeys.find((k) => dataset.offerMap.get(k)?.code === "1005404152");
 
-  const pracOfferKey = state.lockedKeys.find(
-    (k) => dataset.offerMap.get(k)?.code === "1005406662"
-  );
+  const pracOfferKey = state.lockedKeys.find((k) => dataset.offerMap.get(k)?.code === "1005406662");
 
   const reqPreset = dataset.offerMap.get(reqOfferKey ?? "");
 
@@ -85,21 +76,14 @@ const setupSwapFixture = (dataset: IndexedDataset) => {
   return { state, reqOfferKey, pracOfferKey, reqPreset, altReqOffer };
 };
 
-const assertFreshmanNationalSecurity = (
-  dataset: IndexedDataset,
-  cls: string
-) => {
+const assertFreshmanNationalSecurity = (dataset: IndexedDataset, cls: string) => {
   const state = stateForClass(dataset, cls);
   const r1 = workflowCandidates(dataset, state, "round1", "");
   const codes = r1.map((c) => c.code);
 
-  const offline = r1.find(
-    (c) => c.code === SEMESTER_CONFIG.freshman.nationalSecurityOfflineCode
-  );
+  const offline = r1.find((c) => c.code === SEMESTER_CONFIG.freshman.nationalSecurityOfflineCode);
 
-  const online = r1.find(
-    (c) => c.code === SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode
-  );
+  const online = r1.find((c) => c.code === SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode);
 
   const offlineKey = offline?.sessions[0]?.offerKey ?? "";
   const onlineKey = online?.sessions[0]?.offerKey ?? "";
@@ -131,12 +115,8 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
     it("26级大一（会计学261）：国安二选一互斥同屏，隐藏体育2", () => {
       const res = assertFreshmanNationalSecurity(dataset, "会计学261");
 
-      expect(res.codes).toContain(
-        SEMESTER_CONFIG.freshman.nationalSecurityOfflineCode
-      );
-      expect(res.codes).toContain(
-        SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode
-      );
+      expect(res.codes).toContain(SEMESTER_CONFIG.freshman.nationalSecurityOfflineCode);
+      expect(res.codes).toContain(SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode);
       expect(res.codes).not.toContain(SEMESTER_CONFIG.freshman.presetPeCode);
       expect(res.afterOnlineSelected).toContain(res.onlineKey);
       expect(res.afterOfflineSelected).toContain(res.offlineKey);
@@ -151,27 +131,17 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
     });
 
     it("26级大一（软件工程(VR与AI技术)261）：国安二选一互斥同屏，隐藏体育2", () => {
-      const res = assertFreshmanNationalSecurity(
-        dataset,
-        "软件工程(VR与AI技术)261"
-      );
+      const res = assertFreshmanNationalSecurity(dataset, "软件工程(VR与AI技术)261");
 
-      expect(res.codes).toContain(
-        SEMESTER_CONFIG.freshman.nationalSecurityOfflineCode
-      );
-      expect(res.codes).toContain(
-        SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode
-      );
+      expect(res.codes).toContain(SEMESTER_CONFIG.freshman.nationalSecurityOfflineCode);
+      expect(res.codes).toContain(SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode);
       expect(res.codes).not.toContain(SEMESTER_CONFIG.freshman.presetPeCode);
       expect(res.afterOnlineSelected).toContain(res.onlineKey);
       expect(res.afterOfflineSelected).toContain(res.offlineKey);
     });
 
     it("26级大一（软件工程(VR与AI技术)261）：国安两门均含有效时段且线下替换线上", () => {
-      const res = assertFreshmanNationalSecurity(
-        dataset,
-        "软件工程(VR与AI技术)261"
-      );
+      const res = assertFreshmanNationalSecurity(dataset, "软件工程(VR与AI技术)261");
 
       expect(res.offlineSessions).toBeGreaterThan(0);
       expect(res.onlineSessions).toBeGreaterThan(0);
@@ -183,14 +153,7 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
         const state = stateForClass(dataset, cls);
         const mainCampus = primaryCampusForState(dataset, state);
 
-        const r1Strict = workflowCandidates(
-          dataset,
-          state,
-          "round1",
-          "",
-          EMPTY_FILTERS,
-          false
-        );
+        const r1Strict = workflowCandidates(dataset, state, "round1", "", EMPTY_FILTERS, false);
 
         const strictMismatches = r1Strict.flatMap((item) =>
           item.sessions
@@ -217,14 +180,7 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
       for (const cls of ["软件工程257", "会计学251"]) {
         const state = stateForClass(dataset, cls);
 
-        const r1Overflow = workflowCandidates(
-          dataset,
-          state,
-          "round1",
-          "",
-          EMPTY_FILTERS,
-          true
-        );
+        const r1Overflow = workflowCandidates(dataset, state, "round1", "", EMPTY_FILTERS, true);
 
         const overflowSessions = r1Overflow.flatMap((c) =>
           c.sessions.filter((s) => s.isOverflow === true)
@@ -253,12 +209,7 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
 
         const crossCampusR2 = r2.flatMap((item) =>
           item.sessions
-            .filter(
-              (s) =>
-                s.campus !== undefined &&
-                s.campus.length > 0 &&
-                s.campus !== mainCampus
-            )
+            .filter((s) => s.campus !== undefined && s.campus.length > 0 && s.campus !== mainCampus)
             .map((s) => `${s.offerKey}:${s.campus}`)
         );
 
@@ -281,9 +232,7 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
             .filter((s) => {
               const offer = dataset.offerMap.get(s.offerKey);
 
-              const inferred = offer?.rows[0]
-                ? inferMoocRowCampus(dataset, offer.rows[0])
-                : "";
+              const inferred = offer?.rows[0] ? inferMoocRowCampus(dataset, offer.rows[0]) : "";
 
               return Boolean(inferred) && inferred !== mainCampus;
             })
@@ -323,9 +272,7 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
 
       const hits = retakeCandidates(dataset, state, "1004703434");
 
-      const mailuSession = hits[0]?.sessions.find(
-        (s) => s.campus === "麦庐校区"
-      );
+      const mailuSession = hits[0]?.sessions.find((s) => s.campus === "麦庐校区");
 
       expect(mailuSession).toBeDefined();
 
@@ -338,9 +285,7 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
       );
 
       expect(afterAdd.selectedKeys).toContain(mailuSession?.offerKey);
-      expect(selectedStats(dataset, afterAdd).credits).toBe(
-        baseCredits + (hits[0]?.credit ?? 0)
-      );
+      expect(selectedStats(dataset, afterAdd).credits).toBe(baseCredits + (hits[0]?.credit ?? 0));
 
       const afterPrune = pruneStaleMajorElectiveSelections(dataset, afterAdd);
 
@@ -357,18 +302,11 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
       const hits = retakeCandidates(dataset, state, "微积分II");
       const calcOffline = hits.find((c) => c.code === "1004703434");
 
-      const mailuSessions =
-        calcOffline?.sessions.filter((s) => s.campus === mainCampus) ?? [];
+      const mailuSessions = calcOffline?.sessions.filter((s) => s.campus === mainCampus) ?? [];
 
       const [picked] = mailuSessions;
 
-      const afterPick = applySelectKey(
-        dataset,
-        state,
-        picked.offerKey,
-        undefined,
-        true
-      );
+      const afterPick = applySelectKey(dataset, state, picked.offerKey, undefined, true);
 
       const pickedOffer = dataset.offerMap.get(picked.offerKey);
 
@@ -381,9 +319,7 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
         throw new Error(`Missing picked offer: ${picked.offerKey}`);
       }
 
-      expect(
-        isCrossScopeSelectedOffering(dataset, afterPick, pickedOffer)
-      ).toBeTruthy();
+      expect(isCrossScopeSelectedOffering(dataset, afterPick, pickedOffer)).toBeTruthy();
     });
 
     it("挑到冲突班次时可检出冲突且附件5包含微积分II等价互斥对", () => {
@@ -392,16 +328,13 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
       const hits = retakeCandidates(dataset, state, "微积分II");
       const calcOffline = hits.find((c) => c.code === "1004703434");
 
-      const mailuSessions =
-        calcOffline?.sessions.filter((s) => s.campus === mainCampus) ?? [];
+      const mailuSessions = calcOffline?.sessions.filter((s) => s.campus === mainCampus) ?? [];
 
       const lockedRows = selectedRows(dataset, state);
 
       const conflictingSession = mailuSessions.find((s) =>
         lockedRows.some(
-          (r) =>
-            r.weekday === s.weekday &&
-            Math.max(r.start, s.start) <= Math.min(r.end, s.end)
+          (r) => r.weekday === s.weekday && Math.max(r.start, s.start) <= Math.min(r.end, s.end)
         )
       );
 
@@ -409,34 +342,24 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
         ? conflictWarnings(
             selectedRows(
               dataset,
-              applySelectKey(
-                dataset,
-                state,
-                conflictingSession.offerKey,
-                undefined,
-                true
-              )
+              applySelectKey(dataset, state, conflictingSession.offerKey, undefined, true)
             )
           ).length
         : null;
 
       const hasPair = SEMESTER_CONFIG.equivalentCoursePairs.some(
         ([a, b]) =>
-          (a === "1004703434" && b === "1504704354") ||
-          (b === "1004703434" && a === "1504704354")
+          (a === "1004703434" && b === "1504704354") || (b === "1004703434" && a === "1504704354")
       );
 
-      expect(
-        conflictWarningCount === null || conflictWarningCount > 0
-      ).toBeTruthy();
+      expect(conflictWarningCount === null || conflictWarningCount > 0).toBeTruthy();
       expect(hasPair).toBeTruthy();
     });
   });
 
   describe("4. 退课换班与配套实践课联动（软件工程257《需求工程》↔《需求工程建模实践》）", () => {
     it("定位需求工程及其配套实践课预设与同校区替代班", () => {
-      const { reqOfferKey, pracOfferKey, reqPreset, altReqOffer } =
-        setupSwapFixture(dataset);
+      const { reqOfferKey, pracOfferKey, reqPreset, altReqOffer } = setupSwapFixture(dataset);
 
       expect(reqOfferKey).toBeTruthy();
       expect(pracOfferKey).toBeTruthy();
@@ -461,27 +384,17 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
       const swapped = applySelectKey(dataset, unlocked, altReqOffer.offerKey);
       const swappedSummary = buildSelectionSummary(dataset, swapped);
 
-      const paired = findPairedAdminCourse(
-        dataset,
-        swapped,
-        reqPreset,
-        altReqOffer
-      );
+      const paired = findPairedAdminCourse(dataset, swapped, reqPreset, altReqOffer);
 
-      expect(droppedSummary.droppedAdmin.map((d) => d.code)).toContain(
-        "1005404152"
-      );
-      expect(swappedSummary.swappedAdmin.map((s) => s.code)).toContain(
-        "1005404152"
-      );
+      expect(droppedSummary.droppedAdmin.map((d) => d.code)).toContain("1005404152");
+      expect(swappedSummary.swappedAdmin.map((s) => s.code)).toContain("1005404152");
       expect(paired).not.toBeNull();
       expect(paired?.partnerPreset.code).toBe("1005406662");
       expect(paired?.matchedOffering).not.toBeNull();
     });
 
     it("支持配套实践课一键联动切换及恢复原班重新锁定", () => {
-      const { state, pracOfferKey, reqPreset, altReqOffer } =
-        setupSwapFixture(dataset);
+      const { state, pracOfferKey, reqPreset, altReqOffer } = setupSwapFixture(dataset);
 
       if (!reqPreset || !altReqOffer) {
         throw new Error("Expected 需求工程 preset and alternative offering");
@@ -494,12 +407,7 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
 
       const swapped = applySelectKey(dataset, unlocked, altReqOffer.offerKey);
 
-      const paired = findPairedAdminCourse(
-        dataset,
-        swapped,
-        reqPreset,
-        altReqOffer
-      );
+      const paired = findPairedAdminCourse(dataset, swapped, reqPreset, altReqOffer);
 
       const synced = applySelectAdminPartner(
         dataset,
@@ -507,24 +415,11 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
         paired?.matchedOffering?.offerKey ?? ""
       );
 
-      const pairedAfterSync = findPairedAdminCourse(
-        dataset,
-        synced,
-        reqPreset,
-        altReqOffer
-      );
+      const pairedAfterSync = findPairedAdminCourse(dataset, synced, reqPreset, altReqOffer);
 
-      const restoredReq = applyRestoreAdminPreset(
-        dataset,
-        synced,
-        reqPreset.offerKey
-      );
+      const restoredReq = applyRestoreAdminPreset(dataset, synced, reqPreset.offerKey);
 
-      const restoredBoth = applyRestoreAdminPreset(
-        dataset,
-        restoredReq,
-        pracOfferKey ?? ""
-      );
+      const restoredBoth = applyRestoreAdminPreset(dataset, restoredReq, pracOfferKey ?? "");
 
       expect(pairedAfterSync?.isMatched).toBeTruthy();
       expect(restoredBoth.lockedKeys).toContain(reqPreset.offerKey);
@@ -537,9 +432,7 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
   describe("5. 特殊班型、三校区隔离与周次/多时段冲突边界", () => {
     it("26级专升本与预科261不被误判为大一普通本科", () => {
       expect(isFreshmanRegularUndergradClass("会计学261")).toBeTruthy();
-      expect(
-        isFreshmanRegularUndergradClass("26工商管理(VR管理)UC1班")
-      ).toBeFalsy();
+      expect(isFreshmanRegularUndergradClass("26工商管理(VR管理)UC1班")).toBeFalsy();
       expect(isFreshmanRegularUndergradClass("26应用统计学S1班")).toBeFalsy();
       expect(isFreshmanRegularUndergradClass("预科261")).toBeFalsy();
     });
@@ -588,21 +481,13 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
 
       const crossCampusR2 = flR2.flatMap((item) =>
         item.sessions
-          .filter(
-            (s) =>
-              s.campus !== undefined &&
-              s.campus.length > 0 &&
-              s.campus !== "枫林校区"
-          )
+          .filter((s) => s.campus !== undefined && s.campus.length > 0 && s.campus !== "枫林校区")
           .map((s) => `${s.offerKey}:${s.campus}`)
       );
 
-      const flMoocs = workflowCandidates(
-        dataset,
-        fenglinState,
-        "online",
-        ""
-      ).filter((c) => isSchoolMoocCode(c.code));
+      const flMoocs = workflowCandidates(dataset, fenglinState, "online", "").filter((c) =>
+        isSchoolMoocCode(c.code)
+      );
 
       const mismatchedMoocs = flMoocs.flatMap((m) =>
         m.sessions
@@ -614,10 +499,7 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
               return false;
             }
 
-            const explicit = rowMatchesClassQuery(
-              row,
-              "软件工程(VR软件开发)251"
-            );
+            const explicit = rowMatchesClassQuery(row, "软件工程(VR软件开发)251");
 
             const inferred = inferMoocRowCampus(dataset, row);
 
@@ -643,26 +525,19 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
           (r) =>
             r.offerKey !== firstHalf.offerKey &&
             r.weekday === firstHalf.weekday &&
-            Math.max(r.start, firstHalf.start) <=
-              Math.min(r.end, firstHalf.end) &&
+            Math.max(r.start, firstHalf.start) <= Math.min(r.end, firstHalf.end) &&
             r.weeks.length > 0 &&
             Math.min(...r.weeks) >= 9
         );
 
       const staggeredWarnings =
-        firstHalf && secondHalf
-          ? conflictWarnings([firstHalf, secondHalf])
-          : [];
+        firstHalf && secondHalf ? conflictWarnings([firstHalf, secondHalf]) : [];
 
       const state = stateForClass(dataset, "软件工程257");
       const r1 = workflowCandidates(dataset, state, "round1", "J2EE");
       const j2ee = r1.find((c) => c.code === "1005400504");
 
-      const afterJ2ee = applySelectKey(
-        dataset,
-        state,
-        j2ee?.sessions[0]?.offerKey ?? ""
-      );
+      const afterJ2ee = applySelectKey(dataset, state, j2ee?.sessions[0]?.offerKey ?? "");
 
       const picked = selectedRows(dataset, afterJ2ee);
       const j2eeRows = picked.filter((r) => r.code === "1005400504");
@@ -700,23 +575,17 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
       const state = stateForClass(dataset, "软件工程253");
 
       const lockedMinors = state.lockedKeys.filter(
-        (key) =>
-          dataset.offerMap.get(key)?.rows.some((r) => isMinorTextRow(r)) ===
-          true
+        (key) => dataset.offerMap.get(key)?.rows.some((r) => isMinorTextRow(r)) === true
       );
 
-      const tabMinors = (["round1", "round2", "online"] as const).flatMap(
-        (tab) =>
-          workflowCandidates(dataset, state, tab, "").flatMap((item) =>
-            item.sessions
-              .filter(
-                (s) =>
-                  dataset.offerMap
-                    .get(s.offerKey)
-                    ?.rows.some((r) => isMinorTextRow(r)) === true
-              )
-              .map((s) => `${tab}:${s.offerKey}`)
-          )
+      const tabMinors = (["round1", "round2", "online"] as const).flatMap((tab) =>
+        workflowCandidates(dataset, state, tab, "").flatMap((item) =>
+          item.sessions
+            .filter(
+              (s) => dataset.offerMap.get(s.offerKey)?.rows.some((r) => isMinorTextRow(r)) === true
+            )
+            .map((s) => `${tab}:${s.offerKey}`)
+        )
       );
 
       expect(lockedMinors).toStrictEqual([]);
@@ -730,33 +599,20 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
       const fin = hits.find((c) => c.code === "1004000774");
 
       const minorSession = fin?.sessions.find(
-        (s) =>
-          s.campus === "麦庐校区" &&
-          s.teacher === "吴娜" &&
-          s.option === "辅修班"
+        (s) => s.campus === "麦庐校区" && s.teacher === "吴娜" && s.option === "辅修班"
       );
 
       const minorKey = minorSession?.offerKey ?? "";
 
-      const withMinor = applySelectKey(
-        dataset,
-        state,
-        minorKey,
-        minorSession?.rowId,
-        true
-      );
+      const withMinor = applySelectKey(dataset, state, minorKey, minorSession?.rowId, true);
 
-      const minorPickedRow = selectedRows(dataset, withMinor).find(
-        (r) => r.offerKey === minorKey
-      );
+      const minorPickedRow = selectedRows(dataset, withMinor).find((r) => r.offerKey === minorKey);
 
       expect(fin).toBeDefined();
       expect(minorSession).toBeDefined();
       expect(minorSession?.weekday).toBe(7);
       expect(minorPickedRow?.weekday).toBe(7);
-      expect(selectedStats(dataset, withMinor).credits).toBe(
-        baseCredits + (fin?.credit ?? 0)
-      );
+      expect(selectedStats(dataset, withMinor).credits).toBe(baseCredits + (fin?.credit ?? 0));
     });
 
     it("选入的辅修班不被清理且可检出周日时间冲突", () => {
@@ -765,39 +621,27 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
       const fin = hits.find((c) => c.code === "1004000774");
 
       const minorSession = fin?.sessions.find(
-        (s) =>
-          s.campus === "麦庐校区" &&
-          s.teacher === "吴娜" &&
-          s.option === "辅修班"
+        (s) => s.campus === "麦庐校区" && s.teacher === "吴娜" && s.option === "辅修班"
       );
 
       const minorKey = minorSession?.offerKey ?? "";
 
-      const withMinor = applySelectKey(
-        dataset,
-        state,
-        minorKey,
-        minorSession?.rowId,
-        true
-      );
+      const withMinor = applySelectKey(dataset, state, minorKey, minorSession?.rowId, true);
 
-      const minorPickedRow = selectedRows(dataset, withMinor).find(
-        (r) => r.offerKey === minorKey
-      );
+      const minorPickedRow = selectedRows(dataset, withMinor).find((r) => r.offerKey === minorKey);
 
       const sunCollide = dataset.schedule.find(
         (r) =>
           r.offerKey !== minorKey &&
           r.weekday === 7 &&
           minorPickedRow !== undefined &&
-          Math.max(r.start, minorPickedRow.start) <=
-            Math.min(r.end, minorPickedRow.end) &&
+          Math.max(r.start, minorPickedRow.start) <= Math.min(r.end, minorPickedRow.end) &&
           r.weeks.some((w) => minorPickedRow.weeks.includes(w))
       );
 
-      expect(
-        pruneStaleMajorElectiveSelections(dataset, withMinor).selectedKeys
-      ).toContain(minorKey);
+      expect(pruneStaleMajorElectiveSelections(dataset, withMinor).selectedKeys).toContain(
+        minorKey
+      );
       expect(sunCollide).toBeDefined();
 
       if (!sunCollide) {
@@ -820,25 +664,11 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
 
   describe("7. 学分维度与全表防串账不变量", () => {
     it("全表 0 条「其他课程」且 20 门非四模块 15* 慕课保持「公共任选课」", () => {
-      const otherRows = dataset.schedule.filter(
-        (r) => r.displayBlock === "其他课程"
-      );
+      const otherRows = dataset.schedule.filter((r) => r.displayBlock === "其他课程");
 
-      const se257 = applyLoadClass(
-        dataset,
-        createDefaultState(),
-        "软件工程257",
-        false
-      );
+      const se257 = applyLoadClass(dataset, createDefaultState(), "软件工程257", false);
 
-      const online = workflowCandidates(
-        dataset,
-        se257,
-        "online",
-        "",
-        EMPTY_FILTERS,
-        false
-      );
+      const online = workflowCandidates(dataset, se257, "online", "", EMPTY_FILTERS, false);
 
       const moocs = online.filter((c) => isSchoolMoocCode(c.code));
       const nonFourModuleMoocs = moocs.filter((c) => c.block === "公共任选课");
@@ -848,12 +678,7 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
     });
 
     it("任选非四模块慕课与学科开放选修后总账闭合等于 selectedStats.credits", () => {
-      const se257 = applyLoadClass(
-        dataset,
-        createDefaultState(),
-        "软件工程257",
-        false
-      );
+      const se257 = applyLoadClass(dataset, createDefaultState(), "软件工程257", false);
 
       const firstNonFourModuleMooc = workflowCandidates(
         dataset,
@@ -866,14 +691,9 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
 
       const moocKey = firstNonFourModuleMooc?.sessions[0]?.offerKey ?? "";
 
-      const openMajor = workflowCandidates(
-        dataset,
-        se257,
-        "round1",
-        "",
-        EMPTY_FILTERS,
-        false
-      ).find((c) => c.block === "学科开放选修课");
+      const openMajor = workflowCandidates(dataset, se257, "round1", "", EMPTY_FILTERS, false).find(
+        (c) => c.block === "学科开放选修课"
+      );
 
       const openMajorKey = openMajor?.sessions[0]?.offerKey ?? "";
 
@@ -886,12 +706,10 @@ describe.skipIf(!hasRealDataset)("real 262 dataset invariants", () => {
       expect(moocKey).toBeTruthy();
       expect(openMajorKey).toBeTruthy();
       expect(ledger.totalSelectedCredits).toBe(stats.credits);
-      expect(ledger.openGeneralCredits).toBe(
-        firstNonFourModuleMooc?.credit ?? 0
+      expect(ledger.openGeneralCredits).toBe(firstNonFourModuleMooc?.credit ?? 0);
+      expect(ledger.rows.find((r) => r.block === "学科开放选修课")?.current).toBe(
+        openMajor?.credit ?? 0
       );
-      expect(
-        ledger.rows.find((r) => r.block === "学科开放选修课")?.current
-      ).toBe(openMajor?.credit ?? 0);
     });
   });
 });

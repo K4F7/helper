@@ -32,11 +32,7 @@ interface QuickTipProps {
   side?: "top" | "right" | "bottom" | "left";
 }
 
-export const QuickTip = ({
-  content,
-  children,
-  side = "top",
-}: QuickTipProps) => {
+export const QuickTip = ({ content, children, side = "top" }: QuickTipProps) => {
   const hasContent =
     content !== null &&
     content !== undefined &&

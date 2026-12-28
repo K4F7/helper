@@ -3,18 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { fmtCredit } from "@/domain/format";
-import {
-  buildSelectionSummary,
-  formatCourseCode,
-} from "@/domain/selectionSummary";
-import type {
-  SelfPickedEntry,
-  SwappedAdminEntry,
-} from "@/domain/selectionSummary";
-import {
-  isFreshmanRegularUndergradClass,
-  selectedStats,
-} from "@/domain/selector";
+import { buildSelectionSummary, formatCourseCode } from "@/domain/selectionSummary";
+import type { SelfPickedEntry, SwappedAdminEntry } from "@/domain/selectionSummary";
+import { isFreshmanRegularUndergradClass, selectedStats } from "@/domain/selector";
 import { SEMESTER_CONFIG } from "@/domain/semesterConfig";
 import type { IndexedDataset, UserState } from "@/domain/types";
 
@@ -31,8 +22,7 @@ interface ShareDialogProps {
 const FONT_STACK =
   '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
 
-const MONO_STACK =
-  "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+const MONO_STACK = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
 
 const SHARE_CANVAS_LAYOUT = {
   scale: 2,
@@ -65,11 +55,7 @@ const roundRect = (
   ctx.closePath();
 };
 
-const truncateText = (
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number
-) => {
+const truncateText = (ctx: CanvasRenderingContext2D, text: string, maxWidth: number) => {
   if (ctx.measureText(text).width <= maxWidth) {
     return text;
   }
@@ -115,9 +101,7 @@ const drawRoundPill = (
   return pillW + 6;
 };
 
-const resolveRoundTagPalette = (
-  roundTag: NonNullable<SelfPickedEntry["roundTag"]>
-) => {
+const resolveRoundTagPalette = (roundTag: NonNullable<SelfPickedEntry["roundTag"]>) => {
   if (roundTag === "一轮" || roundTag === "大一") {
     return { bg: "#eff6ff", fg: "#1d4ed8" };
   }
@@ -136,8 +120,7 @@ const resolveRoundTagPalette = (
 const selfCardHeight = (item: SelfPickedEntry) =>
   SHARE_CANVAS_LAYOUT.itemHeight +
   (item.backups.length > 0
-    ? SHARE_CANVAS_LAYOUT.backupExtraPad +
-      item.backups.length * SHARE_CANVAS_LAYOUT.backupRowH
+    ? SHARE_CANVAS_LAYOUT.backupExtraPad + item.backups.length * SHARE_CANVAS_LAYOUT.backupRowH
     : 0);
 
 const resolveHeaderTitle = (currentClass: string) => {
@@ -172,9 +155,7 @@ const drawHeaderSection = (
   ctx.fillStyle = overCap ? "#be123c" : "#57534e";
   ctx.font = `${overCap ? "700" : "500"} 12px ${FONT_STACK}`;
 
-  const overText = overCap
-    ? `（超上限 ${fmtCredit(stats.credits - state.creditLimit)} 分）`
-    : "";
+  const overText = overCap ? `（超上限 ${fmtCredit(stats.credits - state.creditLimit)} 分）` : "";
 
   const creditSummary = `总学分 ${fmtCredit(stats.credits)} / ${state.creditLimit} 分${overText}  ·  预选 ${fmtCredit(stats.lockedCredits)} 分 + 自选 ${fmtCredit(stats.electiveCredits)} 分`;
   ctx.fillText(truncateText(ctx, creditSummary, maxHeaderTextW), padX + 14, 66);
@@ -210,8 +191,7 @@ const drawSwapActionRow = (
   ctx.fillStyle = isNew ? "#1c1917" : "#78716c";
   ctx.font = `${isNew ? "600" : "500"} 12px ${FONT_STACK}`;
 
-  const maxMetaW =
-    width - padX * 2 - (cardPad - 4) * 2 - 26 - (codeW > 0 ? codeW + 14 : 0);
+  const maxMetaW = width - padX * 2 - (cardPad - 4) * 2 - 26 - (codeW > 0 ? codeW + 14 : 0);
 
   ctx.fillText(truncateText(ctx, meta, maxMetaW), padX + cardPad + 20, y);
 };
@@ -225,8 +205,7 @@ const drawSwappedAdminSection = (
     return startY;
   }
 
-  const { width, padX, cardPad, swapItemHeight, sectionHeaderH } =
-    SHARE_CANVAS_LAYOUT;
+  const { width, padX, cardPad, swapItemHeight, sectionHeaderH } = SHARE_CANVAS_LAYOUT;
 
   let y = startY;
   ctx.fillStyle = "#57534e";
@@ -252,11 +231,7 @@ const drawSwappedAdminSection = (
     ctx.fillStyle = "#1c1917";
     ctx.font = `700 14px ${FONT_STACK}`;
     const maxTitleW = width - padX * 2 - (cardPad - 4) * 2 - creditW - 14;
-    ctx.fillText(
-      truncateText(ctx, item.name, maxTitleW),
-      padX + cardPad - 4,
-      y + 22
-    );
+    ctx.fillText(truncateText(ctx, item.name, maxTitleW), padX + cardPad - 4, y + 22);
 
     drawSwapActionRow(
       ctx,
@@ -321,12 +296,7 @@ const drawSelfPickedBackups = (
     ctx.fillStyle = "#57534e";
     ctx.font = `500 11.5px ${FONT_STACK}`;
 
-    const maxBackupW =
-      width -
-      padX * 2 -
-      (cardPad - 4) * 2 -
-      34 -
-      (bCodeW > 0 ? bCodeW + 14 : 0);
+    const maxBackupW = width - padX * 2 - (cardPad - 4) * 2 - 34 - (bCodeW > 0 ? bCodeW + 14 : 0);
 
     ctx.fillText(truncateText(ctx, bMeta, maxBackupW), padX + cardPad + 28, by);
   }
@@ -342,42 +312,21 @@ const drawSelfPickedPrefixBadges = (
   let prefixBadgesW = 0;
 
   if (item.isOverflow === true) {
-    const step = drawRoundPill(
-      ctx,
-      titleX,
-      y + 10,
-      "二轮捡漏",
-      "#ffedd5",
-      "#9a3412"
-    );
+    const step = drawRoundPill(ctx, titleX, y + 10, "二轮捡漏", "#ffedd5", "#9a3412");
 
     titleX += step;
     prefixBadgesW += step;
   } else if (item.roundTag !== undefined) {
     const tagPalette = resolveRoundTagPalette(item.roundTag);
 
-    const step = drawRoundPill(
-      ctx,
-      titleX,
-      y + 10,
-      item.roundTag,
-      tagPalette.bg,
-      tagPalette.fg
-    );
+    const step = drawRoundPill(ctx, titleX, y + 10, item.roundTag, tagPalette.bg, tagPalette.fg);
 
     titleX += step;
     prefixBadgesW += step;
   }
 
   if (item.dupEquivalent !== undefined && item.dupEquivalent !== "") {
-    const step = drawRoundPill(
-      ctx,
-      titleX,
-      y + 10,
-      "重复课",
-      "#fff1f2",
-      "#be123c"
-    );
+    const step = drawRoundPill(ctx, titleX, y + 10, "重复课", "#fff1f2", "#be123c");
 
     titleX += step;
     prefixBadgesW += step;
@@ -386,11 +335,7 @@ const drawSelfPickedPrefixBadges = (
   return { titleX, prefixBadgesW };
 };
 
-const drawSelfPickedItem = (
-  ctx: CanvasRenderingContext2D,
-  item: SelfPickedEntry,
-  y: number
-) => {
+const drawSelfPickedItem = (ctx: CanvasRenderingContext2D, item: SelfPickedEntry, y: number) => {
   const { width, padX, cardPad } = SHARE_CANVAS_LAYOUT;
   const cardTotalH = selfCardHeight(item);
   const isRound2Card = item.isOverflow === true || item.roundTag === "二轮";
@@ -410,19 +355,13 @@ const drawSelfPickedItem = (
   const creditW = ctx.measureText(creditLabel).width;
   ctx.fillText(creditLabel, width - padX - cardPad + 4 - creditW, y + 23);
 
-  const { titleX, prefixBadgesW } = drawSelfPickedPrefixBadges(
-    ctx,
-    item,
-    padX + cardPad - 4,
-    y
-  );
+  const { titleX, prefixBadgesW } = drawSelfPickedPrefixBadges(ctx, item, padX + cardPad - 4, y);
 
   const title = item.option ? `${item.name}（${item.option}）` : item.name;
   ctx.fillStyle = "#1c1917";
   ctx.font = `700 14px ${FONT_STACK}`;
 
-  const maxTitleW =
-    width - padX * 2 - (cardPad - 4) * 2 - creditW - 14 - prefixBadgesW;
+  const maxTitleW = width - padX * 2 - (cardPad - 4) * 2 - creditW - 14 - prefixBadgesW;
 
   ctx.fillText(truncateText(ctx, title, maxTitleW), titleX, y + 23);
 
@@ -440,8 +379,7 @@ const drawSelfPickedItem = (
   ctx.font = `500 12px ${FONT_STACK}`;
   const meta = [item.teacher, item.time].filter(Boolean).join("  ·  ");
 
-  const maxMetaW =
-    width - padX * 2 - (cardPad - 4) * 2 - (codeW > 0 ? codeW + 14 : 0);
+  const maxMetaW = width - padX * 2 - (cardPad - 4) * 2 - (codeW > 0 ? codeW + 14 : 0);
 
   ctx.fillText(truncateText(ctx, meta, maxMetaW), padX + cardPad - 4, y + 44);
 
@@ -458,32 +396,18 @@ const renderShareCanvas = (
   selfPicked: readonly SelfPickedEntry[],
   swappedAdmin: readonly SwappedAdminEntry[]
 ) => {
-  const {
-    scale,
-    width,
-    padX,
-    swapItemHeight,
-    sectionHeaderH,
-    footerH,
-    headerH,
-  } = SHARE_CANVAS_LAYOUT;
+  const { scale, width, padX, swapItemHeight, sectionHeaderH, footerH, headerH } =
+    SHARE_CANVAS_LAYOUT;
 
   const swapSectionH =
-    swappedAdmin.length > 0
-      ? sectionHeaderH + swappedAdmin.length * swapItemHeight + 14
-      : 0;
+    swappedAdmin.length > 0 ? sectionHeaderH + swappedAdmin.length * swapItemHeight + 14 : 0;
 
   const selfSectionH =
     selfPicked.length > 0
-      ? sectionHeaderH +
-        selfPicked.reduce((sum, item) => sum + selfCardHeight(item), 0) +
-        14
+      ? sectionHeaderH + selfPicked.reduce((sum, item) => sum + selfCardHeight(item), 0) + 14
       : 0;
 
-  const height = Math.max(
-    220,
-    headerH + swapSectionH + selfSectionH + footerH + 24
-  );
+  const height = Math.max(220, headerH + swapSectionH + selfSectionH + footerH + 24);
 
   const canvas = document.createElement("canvas");
   canvas.width = width * scale;
@@ -528,12 +452,7 @@ const renderShareCanvas = (
   return canvas;
 };
 
-export const ShareDialog = ({
-  open,
-  dataset,
-  state,
-  onClose,
-}: ShareDialogProps) => {
+export const ShareDialog = ({ open, dataset, state, onClose }: ShareDialogProps) => {
   const [copiedImage, setCopiedImage] = useState(false);
   const [savedImage, setSavedImage] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
@@ -559,10 +478,7 @@ export const ShareDialog = ({
   );
 
   const { selfPicked, swappedAdmin } = useMemo(
-    () =>
-      open
-        ? buildSelectionSummary(dataset, state)
-        : { selfPicked: [], swappedAdmin: [] },
+    () => (open ? buildSelectionSummary(dataset, state) : { selfPicked: [], swappedAdmin: [] }),
     [dataset, open, state]
   );
 
@@ -633,9 +549,7 @@ export const ShareDialog = ({
 
     const url =
       previewUrl ||
-      renderShareCanvas(state, stats, selfPicked, swappedAdmin)?.toDataURL(
-        "image/png"
-      );
+      renderShareCanvas(state, stats, selfPicked, swappedAdmin)?.toDataURL("image/png");
 
     if (url === undefined || url === "") {
       return;
@@ -644,9 +558,10 @@ export const ShareDialog = ({
     const link = document.createElement("a");
     link.href = url;
 
-    const safeClass = (
-      state.currentClass === "" ? "课表" : state.currentClass
-    ).replaceAll(/[\\/:*?"<>|\s]+/gu, "_");
+    const safeClass = (state.currentClass === "" ? "课表" : state.currentClass).replaceAll(
+      /[\\/:*?"<>|\s]+/gu,
+      "_"
+    );
 
     link.download = `选课清单-${safeClass}.png`;
     link.click();
@@ -680,11 +595,7 @@ export const ShareDialog = ({
         <div className="space-y-3 p-4">
           {previewUrl ? (
             <div className="border-line bg-canvas max-h-[62vh] overflow-auto rounded-lg border p-1.5">
-              <img
-                src={previewUrl}
-                alt="选课清单图片预览"
-                className="block w-full rounded-md"
-              />
+              <img src={previewUrl} alt="选课清单图片预览" className="block w-full rounded-md" />
             </div>
           ) : null}
 

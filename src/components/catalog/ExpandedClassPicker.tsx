@@ -7,16 +7,8 @@ import { backupPrimaryId } from "@/domain/selector";
 import type { CandidateItem } from "@/domain/types";
 
 import { QuickTip } from "../ui/tooltip";
-import {
-  compactPeriodText,
-  groupOffersByTeacher,
-  shortPlace,
-} from "./catalogHelpers";
-import type {
-  BackupPickingContext,
-  GroupedOfferRow,
-  TimetablePreview,
-} from "./catalogHelpers";
+import { compactPeriodText, groupOffersByTeacher, shortPlace } from "./catalogHelpers";
+import type { BackupPickingContext, GroupedOfferRow, TimetablePreview } from "./catalogHelpers";
 import type { useCardMarks } from "./useCardMarks";
 
 type TeacherBucket = ReturnType<typeof groupOffersByTeacher>[number];
@@ -66,10 +58,7 @@ const buildOfferTooltipText = (offer: GroupedOfferRow) => {
     parts.add(`配套${label}：${offer.partnerTime}`);
   }
 
-  if (
-    offer.partnerConflicts !== undefined &&
-    offer.partnerConflicts.length > 0
-  ) {
+  if (offer.partnerConflicts !== undefined && offer.partnerConflicts.length > 0) {
     parts.add(`配套${label}冲突：${offer.partnerConflicts.join("、")}`);
   }
 
@@ -91,10 +80,7 @@ const buildFullOfferPlace = (offer: GroupedOfferRow) => {
     parts.add(`配套${label}：${offer.partnerTime}`);
   }
 
-  if (
-    offer.partnerConflicts !== undefined &&
-    offer.partnerConflicts.length > 0
-  ) {
+  if (offer.partnerConflicts !== undefined && offer.partnerConflicts.length > 0) {
     parts.add(`配套${label}与 ${offer.partnerConflicts.join("、")} 冲突`);
   }
 
@@ -142,9 +128,7 @@ const CardActionButtons = ({
   onToggleStar,
   onToggleDismiss,
 }: CardActionButtonsProps) => (
-  <div
-    className={`absolute right-1.5 ${topClass} z-10 flex items-center gap-0.5`}
-  >
+  <div className={`absolute right-1.5 ${topClass} z-10 flex items-center gap-0.5`}>
     <button
       type="button"
       onClick={(e) => {
@@ -175,11 +159,7 @@ const CardActionButtons = ({
           : "text-muted/45 hover:bg-subtle hover:text-danger"
       }`}
     >
-      {isDismissed ? (
-        <RotateCcw className="h-3 w-3" />
-      ) : (
-        <X className="h-3 w-3" />
-      )}
+      {isDismissed ? <RotateCcw className="h-3 w-3" /> : <X className="h-3 w-3" />}
     </button>
   </div>
 );
@@ -260,14 +240,12 @@ const computeBucketCoreFlags = (params: {
   const activeOffer = bucket.pickedOffer ?? singleOffer;
   const isPicked = bucket.pickedOffer !== null;
 
-  const isOverflowBucket =
-    singleOffer === null ? bucket.allOverflow : singleOffer.isOverflow;
+  const isOverflowBucket = singleOffer === null ? bucket.allOverflow : singleOffer.isOverflow;
 
   const isPickedOverflow = bucket.pickedOffer?.isOverflow ?? false;
   const isFocused = effectiveTeacherBucket?.bucketKey === bucket.bucketKey;
 
-  const isLocked =
-    !swapOnly && singleOffer !== null && lockedSet.has(singleOffer.offerKey);
+  const isLocked = !swapOnly && singleOffer !== null && lockedSet.has(singleOffer.offerKey);
 
   return {
     isSingleOffer,
@@ -291,15 +269,8 @@ const computeBucketCardState = (params: {
   backupMode: BackupPickingContext | null;
   cardMarks: ReturnType<typeof useCardMarks>;
 }) => {
-  const {
-    bucket,
-    itemId,
-    effectiveTeacherBucket,
-    swapOnly,
-    lockedSet,
-    backupMode,
-    cardMarks,
-  } = params;
+  const { bucket, itemId, effectiveTeacherBucket, swapOnly, lockedSet, backupMode, cardMarks } =
+    params;
 
   const core = computeBucketCoreFlags({
     bucket,
@@ -387,10 +358,7 @@ const getBucketCardToneClass = (state: BucketCardState) => {
   return "border-line bg-surface text-ink hover:border-brand hover:bg-brand-soft/45";
 };
 
-const getBucketTimeToneClass = (
-  state: BucketCardState,
-  hasTimedActive: boolean
-) => {
+const getBucketTimeToneClass = (state: BucketCardState, hasTimedActive: boolean) => {
   if (state.isSingleBackedUp || state.isPicked) {
     return "text-white/95";
   }
@@ -411,10 +379,7 @@ const getBucketTimeToneClass = (
 };
 
 const getBucketConflictTip = (singleOffer: GroupedOfferRow | null) => {
-  if (
-    singleOffer?.partnerConflicts !== undefined &&
-    singleOffer.partnerConflicts.length > 0
-  ) {
+  if (singleOffer?.partnerConflicts !== undefined && singleOffer.partnerConflicts.length > 0) {
     return `配套${singleOffer.partnerLabel ?? ""}与《${singleOffer.partnerConflicts.join("》《")}》冲突`;
   }
 
@@ -460,18 +425,14 @@ const BucketCornerBadge = ({
     return (
       <QuickTip content={getBucketConflictTip(state.singleOffer)}>
         <span className="text-danger shrink-0 text-[10px] font-semibold">
-          {onlyPartnerConflict
-            ? `${state.singleOffer?.partnerLabel ?? "配套"}撞`
-            : "撞课"}
+          {onlyPartnerConflict ? `${state.singleOffer?.partnerLabel ?? "配套"}撞` : "撞课"}
         </span>
       </QuickTip>
     );
   }
 
   if (state.singleOffer?.isCrossCampus === true && activeTab !== "online") {
-    return (
-      <span className="text-warn shrink-0 text-[10px] font-medium">跨区</span>
-    );
+    return <span className="text-warn shrink-0 text-[10px] font-medium">跨区</span>;
   }
 
   return null;
@@ -563,11 +524,7 @@ interface TeacherBucketCardProps {
   cardMarks: ReturnType<typeof useCardMarks>;
   onSetFocusedTeacherKey: (key: string | null) => void;
   onSetTeacherDayFilter: (day: number) => void;
-  onSelectKey: (
-    offerKey: string,
-    rowId?: string | number,
-    allowCrossScope?: boolean
-  ) => void;
+  onSelectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
   onRemoveKey: (offerKey: string) => void;
   onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
@@ -606,15 +563,9 @@ const TeacherBucketCard = ({
   const bucketDays = collectSortedWeekdays(bucket.offers);
 
   const hasTimedActive =
-    cardState.activeOffer !== null &&
-    cardState.activeOffer.sessions.some((s) => s.weekday > 0);
+    cardState.activeOffer !== null && cardState.activeOffer.sessions.some((s) => s.weekday > 0);
 
-  const timeText = getBucketTimeText(
-    bucket,
-    cardState.activeOffer,
-    bucketDays,
-    hasTimedActive
-  );
+  const timeText = getBucketTimeText(bucket, cardState.activeOffer, bucketDays, hasTimedActive);
 
   const placeText =
     cardState.activeOffer !== null && timeText.length <= 16
@@ -657,11 +608,7 @@ const TeacherBucketCard = ({
       }
 
       cardMarks.clearDismissCard(cardState.cardKey);
-      onSelectKey(
-        offer.offerKey,
-        offer.sessions.at(0)?.rowId,
-        allowCross || offer.isOverflow
-      );
+      onSelectKey(offer.offerKey, offer.sessions.at(0)?.rowId, allowCross || offer.isOverflow);
 
       return;
     }
@@ -688,10 +635,7 @@ const TeacherBucketCard = ({
               code: item.code,
               courseName: item.name,
               block: item.block,
-              name:
-                bucket.option === ""
-                  ? item.name
-                  : `${item.name} · ${bucket.option}`,
+              name: bucket.option === "" ? item.name : `${item.name} · ${bucket.option}`,
               teacher: bucket.teacher,
               sessions: previewSessions,
               excludeOfferKeys,
@@ -704,9 +648,7 @@ const TeacherBucketCard = ({
         }}
         onClick={handleClick}
         className={`flex h-full w-full flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors duration-75 ${
-          cardState.isSingleBackupDisabled
-            ? "cursor-default opacity-70"
-            : "cursor-pointer"
+          cardState.isSingleBackupDisabled ? "cursor-default opacity-70" : "cursor-pointer"
         } ${getBucketCardToneClass(cardState)}`}
       >
         <div
@@ -716,9 +658,7 @@ const TeacherBucketCard = ({
         >
           {bucket.option === "" ? (
             <div className="flex min-w-0 items-center gap-1">
-              <span className="truncate leading-tight font-bold">
-                {bucket.teacher}
-              </span>
+              <span className="truncate leading-tight font-bold">{bucket.teacher}</span>
               {cardState.isOverflowBucket ? (
                 <span
                   className={`shrink-0 rounded px-1 py-px text-[9px] font-semibold ${
@@ -733,9 +673,7 @@ const TeacherBucketCard = ({
             </div>
           ) : (
             <div className="flex min-w-0 items-baseline gap-1.5">
-              <span className="truncate leading-tight font-bold">
-                {bucket.option}
-              </span>
+              <span className="truncate leading-tight font-bold">{bucket.option}</span>
               <span
                 className={`shrink-0 text-[11px] leading-tight font-medium ${
                   cardState.isPicked ? "text-white/85" : "text-muted"
@@ -754,15 +692,11 @@ const TeacherBucketCard = ({
             hasTimedActive
           )}`}
         >
-          <span className={placeText === "" ? "truncate" : "shrink-0"}>
-            {timeText}
-          </span>
+          <span className={placeText === "" ? "truncate" : "shrink-0"}>{timeText}</span>
           {placeText === "" ? null : (
             <span
               className={`truncate text-right text-[10px] font-normal ${
-                cardState.isSingleBackedUp || cardState.isPicked
-                  ? "text-white/75"
-                  : "text-muted"
+                cardState.isSingleBackedUp || cardState.isPicked ? "text-white/75" : "text-muted"
               }`}
             >
               {placeText}
@@ -783,10 +717,7 @@ const TeacherBucketCard = ({
           onToggleDismiss={() => {
             onHoverPreview(null);
 
-            if (
-              !cardState.isDismissed &&
-              focusedTeacherKey === bucket.bucketKey
-            ) {
+            if (!cardState.isDismissed && focusedTeacherKey === bucket.bucketKey) {
               onSetFocusedTeacherKey(null);
             }
 
@@ -862,11 +793,7 @@ const computeOfferCardState = (
   } satisfies OfferCardState;
 };
 
-const getOfferCardTitle = (
-  state: OfferCardState,
-  offer: GroupedOfferRow,
-  fullPlace: string
-) => {
+const getOfferCardTitle = (state: OfferCardState, offer: GroupedOfferRow, fullPlace: string) => {
   if (state.isOfferConflictBlocked) {
     return `与课表内其他主选课冲突：${offer.conflicts.join("、")}`;
   }
@@ -886,10 +813,7 @@ const getOfferCardTitle = (
   return fullPlace === "" ? undefined : fullPlace;
 };
 
-const getOfferCardToneClass = (
-  state: OfferCardState,
-  offer: GroupedOfferRow
-) => {
+const getOfferCardToneClass = (state: OfferCardState, offer: GroupedOfferRow) => {
   if (state.isOfferBackedUp) {
     return "border-amber-500 bg-amber-500 text-white";
   }
@@ -919,10 +843,7 @@ const getOfferCardToneClass = (
   return "border-line bg-subtle/50 text-ink hover:border-brand hover:bg-brand-soft/45";
 };
 
-const getOfferTimeToneClass = (
-  state: OfferCardState,
-  offer: GroupedOfferRow
-) => {
+const getOfferTimeToneClass = (state: OfferCardState, offer: GroupedOfferRow) => {
   if (state.isOfferBackedUp || state.isPicked) {
     return "text-white";
   }
@@ -934,13 +855,7 @@ const getOfferTimeToneClass = (
   return offer.isOverflow ? "text-orange-700" : "text-brand";
 };
 
-const OfferCornerBadge = ({
-  state,
-  offer,
-}: {
-  state: OfferCardState;
-  offer: GroupedOfferRow;
-}) => {
+const OfferCornerBadge = ({ state, offer }: { state: OfferCardState; offer: GroupedOfferRow }) => {
   if (state.isOfferBackedUp) {
     return <span className="shrink-0 text-[10px] font-bold">备选</span>;
   }
@@ -978,11 +893,7 @@ interface ExpandedOfferCardProps {
   excludeOfferKeys: readonly string[] | undefined;
   backupMode: BackupPickingContext | null;
   cardMarks: ReturnType<typeof useCardMarks>;
-  onSelectKey: (
-    offerKey: string,
-    rowId?: string | number,
-    allowCrossScope?: boolean
-  ) => void;
+  onSelectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
   onRemoveKey: (offerKey: string) => void;
   onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
@@ -1003,13 +914,7 @@ const ExpandedOfferCard = ({
   onSelectAdminPartner,
   onHoverPreview,
 }: ExpandedOfferCardProps) => {
-  const cardState = computeOfferCardState(
-    offer,
-    itemId,
-    selectedKeySet,
-    backupMode,
-    cardMarks
-  );
+  const cardState = computeOfferCardState(offer, itemId, selectedKeySet, backupMode, cardMarks);
 
   const placeShort = shortPlace(offer.sessions);
   const fullPlace = buildFullOfferPlace(offer);
@@ -1043,11 +948,7 @@ const ExpandedOfferCard = ({
     }
 
     cardMarks.clearDismissCard(cardState.offerCardKey);
-    onSelectKey(
-      offer.offerKey,
-      offer.sessions.at(0)?.rowId,
-      allowCross || offer.isOverflow
-    );
+    onSelectKey(offer.offerKey, offer.sessions.at(0)?.rowId, allowCross || offer.isOverflow);
   };
 
   return (
@@ -1066,10 +967,7 @@ const ExpandedOfferCard = ({
               code: item.code,
               courseName: item.name,
               block: item.block,
-              name:
-                offer.option === ""
-                  ? item.name
-                  : `${item.name} · ${offer.option}`,
+              name: offer.option === "" ? item.name : `${item.name} · ${offer.option}`,
               teacher: offer.teacher,
               sessions: offer.sessions,
               excludeOfferKeys,
@@ -1082,9 +980,7 @@ const ExpandedOfferCard = ({
         }}
         onClick={handleClick}
         className={`flex h-full w-full flex-col justify-between gap-0.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors duration-75 ${
-          cardState.isOfferDisabled
-            ? "cursor-default opacity-70"
-            : "cursor-pointer"
+          cardState.isOfferDisabled ? "cursor-default opacity-70" : "cursor-pointer"
         } ${getOfferCardToneClass(cardState, offer)}`}
       >
         <div
@@ -1117,9 +1013,7 @@ const ExpandedOfferCard = ({
         </div>
         <div
           className={`truncate text-[10px] ${
-            cardState.isOfferBackedUp || cardState.isPicked
-              ? "text-white/85"
-              : "text-muted"
+            cardState.isOfferBackedUp || cardState.isPicked ? "text-white/85" : "text-muted"
           }`}
         >
           {placeShort || offer.campus || "—"}
@@ -1157,11 +1051,7 @@ interface ExpandedTeacherPanelProps {
   teacherDayFilter: number;
   cardMarks: ReturnType<typeof useCardMarks>;
   onSetTeacherDayFilter: (day: number) => void;
-  onSelectKey: (
-    offerKey: string,
-    rowId?: string | number,
-    allowCrossScope?: boolean
-  ) => void;
+  onSelectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
   onRemoveKey: (offerKey: string) => void;
   onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
@@ -1189,9 +1079,7 @@ const ExpandedTeacherPanel = ({
   const baseFilteredOffers =
     teacherDayFilter === 0
       ? bucket.offers
-      : bucket.offers.filter((o) =>
-          o.sessions.some((s) => s.weekday === teacherDayFilter)
-        );
+      : bucket.offers.filter((o) => o.sessions.some((s) => s.weekday === teacherDayFilter));
 
   const filteredOffers = [...baseFilteredOffers].sort((a, b) => {
     const aRank = cardMarks.cardRank(
@@ -1298,11 +1186,7 @@ interface ExpandedClassPickerProps {
   onSetFocusedTeacherKey: (key: string | null) => void;
   onSetSportFilter: (sport: string) => void;
   onSetTeacherDayFilter: (day: number) => void;
-  onSelectKey: (
-    offerKey: string,
-    rowId?: string | number,
-    allowCrossScope?: boolean
-  ) => void;
+  onSelectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
   onRemoveKey: (offerKey: string) => void;
   onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
@@ -1314,19 +1198,13 @@ const resolveEffectiveTeacherBucket = (
 ) => {
   const [singleBucket] = teacherBuckets;
 
-  if (
-    teacherBuckets.length === 1 &&
-    singleBucket !== undefined &&
-    singleBucket.offers.length > 1
-  ) {
+  if (teacherBuckets.length === 1 && singleBucket !== undefined && singleBucket.offers.length > 1) {
     return singleBucket;
   }
 
   if (focusedTeacherKey !== null) {
     return (
-      teacherBuckets.find(
-        (b) => b.bucketKey === focusedTeacherKey && b.offers.length > 1
-      ) ?? null
+      teacherBuckets.find((b) => b.bucketKey === focusedTeacherKey && b.offers.length > 1) ?? null
     );
   }
 
@@ -1359,10 +1237,7 @@ export const ExpandedClassPicker = ({
   const teacherBuckets = groupOffersByTeacher(visibleGroups, selectedKeySet);
   const distinctOptions = collectDistinctOptions(visibleGroups);
 
-  const effectiveTeacherBucket = resolveEffectiveTeacherBucket(
-    teacherBuckets,
-    focusedTeacherKey
-  );
+  const effectiveTeacherBucket = resolveEffectiveTeacherBucket(teacherBuckets, focusedTeacherKey);
 
   const itemId = courseIdentity(item);
   const coursePrefix = `${itemId}|`;
@@ -1373,15 +1248,9 @@ export const ExpandedClassPicker = ({
       : teacherBuckets;
 
   const displayedBuckets = [...baseBuckets].sort((a, b) => {
-    const aRank = cardMarks.cardRank(
-      `${itemId}|${a.bucketKey}`,
-      a.pickedOffer !== null
-    );
+    const aRank = cardMarks.cardRank(`${itemId}|${a.bucketKey}`, a.pickedOffer !== null);
 
-    const bRank = cardMarks.cardRank(
-      `${itemId}|${b.bucketKey}`,
-      b.pickedOffer !== null
-    );
+    const bRank = cardMarks.cardRank(`${itemId}|${b.bucketKey}`, b.pickedOffer !== null);
 
     return aRank - bRank;
   });
@@ -1398,8 +1267,7 @@ export const ExpandedClassPicker = ({
     );
   }
 
-  const hideBucketGrid =
-    teacherBuckets.length === 1 && effectiveTeacherBucket !== null;
+  const hideBucketGrid = teacherBuckets.length === 1 && effectiveTeacherBucket !== null;
 
   const handleRestoreAll = (prefix: string) => {
     cardMarks.restoreAllDismissedInCourse(prefix);

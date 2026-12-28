@@ -103,10 +103,7 @@ const createMockFeedbackKv = () => {
   return { store, kv };
 };
 
-const postFeedbackRequest = (
-  body: BodyInit,
-  extraHeaders?: Record<string, string>
-) =>
+const postFeedbackRequest = (body: BodyInit, extraHeaders?: Record<string, string>) =>
   new Request(`${SAME_ORIGIN}${FEEDBACK_PATH}`, {
     method: "POST",
     headers: {
@@ -219,9 +216,7 @@ describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
   it("strips response Set-Cookie and forwards ingestion POSTs with ip=0", async () => {
     const { capturedRequests, fakeFetch } = createProxyCapture();
 
-    const binaryPayload = new Uint8Array([
-      0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef,
-    ]);
+    const binaryPayload = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef]);
 
     const ingestReq = new Request(`${SAME_ORIGIN}/api/s/s/?v=1`, {
       method: "POST",
@@ -249,9 +244,7 @@ describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
   it("preserves ingestion query params and raw binary body", async () => {
     const { capturedRequests, fakeFetch } = createProxyCapture();
 
-    const binaryPayload = new Uint8Array([
-      0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef,
-    ]);
+    const binaryPayload = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef]);
 
     const ingestReq = new Request(`${SAME_ORIGIN}/api/s/s/?v=1`, {
       method: "POST",
@@ -279,9 +272,7 @@ describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
   it("strips client IP and cookie headers on forwarded ingestion requests", async () => {
     const { capturedRequests, fakeFetch } = createProxyCapture();
 
-    const binaryPayload = new Uint8Array([
-      0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef,
-    ]);
+    const binaryPayload = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef]);
 
     const ingestReq = new Request(`${SAME_ORIGIN}/api/s/s/?v=1`, {
       method: "POST",
@@ -414,9 +405,7 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
     const [[kvKey, entry]] = [...store.entries()];
 
     expect(store.size).toBe(1);
-    expect(
-      kvKey.startsWith(`${FEEDBACK_KV_PREFIX}1766838000000:`)
-    ).toBeTruthy();
+    expect(kvKey.startsWith(`${FEEDBACK_KV_PREFIX}1766838000000:`)).toBeTruthy();
     expect(entry.expirationTtl).toBe(FEEDBACK_TTL_SECONDS);
   });
 
@@ -431,9 +420,7 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
 
     expect(stored.message).toBe("第一轮搜不到博弈论通识课");
     expect(stored.contact).toBe("123456@qq.com");
-    expect(stored.posthogSessionId).toBe(
-      "0195f000-1111-7000-8000-abcdef123456"
-    );
+    expect(stored.posthogSessionId).toBe("0195f000-1111-7000-8000-abcdef123456");
     expect(stored.context?.activeTab).toBe("round1");
   });
 
@@ -464,9 +451,7 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
     );
 
     const limitedRes = await handleFeedbackRequest(
-      postFeedbackRequest(
-        JSON.stringify({ category: "ux", message: "第三条触发限流" })
-      ),
+      postFeedbackRequest(JSON.stringify({ category: "ux", message: "第三条触发限流" })),
       kv,
       limiter
     );
@@ -493,10 +478,7 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
     };
 
     const wecom = WecomPayloadSchema.parse(
-      buildWebhookPayload(
-        "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=1",
-        sample
-      )
+      buildWebhookPayload("https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=1", sample)
     );
 
     const discord = DiscordPayloadSchema.parse(
@@ -507,9 +489,7 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
       buildWebhookPayload("https://hooks.example.com/notify", sample)
     );
 
-    expect(
-      wecom.msgtype === "text" && wecom.text.content.includes("功能建议")
-    ).toBeTruthy();
+    expect(wecom.msgtype === "text" && wecom.text.content.includes("功能建议")).toBeTruthy();
     expect(discord.content).toContain("希望能导出日历 ICS");
     expect(generic.feedback.id).toBe("test-id");
   });
@@ -521,17 +501,13 @@ describe("Frontend telemetry privacy guards & quick-revert friction detector", (
   });
 
   it("scrubs #sync= secret tokens and $ip while keeping normal URLs and course queries readable", () => {
-    expect(
-      redactSyncHash("https://pick.sein.moe/#sync=AbCdEfGhIjKlMnOpQrStUvWx")
-    ).toBe("https://pick.sein.moe/#sync=[REDACTED]");
-    expect(
-      redactSyncHash(
-        "https://pick.sein.moe/#sync=AbCdEfGhIjKlMnOpQrStUvWx&tab=round2"
-      )
-    ).toBe("https://pick.sein.moe/#sync=[REDACTED]&tab=round2");
-    expect(redactSyncHash("https://pick.sein.moe/#top")).toBe(
-      "https://pick.sein.moe/#top"
+    expect(redactSyncHash("https://pick.sein.moe/#sync=AbCdEfGhIjKlMnOpQrStUvWx")).toBe(
+      "https://pick.sein.moe/#sync=[REDACTED]"
     );
+    expect(redactSyncHash("https://pick.sein.moe/#sync=AbCdEfGhIjKlMnOpQrStUvWx&tab=round2")).toBe(
+      "https://pick.sein.moe/#sync=[REDACTED]&tab=round2"
+    );
+    expect(redactSyncHash("https://pick.sein.moe/#top")).toBe("https://pick.sein.moe/#top");
   });
 
   it("redacts $current_url and drops $ip from telemetry properties", () => {
@@ -559,23 +535,15 @@ describe("Frontend telemetry privacy guards & quick-revert friction detector", (
       dataset: { phMask: "true" },
     };
 
-    expect(sanitizeSearchQueryForEvent("  博弈论 1901603866  ")).toBe(
-      "博弈论 **********"
-    );
-    expect(maskSensitiveInput("user@example.com", fakeMaskedEl)).toBe(
-      "****************"
-    );
+    expect(sanitizeSearchQueryForEvent("  博弈论 1901603866  ")).toBe("博弈论 **********");
+    expect(maskSensitiveInput("user@example.com", fakeMaskedEl)).toBe("****************");
   });
 
   it("detects quick course revert within 12s window without false positives", () => {
     noteCourseSelection("offer-1", "round1", 1000);
 
-    expect(
-      checkCourseQuickRevert("remove", { targetKey: "offer-other", now: 3000 })
-    ).toBeFalsy();
-    expect(
-      checkCourseQuickRevert("remove", { targetKey: "offer-1", now: 4500 })
-    ).toBeTruthy();
+    expect(checkCourseQuickRevert("remove", { targetKey: "offer-other", now: 3000 })).toBeFalsy();
+    expect(checkCourseQuickRevert("remove", { targetKey: "offer-1", now: 4500 })).toBeTruthy();
     expect(checkCourseQuickRevert("undo", { now: 5000 })).toBeFalsy();
 
     noteCourseSelection("offer-2", "round2", 10_000);

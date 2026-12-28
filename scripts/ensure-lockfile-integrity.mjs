@@ -18,13 +18,7 @@ if (fs.existsSync(LOCKFILE_PATH)) {
   const raw = fs.readFileSync(LOCKFILE_PATH, "utf-8");
 
   if (raw.includes(STRIPPED_SNIPPET)) {
-    fs.writeFileSync(
-      LOCKFILE_PATH,
-      raw.replace(STRIPPED_SNIPPET, FIXED_SNIPPET),
-      "utf-8"
-    );
-    console.log(
-      "[lockfile-guard] Restored SHA-512 integrity for SheetJS xlsx-0.20.3 tarball."
-    );
+    fs.writeFileSync(LOCKFILE_PATH, raw.replace(STRIPPED_SNIPPET, FIXED_SNIPPET), "utf-8");
+    console.log("[lockfile-guard] Restored SHA-512 integrity for SheetJS xlsx-0.20.3 tarball.");
   }
 }

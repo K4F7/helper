@@ -2,24 +2,11 @@ import { Check, ChevronDown, ChevronRight } from "lucide-react";
 
 import { adminCourseCandidate } from "@/domain/candidates";
 import { examLabel, isOnlineRows } from "@/domain/classification";
-import {
-  compactRows,
-  courseIdentity,
-  formatPeriod,
-  sessionParts,
-} from "@/domain/courseMeta";
+import { compactRows, courseIdentity, formatPeriod, sessionParts } from "@/domain/courseMeta";
 import { fmtCredit } from "@/domain/format";
-import {
-  findMatchingPartnerOffering,
-  findPairedAdminCourse,
-} from "@/domain/pairing";
+import { findMatchingPartnerOffering, findPairedAdminCourse } from "@/domain/pairing";
 import { findSessionConflicts } from "@/domain/selector";
-import type {
-  CourseOffering,
-  IndexedDataset,
-  IndexedScheduleRow,
-  UserState,
-} from "@/domain/types";
+import type { CourseOffering, IndexedDataset, IndexedScheduleRow, UserState } from "@/domain/types";
 
 import {
   compactPeriodText,
@@ -51,21 +38,14 @@ interface AdminPresetListProps {
   onSetFocusedTeacherKey: (key: string | null) => void;
   onSetSportFilter: (sport: string) => void;
   onSetTeacherDayFilter: (day: number) => void;
-  onSelectKey: (
-    offerKey: string,
-    rowId?: string | number,
-    allowCrossScope?: boolean
-  ) => void;
+  onSelectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
   onRemoveKey: (offerKey: string) => void;
   onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   onRestoreAdminPreset: (presetOfferKey: string) => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
 }
 
-const formatOfferPeriod = (
-  rows: readonly IndexedScheduleRow[],
-  online: boolean
-) => {
+const formatOfferPeriod = (rows: readonly IndexedScheduleRow[], online: boolean) => {
   if (rows.length > 0) {
     return [...new Set(rows.map((r) => formatPeriod(r)))].join(" / ");
   }
@@ -95,15 +75,8 @@ const shouldSelfFollow = (params: {
   selfIdx: number;
   partnerIdx: number;
 }) => {
-  const {
-    paired,
-    partnerCurrent,
-    currentOffer,
-    isSwapped,
-    partnerIsSwapped,
-    selfIdx,
-    partnerIdx,
-  } = params;
+  const { paired, partnerCurrent, currentOffer, isSwapped, partnerIsSwapped, selfIdx, partnerIdx } =
+    params;
 
   if (paired === null || paired.isMatched || partnerCurrent === null) {
     return false;
@@ -153,9 +126,7 @@ const buildSyncTargetDetails = (
   );
 
   const syncTimeStr =
-    syncRows.length > 0
-      ? [...new Set(syncRows.map((r) => formatPeriod(r)))].join(" / ")
-      : "无固定";
+    syncRows.length > 0 ? [...new Set(syncRows.map((r) => formatPeriod(r)))].join(" / ") : "无固定";
 
   return {
     syncSessions,
@@ -174,15 +145,8 @@ const buildPartnerSyncInfo = (params: {
   currentOffer: CourseOffering | null;
   isSwapped: boolean;
 }) => {
-  const {
-    dataset,
-    state,
-    offering,
-    pickedRows,
-    currentPickedKey,
-    currentOffer,
-    isSwapped,
-  } = params;
+  const { dataset, state, offering, pickedRows, currentPickedKey, currentOffer, isSwapped } =
+    params;
 
   const paired = findPairedAdminCourse(dataset, state, offering, currentOffer);
   const partnerCurrent = paired?.partnerCurrentOffering ?? null;
@@ -193,14 +157,10 @@ const buildPartnerSyncInfo = (params: {
     partnerCurrent.offerKey !== paired.partnerPreset.offerKey;
 
   const selfIdx =
-    currentPickedKey === undefined
-      ? -1
-      : state.selectedKeys.indexOf(currentPickedKey);
+    currentPickedKey === undefined ? -1 : state.selectedKeys.indexOf(currentPickedKey);
 
   const partnerIdx =
-    partnerCurrent === null
-      ? -1
-      : state.selectedKeys.indexOf(partnerCurrent.offerKey);
+    partnerCurrent === null ? -1 : state.selectedKeys.indexOf(partnerCurrent.offerKey);
 
   const follow = shouldSelfFollow({
     paired,
@@ -217,19 +177,14 @@ const buildPartnerSyncInfo = (params: {
       ? findMatchingPartnerOffering(dataset, partnerCurrent, offering)
       : null;
 
-  const details = buildSyncTargetDetails(
-    syncTargetOffer,
-    currentOffer,
-    pickedRows
-  );
+  const details = buildSyncTargetDetails(syncTargetOffer, currentOffer, pickedRows);
 
   return {
     paired,
     partnerCurrent,
     syncTargetOffer,
     ...details,
-    selfKindLabel:
-      paired !== null && !paired.partnerIsPractice ? "实践" : "理论",
+    selfKindLabel: paired !== null && !paired.partnerIsPractice ? "实践" : "理论",
     partnerClassCode: (partnerCurrent?.rows[0]?.classCode ?? "").trim(),
     needsPartnerSync: follow && syncTargetOffer !== null,
   };
@@ -281,8 +236,7 @@ const matchesSiblingFilter = (
     return true;
   }
 
-  const hasAnyConflict =
-    group.conflicts.length > 0 || (group.partnerConflicts?.length ?? 0) > 0;
+  const hasAnyConflict = group.conflicts.length > 0 || (group.partnerConflicts?.length ?? 0) > 0;
 
   if (hideConflicts && hasAnyConflict) {
     return false;
@@ -314,12 +268,8 @@ const AdminRowTitle = ({
 }: AdminRowTitleProps) => {
   const label = (
     <>
-      <span className="text-ink truncate text-[13px] font-semibold">
-        {name}
-      </span>
-      <span className="text-muted shrink-0 text-[11px] tabular-nums">
-        {fmtCredit(credit)}分
-      </span>
+      <span className="text-ink truncate text-[13px] font-semibold">{name}</span>
+      <span className="text-muted shrink-0 text-[11px] tabular-nums">{fmtCredit(credit)}分</span>
       {renderExamTag(exam)}
     </>
   );
@@ -465,8 +415,7 @@ const PartnerSyncBanner = ({
           name: syncTargetOffer.name,
           teacher: syncTargetOffer.teacher,
           sessions: syncSessions,
-          excludeOfferKeys:
-            currentOffer === null ? undefined : [currentOffer.offerKey],
+          excludeOfferKeys: currentOffer === null ? undefined : [currentOffer.offerKey],
         });
       }
     }}
@@ -496,10 +445,7 @@ const PartnerSyncBanner = ({
       type="button"
       onClick={() => {
         onHoverPreview(null);
-        onSelectAdminPartner(
-          syncTargetOffer.offerKey,
-          syncTargetOffer.rows[0]?.id
-        );
+        onSelectAdminPartner(syncTargetOffer.offerKey, syncTargetOffer.rows[0]?.id);
       }}
       className="bg-brand hover:bg-brand-hover inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-white transition"
     >
@@ -508,10 +454,7 @@ const PartnerSyncBanner = ({
   </div>
 );
 
-interface AdminPresetRowProps extends Omit<
-  AdminPresetListProps,
-  "adminPresetOfferings"
-> {
+interface AdminPresetRowProps extends Omit<AdminPresetListProps, "adminPresetOfferings"> {
   offering: CourseOffering;
 }
 
@@ -548,12 +491,9 @@ const computeAdminRowModel = (params: {
   });
 
   const currentOffer =
-    currentPickedKey === undefined
-      ? null
-      : (dataset.offerMap.get(currentPickedKey) ?? offering);
+    currentPickedKey === undefined ? null : (dataset.offerMap.get(currentPickedKey) ?? offering);
 
-  const isSwapped =
-    currentPickedKey !== undefined && currentPickedKey !== offering.offerKey;
+  const isSwapped = currentPickedKey !== undefined && currentPickedKey !== offering.offerKey;
 
   const syncInfo = buildPartnerSyncInfo({
     dataset,
@@ -569,24 +509,15 @@ const computeAdminRowModel = (params: {
   const siblingItem = adminCourseCandidate(dataset, state, offering);
 
   const swapBasePicked = pickedRows.filter(
-    (r) =>
-      r.offerKey !== currentOffer?.offerKey &&
-      r.offerKey !== partnerCurrent?.offerKey
+    (r) => r.offerKey !== currentOffer?.offerKey && r.offerKey !== partnerCurrent?.offerKey
   );
 
-  const baseSiblingGroups = groupByOffer(
-    siblingItem,
-    swapBasePicked,
-    mainCampus,
-    lockedSet
-  );
+  const baseSiblingGroups = groupByOffer(siblingItem, swapBasePicked, mainCampus, lockedSet);
 
   const enrichedSiblingGroups =
     paired === null
       ? baseSiblingGroups
-      : baseSiblingGroups.map((g) =>
-          enrichGroupWithPartner(g, dataset, paired, swapBasePicked)
-        );
+      : baseSiblingGroups.map((g) => enrichGroupWithPartner(g, dataset, paired, swapBasePicked));
 
   const siblingGroups = enrichedSiblingGroups.filter((g) =>
     matchesSiblingFilter(g, selectedKeySet, hideConflicts, hideEarlyEight)
@@ -674,8 +605,7 @@ const AdminPresetRow = ({
     hideEarlyEight,
   });
 
-  const { paired, partnerCurrent, syncTargetOffer, needsPartnerSync } =
-    syncInfo;
+  const { paired, partnerCurrent, syncTargetOffer, needsPartnerSync } = syncInfo;
 
   const isExpanded = expandedKey === adminRowKey;
 
@@ -710,9 +640,7 @@ const AdminPresetRow = ({
         </div>
 
         <div className="truncate tabular-nums">
-          <span className={currentOffer === null ? "text-muted" : "text-brand"}>
-            {timeStr}
-          </span>
+          <span className={currentOffer === null ? "text-muted" : "text-brand"}>{timeStr}</span>
         </div>
 
         <AdminRowActions
@@ -741,10 +669,7 @@ const AdminPresetRow = ({
         />
       ) : null}
 
-      {isExpanded &&
-      paired !== null &&
-      paired.isMatched &&
-      partnerCurrent !== null ? (
+      {isExpanded && paired !== null && paired.isMatched && partnerCurrent !== null ? (
         <div className="border-line/60 bg-subtle/35 text-muted flex items-center gap-1.5 border-t px-4 py-1.5 text-[11px]">
           <Check className="text-brand h-3 w-3" />
           <span>
@@ -782,14 +707,9 @@ const AdminPresetRow = ({
   );
 };
 
-export const AdminPresetList = ({
-  adminPresetOfferings,
-  ...rest
-}: AdminPresetListProps) => {
+export const AdminPresetList = ({ adminPresetOfferings, ...rest }: AdminPresetListProps) => {
   if (adminPresetOfferings.length === 0) {
-    return (
-      <div className="text-muted py-12 text-center text-xs">无行政预选课</div>
-    );
+    return <div className="text-muted py-12 text-center text-xs">无行政预选课</div>;
   }
 
   return (

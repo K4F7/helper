@@ -57,9 +57,6 @@ export const SEMESTER_CONFIG = {
     ["1004703434", "1504704354"],
     ["1005405113", "1005406863"],
     ["1004001082", "1504001112"],
-    [
-      FRESHMAN_CONFIG.nationalSecurityOfflineCode,
-      FRESHMAN_CONFIG.nationalSecurityOnlineCode,
-    ],
+    [FRESHMAN_CONFIG.nationalSecurityOfflineCode, FRESHMAN_CONFIG.nationalSecurityOnlineCode],
   ] satisfies readonly (readonly [string, string])[],
 } as const;

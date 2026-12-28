@@ -1,6 +1,6 @@
 # Vite+ / Ultracite 与依赖边界收敛清单
 
-仓库已统一到 **Vite+ 1.12 (`vite-plus`) + Ultracite 8.4.2（Oxlint + Oxfmt）+ `dependency-cruiser` 18.9.1**，格式已切换为 `ultracite/oxfmt` 默认风格。
+仓库已统一到 **Vite+ 1.12 (`vite-plus`) + Ultracite 8.4.2（Oxlint + Oxfmt）+ `dependency-cruiser` 18.9.1**，格式基于 `ultracite/oxfmt`（`printWidth: 100`，减少无意义折行与 diff token）。
 
 当前 `vite.config.ts` 中已开启的预设：
 - `ultracite/oxlint/core` + `react` + `vitest`（`typeAware: true`, `typeCheck: true`，基于三段式 solution `tsconfig.json`）
@@ -29,26 +29,37 @@
   - Unicorn：`consistent-function-scoping`、`import-style`、`no-negated-condition`、`prefer-add-event-listener`
   - Vitest（8/8 全部清零）：`max-expects`、`no-conditional-expect`、`prefer-describe-function-title`、`prefer-expect-resolves`、`prefer-strict-equal`、`prefer-to-be-falsy`、`prefer-to-be-truthy`、`prefer-to-have-length`
 
-## 刻意保持的配置（非存量待修）
+## 刻意保持的配置（非存量待修，纯 AI 维护口径）
 
+### 预设去重与导入约束
 - `landmines/no-conditional-expect: "off"`：Ultracite 文档说明在同时启用 `vitest` 预设时与 `vitest/no-conditional-expect` 重复。
 - `no-restricted-imports`：继续禁用 `zod` / `zod/v3` / `zod/v4`，强制使用 `zod/mini`。
 
-## 保留暂缓的 13 条规则（157 处，均为策略 / 合理例外 / 误报）
+### AI 维护取舍（关闭排版/噪音规则）
+- `anti-slop/require-readable-spacing: "off"`：纯人类防代码墙空行规则（约 +2,020 空行 token，且只增不减）；已插入空行暂不批量回滚，后续拆文件时自然精简。
+- `landmines/no-explicit-return-types: "off"`：导出函数的显式返回类型是 AI 契约锚点（曾因移除 `: UserState` 引发 22 个跨文件 `TS2322` readonly 报错）。
+- `vitest/padding-around-expect-groups: "off"`（置于 `scopedVitestPreset.overrides[*].rules`）：约 +296 空行 token。
+- `vitest/max-expects: "off"`（置于 `scopedVitestPreset.overrides[*].rules`）：避免将连贯测试强拆成碎片 `it` 块（85 → 182）。
+- `fmt.printWidth: 100`：由默认 `80` 调至 `100`。
 
-### 已确认策略（2 条）
+### 参数调整与预设默认保留
+- `landmines/no-comments: ["error", { allow: ["WARNING", "SAFETY", "RULE"] }]`：继续禁止废话/复述 diff 的注释，新增 `RULE` 前缀用于标记不可被 AI 简化的校园选课规则锚点（指向 `docs/rules-262.md`）。
+- `landmines/max-file-lines`：维持预设默认 `"off"`，待下一轮拆分 8 个 1,000~2,900 行大文件后再评估开启约 500 行上限。
+
+### 永久策略关闭（已移入 `vite.config.ts`，非技术债，6 条）
 - `unicorn/no-array-sort` (39)：保持 `[...arr].sort(...)` 与 `lib: ["ES2022"]`，避免微信及旧版移动端 WebView 缺少 `.toSorted()` 报错。
 - `react-doctor/no-tiny-text` (20)：保留紧凑课表/徽章的 `text-[10px]` / `text-[11px]` 排版。
+- `unicorn/filename-case` (53)：当前 PascalCase 组件 + camelCase 模块约定。
+- `landmines/test-dir-only-cross-functional` (9)、`landmines/test-file-names` (9)、`landmines/colocated-tests` (4)：保持当前集中式 `tests/` 目录布局。
 
-### 合理技术例外与误报（7 条）
-- `landmines/no-test-doubles` (8)：`tests/telemetryAndFeedback.test.ts` 中 Worker `fetch` 与控制台静音桩（未引入 MSW）。
+### 保持关闭（技术例外与误报，已移入 `vite.config.ts`，5 条）
 - `promise/avoid-new` (6)：`src/services/datasetRepo.ts` ×4（事件型 IndexedDB API）、`src/components/CopyCodeChip.tsx` ×1（300ms 剪贴板超时竞态）、`src/components/ShareDialog.tsx` ×1（`HTMLCanvasElement.toBlob`）。
 - `typescript/no-deprecated` (3)：`document.execCommand("copy")` 剪贴板降级（`AppErrorBoundary.tsx`、`CopyCodeChip.tsx`、`src/services/cloudSync.ts`）。
 - `no-await-in-loop` (2)：`worker/httpUtils.ts` 中顺序 `reader.read()` / `reader.cancel()` 流式背压与字节上限控制。
-- `landmines/no-flake-masking` (2)：`tests/fullDatasetAudit.test.ts` 全校 663 班穷举审计（用例 3 实测 4.7s–6.1s，超过 Vitest 默认 5s 超时）。
 - `react-doctor/js-set-map-lookups` (1)：`src/domain/format.ts:30` 误报（`string.includes()` 子串匹配，非数组查找）。
 - `react-doctor/no-fetch-in-effect` (1)：`src/services/useAppUpdate.ts:134` 误报（追踪到 `/version.json` 轮询辅助函数中的 `fetch`）。
 
-### 目录与文件命名策略待定（4 条）
-- `unicorn/filename-case` (53)：当前 PascalCase 组件 + camelCase 模块约定。
-- `landmines/test-dir-only-cross-functional` (9)、`landmines/test-file-names` (9)、`landmines/colocated-tests` (4)：与当前集中式 `tests/` 目录布局冲突，开启前需确认是否迁往就近测试。
+## 保留待修的暂缓规则（`config/deferred-lint-rules.ts`，2 条）
+
+- `landmines/no-flake-masking` (2)：待优化 `tests/fullDatasetAudit.test.ts` 全校 663 班穷举审计超 5s 用例（实测 4.7s–6.1s）后开启。
+- `landmines/no-test-doubles` (8)：待重构 `tests/telemetryAndFeedback.test.ts` 中 Worker `fetch` 与控制台静音桩后开启。

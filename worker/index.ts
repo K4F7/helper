@@ -14,11 +14,7 @@ export default {
       const url = new URL(request.url);
 
       if (matchDatasetKey(url.pathname) !== null) {
-        return await handleDatasetRequest(
-          request,
-          env.DATASET_BUCKET,
-          env.ASSETS
-        );
+        return await handleDatasetRequest(request, env.DATASET_BUCKET, env.ASSETS);
       }
 
       if (isPosthogProxyPath(url.pathname)) {
@@ -26,15 +22,10 @@ export default {
       }
 
       if (url.pathname === FEEDBACK_PATH) {
-        return await handleFeedbackRequest(
-          request,
-          env.SYNC_KV,
-          env.FEEDBACK_IP_LIMITER,
-          {
-            webhookUrl: env.FEEDBACK_WEBHOOK_URL,
-            ctx,
-          }
-        );
+        return await handleFeedbackRequest(request, env.SYNC_KV, env.FEEDBACK_IP_LIMITER, {
+          webhookUrl: env.FEEDBACK_WEBHOOK_URL,
+          ctx,
+        });
       }
 
       return await handleSyncRequest(request, env.SYNC_KV, {

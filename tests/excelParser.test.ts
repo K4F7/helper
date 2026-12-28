@@ -40,9 +40,7 @@ describe(expandWeeks, () => {
 
 describe(parseTimePlaceSessions, () => {
   it("parses multi-segment, fullwidth comma, and untimed entries", () => {
-    const multi = parseTimePlaceSessions(
-      "1-8周 一[6-9] 教学楼A101，2-10(双)周 三[1-2] 实验楼B202"
-    );
+    const multi = parseTimePlaceSessions("1-8周 一[6-9] 教学楼A101，2-10(双)周 三[1-2] 实验楼B202");
 
     expect(multi).toHaveLength(2);
     expect(multi[0]).toMatchObject({
@@ -124,9 +122,7 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
       campus: "主校区",
     });
     expect(CourseDatasetSchema.safeParse(dataset).success).toBeTruthy();
-    expect(
-      CourseDatasetSchema.safeParse({ blocks: "bad" }).success
-    ).toBeFalsy();
+    expect(CourseDatasetSchema.safeParse({ blocks: "bad" }).success).toBeFalsy();
   });
 
   it("preserves leading zeros and ranges when reading CSV via parseUploadedFile", async () => {
@@ -149,9 +145,7 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
 
     expect(result.data.schedule[0]?.code).toBe("001234");
     expect(result.data.schedule[0]?.classCode).toBe("001");
-    expect(result.data.schedule[0]?.weeks).toStrictEqual([
-      1, 2, 3, 4, 5, 6, 7, 8,
-    ]);
+    expect(result.data.schedule[0]?.weeks).toStrictEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
   it("strips UTF-8 BOM for JSON imports and rejects files over 30 MB", async () => {

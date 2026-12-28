@@ -1,14 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  handleDatasetRequest,
-  matchDatasetKey,
-} from "../worker/datasetHandler";
+import { handleDatasetRequest, matchDatasetKey } from "../worker/datasetHandler";
 import type { DatasetR2Bucket } from "../worker/datasetHandler";
 
-const makeBucket = (
-  objects: Record<string, { etag: string; body: string }>
-) => {
+const makeBucket = (objects: Record<string, { etag: string; body: string }>) => {
   const entries = new Map(Object.entries(objects));
 
   return {
@@ -75,9 +70,7 @@ describe("datasetHandler", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("etag")).toBe('"abc123"');
-    expect(res.headers.get("cache-control")).toBe(
-      "public, max-age=0, must-revalidate"
-    );
+    expect(res.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
     expect(res.headers.get("content-type")).toContain("application/json");
   });
 

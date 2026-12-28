@@ -32,10 +32,7 @@ const etagMatches = (ifNoneMatch: string | null, httpEtag: string) => {
   return trimmed
     .split(",")
     .map((part) => part.trim())
-    .some(
-      (tag) =>
-        tag === httpEtag || tag === `W/${httpEtag}` || `W/${tag}` === httpEtag
-    );
+    .some((tag) => tag === httpEtag || tag === `W/${httpEtag}` || `W/${tag}` === httpEtag);
 };
 
 export const matchDatasetKey = (pathname: string) => {
@@ -49,24 +46,16 @@ export const matchDatasetKey = (pathname: string) => {
   return key;
 };
 
-const resolveAssetFallback = async (
-  request: Request,
-  assets?: StaticAssetsFetcher
-) => {
+const resolveAssetFallback = async (request: Request, assets?: StaticAssetsFetcher) => {
   if (!assets) {
     return jsonResponse({ ok: false, error: "not_found" }, 404);
   }
 
   const fallback = await assets.fetch(request);
 
-  const contentType = (
-    fallback.headers.get("content-type") ?? ""
-  ).toLowerCase();
+  const contentType = (fallback.headers.get("content-type") ?? "").toLowerCase();
 
-  if (
-    (fallback.ok || fallback.status === 304) &&
-    !contentType.includes("text/html")
-  ) {
+  if ((fallback.ok || fallback.status === 304) && !contentType.includes("text/html")) {
     return fallback;
   }
 

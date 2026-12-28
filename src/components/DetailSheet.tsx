@@ -60,9 +60,7 @@ export const DetailSheet = ({
 
   if (isLocked) {
     actionFooter = (
-      <div className="border-line text-muted mt-5 border-t pt-4 text-xs">
-        行政预选课
-      </div>
+      <div className="border-line text-muted mt-5 border-t pt-4 text-xs">行政预选课</div>
     );
   } else if (isSelected) {
     actionFooter = (
@@ -108,9 +106,7 @@ export const DetailSheet = ({
         <dd className="text-ink m-0 font-semibold">{exam || "未标明"}</dd>
 
         <dt className="text-muted">时间</dt>
-        <dd className="text-brand m-0 font-semibold tabular-nums">
-          {formatPeriod(row)}
-        </dd>
+        <dd className="text-brand m-0 font-semibold tabular-nums">{formatPeriod(row)}</dd>
 
         <dt className="text-muted">周次</dt>
         <dd className="text-ink m-0 tabular-nums">

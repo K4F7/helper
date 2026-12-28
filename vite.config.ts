@@ -11,10 +11,7 @@ import vitestPreset from "ultracite/oxlint/vitest";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite-plus";
 
-import {
-  deferredLegacyRules,
-  deferredTestRules,
-} from "./config/deferred-lint-rules.ts";
+import { deferredLegacyRules, deferredTestRules } from "./config/deferred-lint-rules.ts";
 
 const reactDoctor = selectJsPlugins(["react-doctor"]);
 
@@ -27,12 +24,18 @@ const sharedIgnores = [
   "**/*.md",
 ];
 
+const vitestPolicyRules = {
+  "vitest/max-expects": "off",
+  "vitest/padding-around-expect-groups": "off",
+} as const;
+
 const scopedVitestPreset = {
   ...vitestPreset,
   overrides: vitestPreset.overrides?.map((override) => ({
     ...override,
     rules: {
       ...override.rules,
+      ...vitestPolicyRules,
       ...deferredTestRules,
     },
   })),
@@ -102,22 +105,13 @@ export default defineConfig({
   fmt: {
     ...oxfmtConfig,
     ignorePatterns: [...oxfmtConfig.ignorePatterns, ...sharedIgnores],
+    printWidth: 100,
   },
   lint: {
     env: core.env,
-    extends: [
-      core,
-      reactPreset,
-      scopedVitestPreset,
-      antiSlop,
-      landmines,
-      reactDoctor,
-    ],
+    extends: [core, reactPreset, scopedVitestPreset, antiSlop, landmines, reactDoctor],
     ignorePatterns: sharedIgnores,
-    jsPlugins: [
-      ...(landmines.jsPlugins ?? []),
-      ...(reactDoctor.jsPlugins ?? []),
-    ],
+    jsPlugins: [...(landmines.jsPlugins ?? []), ...(reactDoctor.jsPlugins ?? [])],
     options: {
       typeAware: true,
       typeCheck: true,
@@ -138,7 +132,14 @@ export default defineConfig({
     ],
     rules: {
       ...deferredLegacyRules,
+      "anti-slop/require-readable-spacing": "off",
+      "landmines/colocated-tests": "off",
+      "landmines/no-comments": ["error", { allow: ["WARNING", "SAFETY", "RULE"] }],
       "landmines/no-conditional-expect": "off",
+      "landmines/no-explicit-return-types": "off",
+      "landmines/test-dir-only-cross-functional": "off",
+      "landmines/test-file-names": "off",
+      "no-await-in-loop": "off",
       "no-restricted-imports": [
         "error",
         {
@@ -161,15 +162,17 @@ export default defineConfig({
           ],
         },
       ],
+      "promise/avoid-new": "off",
+      "react-doctor/js-set-map-lookups": "off",
+      "react-doctor/no-fetch-in-effect": "off",
+      "react-doctor/no-tiny-text": "off",
+      "typescript/no-deprecated": "off",
+      "unicorn/filename-case": "off",
+      "unicorn/no-array-sort": "off",
     },
     settings: jsPluginSettings,
   },
-  plugins: [
-    react(),
-    tailwindcss(),
-    cloudflare(),
-    versionManifestPlugin(appVersion),
-  ],
+  plugins: [react(), tailwindcss(), cloudflare(), versionManifestPlugin(appVersion)],
   resolve: {
     alias: {
       "@": decodeURIComponent(new URL("src", import.meta.url).pathname),

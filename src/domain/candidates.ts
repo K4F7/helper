@@ -14,11 +14,7 @@ import {
   rowOptionLabel,
 } from "./classification";
 import { getCohortPolicy } from "./cohortPolicy";
-import {
-  compactCandidateRows,
-  courseIdentity,
-  sessionParts,
-} from "./courseMeta";
+import { compactCandidateRows, courseIdentity, sessionParts } from "./courseMeta";
 import { hasAllQ, norm, uniq } from "./format";
 import {
   activeClassQuery,
@@ -143,13 +139,7 @@ export const isCrossScopeSelectedOffering = (
 
   const presetIds = adminPresetCourseIds(dataset, state);
 
-  return !offerAllowedForActiveClass(
-    dataset,
-    offer,
-    state,
-    EMPTY_FILTERS,
-    presetIds
-  );
+  return !offerAllowedForActiveClass(dataset, offer, state, EMPTY_FILTERS, presetIds);
 };
 
 interface GroupedCourse {
@@ -191,8 +181,7 @@ const toCandidateItem = (
   const isExt = isExternalOnlineCode(offer.code);
   const isMooc = isSchoolMoocCode(offer.code);
 
-  const online =
-    options.onlineOverride ?? (isExt || isMooc || isOnlineRows(rows));
+  const online = options.onlineOverride ?? (isExt || isMooc || isOnlineRows(rows));
 
   const opts = uniq(rows.map((r) => rowOptionLabel(r)));
   const id = courseIdentity(offer);
@@ -207,10 +196,7 @@ const toCandidateItem = (
     block: offer.block,
     category: offer.category,
     exam: offer.exam,
-    option:
-      opts.length > 1
-        ? `${opts.length} 个${options.optionSuffix}`
-        : optionLabel(offer, rows),
+    option: opts.length > 1 ? `${opts.length} 个${options.optionSuffix}` : optionLabel(offer, rows),
     online,
     webType: webTypeFor(isExt, isMooc, online),
     sessions: rows.map((r) => {
@@ -233,11 +219,7 @@ const toCandidateItem = (
  * - 未输入关键词时：仅返回当前已选的跨作用域课程（含重修、跨专业与主动选入的辅修班）。
  * - 输入关键词后：搜索全校所有开课班级（含周末/晚间辅修班）。
  */
-export const retakeCandidates = (
-  dataset: IndexedDataset,
-  state: UserState,
-  query: string
-) => {
+export const retakeCandidates = (dataset: IndexedDataset, state: UserState, query: string) => {
   const lockedSet = new Set(state.lockedKeys);
   const trimmed = norm(query);
   const selectedCrossIds = new Set<string>();
@@ -364,13 +346,7 @@ const matchesWorkflowQuery = (
   const searchableRowFields =
     tab === "round2"
       ? rows.flatMap((r) => [r.place, r.unit, r.campus])
-      : rows.flatMap((r) => [
-          r.classText,
-          r.className,
-          r.place,
-          r.unit,
-          r.campus,
-        ]);
+      : rows.flatMap((r) => [r.classText, r.className, r.place, r.unit, r.campus]);
 
   return hasAllQ(
     [
@@ -413,17 +389,10 @@ const collectWorkflowOfferRows = (
     return { rows: directRows, overflowRows: emptyOverflow };
   }
 
-  const overflowRows = rowsForOfferingMajorOverflow(
-    dataset,
-    offer,
-    state,
-    filters,
-    unlockedIds
-  );
+  const overflowRows = rowsForOfferingMajorOverflow(dataset, offer, state, filters, unlockedIds);
 
   return {
-    rows:
-      overflowRows.length > 0 ? [...directRows, ...overflowRows] : directRows,
+    rows: overflowRows.length > 0 ? [...directRows, ...overflowRows] : directRows,
     overflowRows,
   };
 };
@@ -465,10 +434,7 @@ export const workflowCandidates = (
 ) => {
   const policy = getCohortPolicy(state.currentClass);
 
-  if (
-    (tab === "round2" && !policy.allowRound2) ||
-    (tab === "online" && !policy.allowOnline)
-  ) {
+  if ((tab === "round2" && !policy.allowRound2) || (tab === "online" && !policy.allowOnline)) {
     return [];
   }
 
@@ -481,25 +447,14 @@ export const workflowCandidates = (
   const hasQuery = Boolean(norm(query));
   const buckets = getOfferTabBuckets(dataset);
 
-  const candidateOffers =
-    isFreshman && tab === "round1" ? buckets.freshmanRound1 : buckets[tab];
+  const candidateOffers = isFreshman && tab === "round1" ? buckets.freshmanRound1 : buckets[tab];
 
   const grouped = new Map<string, GroupedCourse>();
 
-  const allowOverflow =
-    tab === "round1" && includeMajorOverflow && policy.allowOverflow;
+  const allowOverflow = tab === "round1" && includeMajorOverflow && policy.allowOverflow;
 
   for (const offer of candidateOffers) {
-    if (
-      shouldSkipWorkflowOffer(
-        offer,
-        tab,
-        isFreshman,
-        lockedSet,
-        presetIds,
-        unlockedIds
-      )
-    ) {
+    if (shouldSkipWorkflowOffer(offer, tab, isFreshman, lockedSet, presetIds, unlockedIds)) {
       continue;
     }
 
@@ -514,10 +469,7 @@ export const workflowCandidates = (
       activeClassNorm
     );
 
-    if (
-      !rows.length ||
-      (hasQuery && !matchesWorkflowQuery(offer, rows, tab, query))
-    ) {
+    if (!rows.length || (hasQuery && !matchesWorkflowQuery(offer, rows, tab, query))) {
       continue;
     }
 
@@ -586,10 +538,7 @@ export const adminCourseCandidate = (
     block: baseOffer.block,
     category: baseOffer.category,
     exam: baseOffer.exam,
-    option:
-      opts.length > 1
-        ? `${opts.length} 个项目/班`
-        : optionLabel(baseOffer, allRows),
+    option: opts.length > 1 ? `${opts.length} 个项目/班` : optionLabel(baseOffer, allRows),
     online,
     webType: webTypeFor(isExt, isMooc, online),
     sessions: allRows.map(sessionParts),
@@ -643,13 +592,9 @@ const sumSelectedOnlineCredits = (
 };
 
 /** 计算已选的 16 开头外校网络通识课总学分（毕业学分不设上限，四年最高 2 学分计入加权） */
-export const selectedExternalOnlineCredits = (
-  dataset: IndexedDataset,
-  state: UserState
-) => sumSelectedOnlineCredits(dataset, state, isExternalOnlineCode);
+export const selectedExternalOnlineCredits = (dataset: IndexedDataset, state: UserState) =>
+  sumSelectedOnlineCredits(dataset, state, isExternalOnlineCode);
 
 /** 计算已选的 15 开头校级慕课总学分（毕业学分不设上限，四年最高 5 学分计课程加权、3 学分计推免加权） */
-export const selectedSchoolMoocCredits = (
-  dataset: IndexedDataset,
-  state: UserState
-) => sumSelectedOnlineCredits(dataset, state, isSchoolMoocCode);
+export const selectedSchoolMoocCredits = (dataset: IndexedDataset, state: UserState) =>
+  sumSelectedOnlineCredits(dataset, state, isSchoolMoocCode);

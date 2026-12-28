@@ -35,15 +35,10 @@ export const CompactSelect = <T extends string>({
           : "border-line bg-surface text-ink hover:border-line-strong font-medium"
       )}
     >
-      <span className="pointer-events-none whitespace-nowrap">
-        {displayText}
-      </span>
+      <span className="pointer-events-none whitespace-nowrap">{displayText}</span>
       <ChevronDown
         aria-hidden="true"
-        className={cn(
-          "pointer-events-none h-3 w-3 shrink-0",
-          active ? "text-brand" : "text-muted"
-        )}
+        className={cn("pointer-events-none h-3 w-3 shrink-0", active ? "text-brand" : "text-muted")}
       />
       <select
         aria-label={ariaLabel}

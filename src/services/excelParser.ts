@@ -162,11 +162,7 @@ const matchesWeekParity = (week: number, parity: WeekParity) => {
   return true;
 };
 
-const addWeeksForPart = (
-  weeks: Set<number>,
-  stripped: string,
-  localParity: WeekParity
-) => {
+const addWeeksForPart = (weeks: Set<number>, stripped: string, localParity: WeekParity) => {
   const rangeMatch = WEEK_RANGE_RE.exec(stripped);
   const startGroup = rangeMatch?.groups?.start;
   const endGroup = rangeMatch?.groups?.end;
@@ -215,8 +211,7 @@ export const expandWeeks = (raw: string) => {
   const distinctParities = new Set(partParities.filter(Boolean));
   const lastParity = partParities.at(-1) ?? null;
 
-  const trailingParity =
-    allSingle && distinctParities.size === 1 ? lastParity : null;
+  const trailingParity = allSingle && distinctParities.size === 1 ? lastParity : null;
 
   const weeks = new Set<number>();
 
@@ -245,8 +240,7 @@ const parseSessionMatch = (match: RegExpMatchArray) => {
   const start = Number(match.groups?.start ?? "0");
   const endGroup = match.groups?.end;
 
-  const end =
-    endGroup !== undefined && endGroup.length > 0 ? Number(endGroup) : start;
+  const end = endGroup !== undefined && endGroup.length > 0 ? Number(endGroup) : start;
 
   const place = (match.groups?.place ?? "").trim();
 
@@ -295,9 +289,7 @@ export const parseTimePlaceSessions = (rawText: string) => {
   const untimedWeeks = untimedMatch?.groups?.weeks;
 
   if (untimedWeeks !== undefined) {
-    const weeksRaw = untimedWeeks
-      .replaceAll(WHITESPACE_RE, "")
-      .replaceAll("周", "");
+    const weeksRaw = untimedWeeks.replaceAll(WHITESPACE_RE, "").replaceAll("周", "");
 
     return [
       {
@@ -333,9 +325,7 @@ const findHeaderRowAndMap = (matrix: readonly ExcelCellValue[][]) => {
       continue;
     }
 
-    const headers = row.map((cell) =>
-      cellStr(cell).replaceAll(WHITESPACE_RE, "")
-    );
+    const headers = row.map((cell) => cellStr(cell).replaceAll(WHITESPACE_RE, ""));
 
     const colMap: Partial<Record<HeaderField, number>> = {};
     const usedCols = new Set<number>();
@@ -345,10 +335,7 @@ const findHeaderRowAndMap = (matrix: readonly ExcelCellValue[][]) => {
 
       const exactIdx = headers.findIndex(
         (header, idx) =>
-          header.length > 0 &&
-          !usedCols.has(idx) &&
-          aliasSet !== undefined &&
-          aliasSet.has(header)
+          header.length > 0 && !usedCols.has(idx) && aliasSet !== undefined && aliasSet.has(header)
       );
 
       if (exactIdx !== -1) {
@@ -420,9 +407,7 @@ const buildClassIndex = (schedule: readonly ScheduleRow[]) => {
   const phantomMap = collectPhantomClassMap(schedule, counts.keys());
 
   return [...counts.entries()]
-    .flatMap(([name, count]) =>
-      phantomMap.has(norm(name)) ? [] : [{ name, count }]
-    )
+    .flatMap(([name, count]) => (phantomMap.has(norm(name)) ? [] : [{ name, count }]))
     .sort(
       (a, b) => b.count - a.count || a.name.localeCompare(b.name, "zh-Hans-CN")
     ) satisfies ClassEntry[];
@@ -434,9 +419,7 @@ const buildSessionsForRow = (
 ) => {
   const timePlaceRaw = get(rawRow, "timePlace");
 
-  const parsedSessions = timePlaceRaw
-    ? parseTimePlaceSessions(timePlaceRaw)
-    : [];
+  const parsedSessions = timePlaceRaw ? parseTimePlaceSessions(timePlaceRaw) : [];
 
   if (parsedSessions.length > 0) {
     return parsedSessions;
@@ -637,10 +620,7 @@ export const parseWorkbookToDataset = (
 
   const classes = buildClassIndex(schedule);
 
-  const blocks = normalizeBlocks([
-    ...DEFAULT_BLOCKS,
-    ...schedule.map((r) => r.block),
-  ]);
+  const blocks = normalizeBlocks([...DEFAULT_BLOCKS, ...schedule.map((r) => r.block)]);
 
   return {
     blocks,
@@ -721,9 +701,7 @@ export const parseUploadedFile = async (file: File) => {
     const rawLabel = decoded.meta?.label;
 
     const label =
-      rawLabel !== undefined && rawLabel.length > 0
-        ? rawLabel
-        : file.name.replace(JSON_EXT_RE, "");
+      rawLabel !== undefined && rawLabel.length > 0 ? rawLabel : file.name.replace(JSON_EXT_RE, "");
 
     return ok({
       ...decoded,
@@ -736,11 +714,7 @@ export const parseUploadedFile = async (file: File) => {
     });
   }
 
-  if (
-    lowerName.endsWith(".xls") ||
-    lowerName.endsWith(".xlsx") ||
-    lowerName.endsWith(".csv")
-  ) {
+  if (lowerName.endsWith(".xls") || lowerName.endsWith(".xlsx") || lowerName.endsWith(".csv")) {
     let buffer: ArrayBuffer;
 
     try {
@@ -780,15 +754,9 @@ export const parseUploadedFile = async (file: File) => {
         }
 
         if (ArrayBuffer.isView(out)) {
-          const copy = new Uint8Array(
-            out.buffer,
-            out.byteOffset,
-            out.byteLength
-          );
+          const copy = new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
 
-          return ok(
-            parseWorkbookToDataset(XLSX, new Uint8Array(copy).buffer, file.name)
-          );
+          return ok(parseWorkbookToDataset(XLSX, new Uint8Array(copy).buffer, file.name));
         }
 
         throw new Error("CSV 转换为工作簿缓冲区失败");
@@ -818,16 +786,13 @@ export const compactDataset = (dataset: CourseDataset) =>
         ? rest
         : { ...rest, classText }
     ),
-    generalCourses: dataset.generalCourses.map(
-      ({ searchText: _s, ...rest }) => rest
-    ),
+    generalCourses: dataset.generalCourses.map(({ searchText: _s, ...rest }) => rest),
   }) satisfies CourseDataset;
 
 export const exportDatasetToJsonFile = (dataset: CourseDataset) => {
   const rawLabel = dataset.meta?.label;
 
-  const label =
-    rawLabel !== undefined && rawLabel.length > 0 ? rawLabel : "courses-export";
+  const label = rawLabel !== undefined && rawLabel.length > 0 ? rawLabel : "courses-export";
 
   const safeLabel = label.replaceAll(UNSAFE_FILENAME_CHARS_RE, "_");
 

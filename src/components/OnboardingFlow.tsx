@@ -1,12 +1,4 @@
-import {
-  ArrowLeft,
-  Check,
-  CloudDownload,
-  FileSpreadsheet,
-  Search,
-  Upload,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Check, CloudDownload, FileSpreadsheet, Search, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { parseClassMeta } from "@/domain/classMatch";
@@ -57,9 +49,7 @@ const OnboardingImportCard = ({
   onLoadRemote,
 }: OnboardingImportCardProps) => (
   <div className="space-y-4 p-6">
-    <h1 className="text-ink text-center text-base font-semibold">
-      导入预排课表
-    </h1>
+    <h1 className="text-ink text-center text-base font-semibold">导入预排课表</h1>
 
     <input
       ref={inputRef}
@@ -80,10 +70,7 @@ const OnboardingImportCard = ({
         onSetDragging(true);
       }}
       onDragLeave={(e) => {
-        if (
-          !(e.relatedTarget instanceof Node) ||
-          !e.currentTarget.contains(e.relatedTarget)
-        ) {
+        if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) {
           onSetDragging(false);
         }
       }}
@@ -107,9 +94,7 @@ const OnboardingImportCard = ({
       <span className="text-ink block text-sm font-semibold">
         {busyAction === "file" ? "解析中..." : "拖拽或点击选择课表文件"}
       </span>
-      <span className="text-muted block font-mono text-[11px]">
-        .xls / .xlsx / .csv / .json
-      </span>
+      <span className="text-muted block font-mono text-[11px]">.xls / .xlsx / .csv / .json</span>
       <span className="bg-brand mt-1 inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-white shadow-2xs">
         <Upload className="h-3.5 w-3.5" />
         选择文件
@@ -294,9 +279,7 @@ const OnboardingClassPicker = ({
               className="border-line bg-surface hover:border-brand hover:bg-brand-soft/60 flex cursor-pointer flex-col items-start rounded-xl border px-3 py-2.5 text-left transition"
             >
               <span className="text-ink text-xs font-semibold">{cls.name}</span>
-              <span className="text-muted mt-0.5 text-[11px] tabular-nums">
-                {cls.count} 条排课
-              </span>
+              <span className="text-muted mt-0.5 text-[11px] tabular-nums">{cls.count} 条排课</span>
             </button>
           ))}
         </div>
@@ -333,9 +316,7 @@ const OnboardingClassPicker = ({
                 }}
                 className="border-line bg-surface hover:border-brand hover:bg-subtle flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition"
               >
-                <span className="text-ink truncate font-medium">
-                  {group.major}
-                </span>
+                <span className="text-ink truncate font-medium">{group.major}</span>
                 <span className="text-muted shrink-0 text-[11px] tabular-nums">
                   {group.classes.length} 班
                 </span>
@@ -441,9 +422,7 @@ export const OnboardingFlow = ({
   const filteredMajors = useMemo(() => {
     const q = query.trim().toLowerCase();
 
-    return q
-      ? majorGroups.filter((g) => g.major.toLowerCase().includes(q))
-      : majorGroups;
+    return q ? majorGroups.filter((g) => g.major.toLowerCase().includes(q)) : majorGroups;
   }, [majorGroups, query]);
 
   const activeMajorGroup = useMemo(
@@ -493,9 +472,7 @@ export const OnboardingFlow = ({
       method,
       grade: meta.grade || "unknown",
       duration_ms:
-        mountedAtRef.current === null
-          ? 0
-          : Math.max(0, Date.now() - mountedAtRef.current),
+        mountedAtRef.current === null ? 0 : Math.max(0, Date.now() - mountedAtRef.current),
     });
     onSelectClass(className);
   };
@@ -509,9 +486,7 @@ export const OnboardingFlow = ({
           >
             <span
               className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${
-                hasDataset
-                  ? "bg-brand text-white"
-                  : "border-brand bg-brand-soft text-brand border"
+                hasDataset ? "bg-brand text-white" : "border-brand bg-brand-soft text-brand border"
               }`}
             >
               {hasDataset ? <Check className="h-3 w-3" /> : "1"}

@@ -78,9 +78,7 @@ const readExistingDatasetIfPresent = async (outPath, CourseDatasetSchema) => {
 };
 
 const main = async () => {
-  const { inputPath, outPath, label, dryRun, skipAudit } = parseArgs(
-    process.argv.slice(2)
-  );
+  const { inputPath, outPath, label, dryRun, skipAudit } = parseArgs(process.argv.slice(2));
 
   if (!inputPath) {
     printUsage();
@@ -111,12 +109,11 @@ const main = async () => {
       "/src/services/excelParser.ts"
     );
 
-    const { diffCourseDatasets, formatDatasetDiffReport } =
-      await vite.ssrLoadModule("/src/services/datasetDiff.ts");
-
-    const { CourseDatasetSchema } = await vite.ssrLoadModule(
-      "/src/domain/types.ts"
+    const { diffCourseDatasets, formatDatasetDiffReport } = await vite.ssrLoadModule(
+      "/src/services/datasetDiff.ts"
     );
+
+    const { CourseDatasetSchema } = await vite.ssrLoadModule("/src/domain/types.ts");
 
     const inputFile = new File([fileBytes], fileName);
     const parsedResult = await parseUploadedFile(inputFile);
@@ -130,9 +127,7 @@ const main = async () => {
     const rawLabel = label.length > 0 ? label : (nextDataset.meta?.label ?? "");
 
     const resolvedLabel =
-      rawLabel.length > 0
-        ? rawLabel
-        : fileName.replace(/\.(?<ext>xlsx?|csv|json)$/iu, "");
+      rawLabel.length > 0 ? rawLabel : fileName.replace(/\.(?<ext>xlsx?|csv|json)$/iu, "");
 
     cleanPayload = compactDataset({
       ...nextDataset,
@@ -144,10 +139,7 @@ const main = async () => {
       },
     });
 
-    const existing = await readExistingDatasetIfPresent(
-      outPath,
-      CourseDatasetSchema
-    );
+    const existing = await readExistingDatasetIfPresent(outPath, CourseDatasetSchema);
 
     if (existing) {
       const diff = diffCourseDatasets(existing, cleanPayload);
@@ -193,9 +185,7 @@ const main = async () => {
     );
 
     if (res.status !== 0) {
-      console.error(
-        "\n课表不变量审计未通过！请检查上述报错后再执行 pnpm run dataset:upload。"
-      );
+      console.error("\n课表不变量审计未通过！请检查上述报错后再执行 pnpm run dataset:upload。");
       process.exit(res.status ?? 1);
     }
   }

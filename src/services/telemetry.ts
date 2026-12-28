@@ -29,10 +29,7 @@ export type TelemetryFeatureName =
   | "share_dialog"
   | "credit_limit_change";
 
-export type TelemetryProperties = Record<
-  string,
-  string | number | boolean | null | undefined
->;
+export type TelemetryProperties = Record<string, string | number | boolean | null | undefined>;
 
 export interface TelemetrySessionMeta {
   sessionId?: string;
@@ -83,10 +80,7 @@ export const redactSyncHash = (input: string) => {
  * such as student IDs / 10-digit campus cards / QQ / phone numbers) while preserving normal
  * course or major search terms in Session Replay.
  */
-export const maskSensitiveInput = (
-  text: string,
-  element?: Pick<HTMLElement, "dataset">
-) => {
+export const maskSensitiveInput = (text: string, element?: Pick<HTMLElement, "dataset">) => {
   if (!text) {
     return text;
   }
@@ -97,15 +91,11 @@ export const maskSensitiveInput = (
 
   const withoutSync = redactSyncHash(text);
 
-  return withoutSync.replaceAll(LONG_DIGIT_RUN_RE, (digits) =>
-    "*".repeat(digits.length)
-  );
+  return withoutSync.replaceAll(LONG_DIGIT_RUN_RE, (digits) => "*".repeat(digits.length));
 };
 
 /** Sanitize outgoing event properties so `#sync=` tokens and raw IPs never leave the browser. */
-export const sanitizeTelemetryProperties = <T extends object>(
-  properties: T
-) => {
+export const sanitizeTelemetryProperties = <T extends object>(properties: T) => {
   let mutated = false;
   const copy = { ...properties };
 
@@ -140,10 +130,7 @@ const resolvePosthogApiKey = () => {
     return null;
   }
 
-  if (
-    import.meta.env.DEV &&
-    import.meta.env.VITE_POSTHOG_ENABLE_DEV !== "true"
-  ) {
+  if (import.meta.env.DEV && import.meta.env.VITE_POSTHOG_ENABLE_DEV !== "true") {
     return null;
   }
 
@@ -227,17 +214,12 @@ export const initTelemetry = () => {
   });
 };
 
-export const trackEvent = (
-  event: TelemetryEventName,
-  properties?: TelemetryProperties
-) => {
+export const trackEvent = (event: TelemetryEventName, properties?: TelemetryProperties) => {
   if (typeof window === "undefined") {
     return;
   }
 
-  const cleaned = properties
-    ? sanitizeTelemetryProperties(properties)
-    : undefined;
+  const cleaned = properties ? sanitizeTelemetryProperties(properties) : undefined;
 
   if (posthogInstance) {
     posthogInstance.capture(event, cleaned);
@@ -256,10 +238,7 @@ export const trackEvent = (
   pendingQueue.push({ event, properties: cleaned });
 };
 
-export const trackFeatureUsed = (
-  feature: TelemetryFeatureName,
-  extra?: TelemetryProperties
-) => {
+export const trackFeatureUsed = (feature: TelemetryFeatureName, extra?: TelemetryProperties) => {
   trackEvent("feature_used", { feature, ...extra });
 };
 
@@ -284,11 +263,7 @@ export const getTelemetrySessionMeta = () => {
   return meta;
 };
 
-export const noteCourseSelection = (
-  key: string,
-  activeTab: string,
-  now = Date.now()
-) => {
+export const noteCourseSelection = (key: string, activeTab: string, now = Date.now()) => {
   lastSelection = { key, activeTab, timestamp: now };
 };
 

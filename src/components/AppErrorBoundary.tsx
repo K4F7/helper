@@ -13,9 +13,7 @@ interface AppErrorBoundaryState {
 
 const readRescueText = () => {
   try {
-    return extractEmergencySelectionText(
-      window.localStorage.getItem(STORAGE_KEY)
-    );
+    return extractEmergencySelectionText(window.localStorage.getItem(STORAGE_KEY));
   } catch {
     return "无法读取浏览器本地存储。";
   }
@@ -197,10 +195,7 @@ interface AppErrorBoundaryProps {
   readonly children: ReactElement;
 }
 
-export class AppErrorBoundary extends Component<
-  AppErrorBoundaryProps,
-  AppErrorBoundaryState
-> {
+export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundaryState> {
   constructor(props: AppErrorBoundaryProps) {
     super(props);
     this.state = {
@@ -219,8 +214,7 @@ export class AppErrorBoundary extends Component<
   override componentDidCatch(error: Error, info: ErrorInfo) {
     const stackTop = (info.componentStack ?? "").trim().split("\n")[0] ?? "";
 
-    const rawMessage =
-      error.message === "" ? this.state.errorMessage : error.message;
+    const rawMessage = error.message === "" ? this.state.errorMessage : error.message;
 
     const errorName = error.name === "" ? "Error" : error.name;
 

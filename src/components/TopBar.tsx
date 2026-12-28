@@ -5,10 +5,7 @@ import type { WorkflowTab } from "@/domain/candidates";
 import { parseClassMeta } from "@/domain/classMatch";
 import { DEFAULT_CREDIT_LIMIT } from "@/domain/constants";
 import { fmtCredit } from "@/domain/format";
-import {
-  isFreshmanRegularUndergradClass,
-  selectedStats,
-} from "@/domain/selector";
+import { isFreshmanRegularUndergradClass, selectedStats } from "@/domain/selector";
 import { SEMESTER_CONFIG } from "@/domain/semesterConfig";
 import type { IndexedDataset, UserState } from "@/domain/types";
 import type { CloudSyncController } from "@/services/cloudSync";
@@ -57,53 +54,39 @@ const TopBarRulesPopover = ({ isFreshman }: TopBarRulesPopoverProps) => (
       {isFreshman ? (
         <div className="border-brand-border bg-brand-soft/60 text-ink rounded-lg border p-2.5 text-[11px] leading-relaxed">
           <div className="text-brand font-semibold">
-            {SEMESTER_CONFIG.freshman.grade}{" "}
-            级大一选课提醒（普通本科，不含专升本 S/UC 班）
+            {SEMESTER_CONFIG.freshman.grade} 级大一选课提醒（普通本科，不含专升本 S/UC 班）
           </div>
           <p className="text-muted mt-1">
-            大一不参加 {SEMESTER_CONFIG.schedule.selectionDate}{" "}
-            的一二轮选课，只在{" "}
-            <strong className="text-ink">
-              {SEMESTER_CONFIG.schedule.freshman}
-            </strong>{" "}
+            大一不参加 {SEMESTER_CONFIG.schedule.selectionDate} 的一二轮选课，只在{" "}
+            <strong className="text-ink">{SEMESTER_CONFIG.schedule.freshman}</strong>{" "}
             进教务系统，在《国家安全教育》（线下{" "}
             {SEMESTER_CONFIG.freshman.nationalSecurityOfflineCode}
             ）和《当代大学生国家安全教育》（线上{" "}
             {SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode}
-            ）里二选一。《体育2》教务处已经按人分好班了（具体项目看教务课表，占
-            1 学分、计入 {SEMESTER_CONFIG.defaultCreditLimit}{" "}
-            分上限，这里没列进预选）。
+            ）里二选一。《体育2》教务处已经按人分好班了（具体项目看教务课表，占 1 学分、计入{" "}
+            {SEMESTER_CONFIG.defaultCreditLimit} 分上限，这里没列进预选）。
           </p>
         </div>
       ) : null}
-      <div className="text-ink font-semibold">
-        {SEMESTER_CONFIG.term} 选课怎么选
-      </div>
+      <div className="text-ink font-semibold">{SEMESTER_CONFIG.term} 选课怎么选</div>
       <ol className="text-muted m-0 list-decimal space-y-1.5 pl-4 text-[11px] leading-relaxed">
         <li>
           <strong className="text-ink">选课前：</strong>
           记得先把<strong className="text-ink">评教</strong>
           做了、学费缴清（没评教进不去选课）。入口是{" "}
-          <span className="text-ink font-mono">
-            {SEMESTER_CONFIG.portalUrl}
-          </span>
+          <span className="text-ink font-mono">{SEMESTER_CONFIG.portalUrl}</span>
           ，用 <strong className="text-ink">10 位一卡通号</strong>
           登录；选课期间别改密码，系统有缓存容易登不上。
         </li>
         <li>
           <strong className="text-ink">
-            先在这里排好表（总分不超过 {SEMESTER_CONFIG.defaultCreditLimit}{" "}
-            分）：
+            先在这里排好表（总分不超过 {SEMESTER_CONFIG.defaultCreditLimit} 分）：
           </strong>
           先看一眼「行政预选」（教务排好的必修课一般不用动；真要换班得先退原班再抢新班，手慢容易掉课）→
-          去「培养方案课」（第一轮）选好{" "}
-          <strong className="text-ink">1 门体育</strong> 和本班开放的
-          <strong className="text-ink">
-            专业选修 / 学科开放 / 公共外语选修
-          </strong>
+          去「培养方案课」（第一轮）选好 <strong className="text-ink">1 门体育</strong> 和本班开放的
+          <strong className="text-ink">专业选修 / 学科开放 / 公共外语选修</strong>
           （有重修的话先留出学分）→ 剩下的学分去「通识选修课 /
-          网课」（第二轮）凑齐四大通识模块（历史政治、哲学语言、科学技术、美育，一般各修
-          2 分）。
+          网课」（第二轮）凑齐四大通识模块（历史政治、哲学语言、科学技术、美育，一般各修 2 分）。
         </li>
         <li>
           <strong className="text-ink">
@@ -125,9 +108,7 @@ const TopBarRulesPopover = ({ isFreshman }: TopBarRulesPopoverProps) => (
               」，复制右侧清单的
               <strong className="text-ink">课程代码或课名</strong>
               去搜（
-              <strong className="text-danger">
-                别选年级和专业下拉框，选了反而搜不到
-              </strong>
+              <strong className="text-danger">别选年级和专业下拉框，选了反而搜不到</strong>
               ），核对好班号再点「选择」（没有退课池，别人退了余位会立刻放出来）。
             </div>
           </div>
@@ -135,9 +116,7 @@ const TopBarRulesPopover = ({ isFreshman }: TopBarRulesPopoverProps) => (
       </ol>
 
       <div className="border-line/70 border-t pt-2">
-        <div className="text-ink mb-1 text-[11px] font-semibold">
-          注意事项与补救
-        </div>
+        <div className="text-ink mb-1 text-[11px] font-semibold">注意事项与补救</div>
         <ul className="text-muted m-0 list-disc space-y-1.5 pl-4 text-[11px] leading-relaxed">
           <li>
             <strong className="text-ink">
@@ -151,9 +130,7 @@ const TopBarRulesPopover = ({ isFreshman }: TopBarRulesPopoverProps) => (
             <strong className="text-ink">网课（15 / 16 开头）：</strong>
             都要先在<strong className="text-ink">第二轮</strong>
             教务系统里选上，不是直接去网课平台选。两类网课
-            <strong className="text-ink">
-              选修学分均不设限、所选都会计入学分
-            </strong>
+            <strong className="text-ink">选修学分均不设限、所选都会计入学分</strong>
             ，仅影响加权折算：开学后
             <strong className="text-ink">15 校级慕课</strong>
             去「中国大学MOOC」认证进慕课堂（别用 163 邮箱；≥
@@ -162,8 +139,7 @@ const TopBarRulesPopover = ({ isFreshman }: TopBarRulesPopoverProps) => (
             {SEMESTER_CONFIG.schoolMoocCreditLimit} 学分计入总课程加权、以最高{" "}
             {SEMESTER_CONFIG.schoolMoocPostgradCreditLimit} 学分计入推免加权）；
             <strong className="text-ink">16 外校网课</strong>用{" "}
-            <strong className="text-ink">10 位一卡通号</strong>（不是 7
-            位学号）绑定学习通或知到，在{" "}
+            <strong className="text-ink">10 位一卡通号</strong>（不是 7 位学号）绑定学习通或知到，在{" "}
             {SEMESTER_CONFIG.schedule.externalOnlineStudy} 学习、
             {SEMESTER_CONFIG.schedule.externalOnlineExam} 线上考试，错过直接 0
             分且没补考（所有智慧树、尔雅网课先计算加权后，以最高{" "}
@@ -188,8 +164,7 @@ const TopBarRulesPopover = ({ isFreshman }: TopBarRulesPopoverProps) => (
           {isFreshman ? null : (
             <li>
               <strong className="text-ink">
-                {SEMESTER_CONFIG.freshman.grade} 级大一（普通本科，不含专升本
-                S/UC 班）：
+                {SEMESTER_CONFIG.freshman.grade} 级大一（普通本科，不含专升本 S/UC 班）：
               </strong>
               不参加 {SEMESTER_CONFIG.schedule.selectionDate} 正选，只在{" "}
               {SEMESTER_CONFIG.schedule.freshman} 进系统做《国家安全教育》线下（
@@ -217,17 +192,11 @@ export const TopBar = memo(
     onOpenSetup,
     onSetCreditLimit,
   }: TopBarProps) => {
-    const classMeta = useMemo(
-      () => parseClassMeta(state.currentClass),
-      [state.currentClass]
-    );
+    const classMeta = useMemo(() => parseClassMeta(state.currentClass), [state.currentClass]);
 
     const isFreshman = isFreshmanRegularUndergradClass(state.currentClass);
 
-    const stats = useMemo(
-      () => selectedStats(dataset, state),
-      [dataset, state]
-    );
+    const stats = useMemo(() => selectedStats(dataset, state), [dataset, state]);
 
     const limit = state.creditLimit || DEFAULT_CREDIT_LIMIT;
     const [prevLimit, setPrevLimit] = useState(limit);
@@ -241,13 +210,10 @@ export const TopBar = memo(
     const overLimit = limit > 0 && stats.credits > limit;
     const remaining = Math.max(0, limit - stats.credits);
 
-    const lockedPct =
-      limit > 0 ? Math.min(100, (stats.lockedCredits / limit) * 100) : 0;
+    const lockedPct = limit > 0 ? Math.min(100, (stats.lockedCredits / limit) * 100) : 0;
 
     const electivePct =
-      limit > 0
-        ? Math.min(100 - lockedPct, (stats.electiveCredits / limit) * 100)
-        : 0;
+      limit > 0 ? Math.min(100 - lockedPct, (stats.electiveCredits / limit) * 100) : 0;
 
     return (
       <header className="no-print border-line bg-surface/95 sticky top-0 z-30 border-b backdrop-blur-sm">
@@ -269,22 +235,14 @@ export const TopBar = memo(
           <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 text-xs">
             <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 whitespace-nowrap tabular-nums">
               <span className="text-muted">
-                预选{" "}
-                <strong className="text-ink">
-                  {fmtCredit(stats.lockedCredits)}
-                </strong>
+                预选 <strong className="text-ink">{fmtCredit(stats.lockedCredits)}</strong>
               </span>
               <span className="text-line-strong">+</span>
               <span className="text-muted">
-                自选{" "}
-                <strong className="text-brand">
-                  {fmtCredit(stats.electiveCredits)}
-                </strong>
+                自选 <strong className="text-brand">{fmtCredit(stats.electiveCredits)}</strong>
               </span>
               <span className="text-line-strong">=</span>
-              <span
-                className={`font-bold ${overLimit ? "text-danger" : "text-ink"}`}
-              >
+              <span className={`font-bold ${overLimit ? "text-danger" : "text-ink"}`}>
                 {fmtCredit(stats.credits)}
               </span>
               <span className="text-muted">/</span>
@@ -310,11 +268,7 @@ export const TopBar = memo(
                   onBlur={() => {
                     const num = Number(limitDraft);
 
-                    if (
-                      limitDraft.trim() === "" ||
-                      !Number.isFinite(num) ||
-                      num < 1
-                    ) {
+                    if (limitDraft.trim() === "" || !Number.isFinite(num) || num < 1) {
                       setLimitDraft(String(limit));
                     } else {
                       const clamped = Math.min(60, num);
@@ -341,9 +295,7 @@ export const TopBar = memo(
 
             <span
               className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap tabular-nums ${
-                overLimit
-                  ? "bg-danger-soft text-danger"
-                  : "bg-brand-soft text-brand"
+                overLimit ? "bg-danger-soft text-danger" : "bg-brand-soft text-brand"
               }`}
             >
               {overLimit

@@ -10,8 +10,7 @@ interface CloudSyncButtonProps {
   sync: CloudSyncController;
 }
 
-const SAVE_LINK_HINT =
-  "点击复制专属同步链接，存到微信或备忘录，以后点开即可接着看";
+const SAVE_LINK_HINT = "点击复制专属同步链接，存到微信或备忘录，以后点开即可接着看";
 
 const resolveButtonView = (sync: CloudSyncController, copied: boolean) => {
   if (copied) {
@@ -27,8 +26,7 @@ const resolveButtonView = (sync: CloudSyncController, copied: boolean) => {
     return {
       label: sync.status === "syncing" ? "同步中" : "云同步",
       tip: SAVE_LINK_HINT,
-      className:
-        "border-line bg-surface text-muted hover:border-brand/60 hover:text-ink",
+      className: "border-line bg-surface text-muted hover:border-brand/60 hover:text-ink",
       icon:
         sync.status === "syncing" ? (
           <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -49,9 +47,7 @@ const resolveButtonView = (sync: CloudSyncController, copied: boolean) => {
 
   if (sync.status === "error") {
     const errorText =
-      sync.syncError !== null && sync.syncError !== ""
-        ? sync.syncError
-        : "网络离线";
+      sync.syncError !== null && sync.syncError !== "" ? sync.syncError : "网络离线";
 
     return {
       label: "离线",
@@ -64,8 +60,7 @@ const resolveButtonView = (sync: CloudSyncController, copied: boolean) => {
   return {
     label: "已同步",
     tip: SAVE_LINK_HINT,
-    className:
-      "border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:border-emerald-300",
+    className: "border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:border-emerald-300",
     icon: <Cloud className="h-3.5 w-3.5 shrink-0 text-emerald-600" />,
   };
 };

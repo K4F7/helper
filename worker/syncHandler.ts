@@ -21,10 +21,7 @@ export { RATE_LIMIT_WINDOW_SECONDS as SYNC_RATE_LIMIT_WINDOW_SECONDS } from "./h
 
 export { JSON_HEADERS, jsonResponse } from "./httpUtils";
 
-const corruptedRecordResponse = (
-  reason: "invalid_json" | "schema_mismatch",
-  keyHash: string
-) => {
+const corruptedRecordResponse = (reason: "invalid_json" | "schema_mismatch", keyHash: string) => {
   console.error(
     JSON.stringify({
       event: "sync_corrupted_record",
@@ -67,9 +64,7 @@ const compareStrings = (a: string, b: string) => {
 };
 
 const sortedNumberRecord = (record: Readonly<Record<string, number>>) =>
-  Object.fromEntries(
-    Object.entries(record).sort(([a], [b]) => compareStrings(a, b))
-  );
+  Object.fromEntries(Object.entries(record).sort(([a], [b]) => compareStrings(a, b)));
 
 const sortedBackupsRecord = (backups: SyncEnvelope["state"]["backups"]) =>
   Object.fromEntries(
@@ -104,11 +99,7 @@ const syncContentEquals = (a: SyncEnvelope, b: SyncEnvelope) =>
 
 export interface SyncKvStore {
   get: (key: string, type: "text") => Promise<string | null>;
-  put: (
-    key: string,
-    value: string,
-    options?: { expirationTtl?: number }
-  ) => Promise<void>;
+  put: (key: string, value: string, options?: { expirationTtl?: number }) => Promise<void>;
 }
 
 export type SyncRateLimiter = RateLimiterBinding;
@@ -163,9 +154,7 @@ const readExistingSyncRecord = async (kv: SyncKvStore, kvKey: string) => {
   }
 
   try {
-    const existingParsed = SyncEnvelopeSchema.safeParse(
-      JSON.parse(existingRaw)
-    );
+    const existingParsed = SyncEnvelopeSchema.safeParse(JSON.parse(existingRaw));
 
     return existingParsed.success ? existingParsed.data : null;
   } catch {
@@ -224,14 +213,10 @@ const handleSyncPut = async (
 
   if (existing !== null) {
     if (syncContentEquals(existing, incoming)) {
-      return jsonResponse(
-        { ok: true, updatedAt: existing.updatedAt, unchanged: true },
-        200
-      );
+      return jsonResponse({ ok: true, updatedAt: existing.updatedAt, unchanged: true }, 200);
     }
 
-    const staleBase =
-      expectedUpdatedAt !== null && existing.updatedAt > expectedUpdatedAt;
+    const staleBase = expectedUpdatedAt !== null && existing.updatedAt > expectedUpdatedAt;
 
     if (existing.updatedAt > incoming.updatedAt || staleBase) {
       return jsonResponse({ ok: false, conflict: true, record: existing }, 409);
@@ -272,15 +257,7 @@ export const handleSyncRequest = async (
   }
 
   if (request.method === "PUT") {
-    const response = await handleSyncPut(
-      request,
-      url.origin,
-      kv,
-      limiters,
-      kvKey,
-      keyHash,
-      ip
-    );
+    const response = await handleSyncPut(request, url.origin, kv, limiters, kvKey, keyHash, ip);
 
     return response;
   }

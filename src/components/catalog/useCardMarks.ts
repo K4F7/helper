@@ -8,11 +8,9 @@ import {
 } from "@/services/cardMarksStorage";
 
 export const useCardMarks = () => {
-  const [dismissedCards, setDismissedCards] =
-    useState<Set<string>>(loadDismissedCards);
+  const [dismissedCards, setDismissedCards] = useState<Set<string>>(loadDismissedCards);
 
-  const [starredCards, setStarredCards] =
-    useState<Set<string>>(loadStarredCards);
+  const [starredCards, setStarredCards] = useState<Set<string>>(loadStarredCards);
 
   useEffect(() => {
     saveDismissedCards(dismissedCards);
