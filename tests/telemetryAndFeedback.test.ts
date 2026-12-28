@@ -1,9 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  FEEDBACK_MAX_BYTES,
-  type StoredFeedbackRecord,
-} from "@/services/feedbackSchema";
+import { FEEDBACK_MAX_BYTES } from "@/services/feedbackSchema";
+import type { StoredFeedbackRecord } from "@/services/feedbackSchema";
 import {
   checkCourseQuickRevert,
   maskSensitiveInput,
@@ -20,9 +18,9 @@ import {
   FEEDBACK_KV_PREFIX,
   FEEDBACK_PATH,
   FEEDBACK_TTL_SECONDS,
-  type FeedbackKvStore,
   handleFeedbackRequest,
 } from "../worker/feedbackHandler";
+import type { FeedbackKvStore } from "../worker/feedbackHandler";
 import type { RateLimiterBinding } from "../worker/httpUtils";
 import {
   handlePosthogProxy,
@@ -36,10 +34,12 @@ const SAME_ORIGIN = "https://pick.sein.moe";
 
 function makeCounterLimiter(maxHits: number): RateLimiterBinding {
   const hits = new Map<string, number>();
+
   return {
     async limit({ key }) {
       const next = (hits.get(key) ?? 0) + 1;
       hits.set(key, next);
+
       return { success: next <= maxHits };
     },
   };
@@ -47,11 +47,13 @@ function makeCounterLimiter(maxHits: number): RateLimiterBinding {
 
 function createMockFeedbackKv() {
   const store = new Map<string, { value: string; expirationTtl?: number }>();
+
   const kv: FeedbackKvStore = {
     async put(key, value, options) {
       store.set(key, { value, expirationTtl: options?.expirationTtl });
     },
   };
+
   return { store, kv };
 }
 
@@ -82,6 +84,7 @@ describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
 
   it("routes ingestion vs static/array assets, strips client IP & cookies, and streams binary bodies intact", async () => {
     const capturedRequests: Request[] = [];
+
     const binaryPayload = new Uint8Array([
       0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef,
     ]);
@@ -89,6 +92,7 @@ describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
     const fakeFetch: typeof fetch = async (input) => {
       const req = input instanceof Request ? input : new Request(input);
       capturedRequests.push(req);
+
       return new Response('{"status":1}', {
         status: 200,
         headers: {
@@ -112,12 +116,14 @@ describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
     });
 
     const ingestRes = await handlePosthogProxy(ingestReq, fakeFetch);
+
     expect(ingestRes.status).toBe(200);
     expect(ingestRes.headers.get("set-cookie")).toBeNull();
     expect(capturedRequests).toHaveLength(1);
 
     const forwardedIngest = capturedRequests[0];
     const forwardedUrl = new URL(forwardedIngest.url);
+
     expect(forwardedUrl.hostname).toBe(POSTHOG_API_HOST);
     expect(forwardedUrl.pathname).toBe("/s/");
     expect(forwardedUrl.searchParams.get("v")).toBe("1");
@@ -125,16 +131,22 @@ describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
     expect(forwardedIngest.headers.get("cookie")).toBeNull();
     expect(forwardedIngest.headers.get("cf-connecting-ip")).toBeNull();
     expect(forwardedIngest.headers.get("x-forwarded-for")).toBeNull();
+
     const forwardedBytes = new Uint8Array(await forwardedIngest.arrayBuffer());
-    expect(Array.from(forwardedBytes)).toEqual(Array.from(binaryPayload));
+
+    expect([...forwardedBytes]).toEqual([...binaryPayload]);
 
     // 2. Static asset GET (/api/s/static/recorder.js) -> us-assets.i.posthog.com without mutating query
     const assetReq = new Request(
       `${SAME_ORIGIN}/api/s/static/recorder.js?v=1.467.13`
     );
+
     const assetRes = await handlePosthogProxy(assetReq, fakeFetch);
+
     expect(assetRes.status).toBe(200);
+
     const forwardedAssetUrl = new URL(capturedRequests[1].url);
+
     expect(forwardedAssetUrl.hostname).toBe(POSTHOG_ASSETS_HOST);
     expect(forwardedAssetUrl.pathname).toBe("/static/recorder.js");
     expect(forwardedAssetUrl.searchParams.has("ip")).toBe(false);
@@ -143,7 +155,9 @@ describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
     const arrayReq = new Request(
       `${SAME_ORIGIN}/api/s/array/phc_test/config.js`
     );
+
     await handlePosthogProxy(arrayReq, fakeFetch);
+
     expect(new URL(capturedRequests[2].url).hostname).toBe(POSTHOG_ASSETS_HOST);
   });
 
@@ -151,6 +165,7 @@ describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
     const methodRes = await handlePosthogProxy(
       new Request(`${SAME_ORIGIN}/api/s/e/`, { method: "DELETE" })
     );
+
     expect(methodRes.status).toBe(405);
 
     const largeRes = await handlePosthogProxy(
@@ -160,16 +175,20 @@ describe("PostHog first-party Worker reverse proxy (/api/s/*)", () => {
         body: "x",
       })
     );
+
     expect(largeRes.status).toBe(413);
 
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
     const failRes = await handlePosthogProxy(
       new Request(`${SAME_ORIGIN}/api/s/e/`, { method: "POST", body: "{}" }),
       async () => {
         throw new Error("network down");
       }
     );
+
     expect(failRes.status).toBe(502);
+
     errSpy.mockRestore();
   });
 });
@@ -186,6 +205,7 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
       kv,
       limiter
     );
+
     expect(getRes.status).toBe(405);
 
     // 2. Cross-origin POST -> 403
@@ -201,6 +221,7 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
       kv,
       limiter
     );
+
     expect(crossOriginRes.status).toBe(403);
 
     // 3. Whitespace-only message -> 400 (consumes 1 of 2 rate-limit tokens)
@@ -209,11 +230,13 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
       kv,
       limiter
     );
+
     expect(shortRes.status).toBe(400);
 
     // 4. Valid submission with context, PostHog session ID & Feishu webhook via waitUntil
-    const webhookCalls: Array<{ url: string; body: unknown }> = [];
-    const waited: Array<Promise<unknown>> = [];
+    const webhookCalls: { url: string; body: unknown }[] = [];
+    const waited: Promise<unknown>[] = [];
+
     const validRes = await handleFeedbackRequest(
       postFeedbackRequest(
         JSON.stringify({
@@ -249,23 +272,30 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
             url: String(input),
             body: JSON.parse(String(init?.body ?? "{}")),
           });
+
           return new Response('{"code":0}', { status: 200 });
         },
       }
     );
 
     expect(validRes.status).toBe(200);
+
     const json = (await validRes.json()) as { ok: boolean; id: string };
+
     expect(json.ok).toBe(true);
     expect(json.id.length).toBeGreaterThan(10);
 
     await Promise.all(waited);
+
     expect(store.size).toBe(1);
+
     const [[kvKey, entry]] = [...store.entries()];
+
     expect(kvKey.startsWith(`${FEEDBACK_KV_PREFIX}1766838000000:`)).toBe(true);
     expect(entry.expirationTtl).toBe(FEEDBACK_TTL_SECONDS);
 
     const stored = JSON.parse(entry.value) as StoredFeedbackRecord;
+
     expect(stored.message).toBe("第一轮搜不到博弈论通识课");
     expect(stored.contact).toBe("123456@qq.com");
     expect(stored.posthogSessionId).toBe(
@@ -274,10 +304,12 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
     expect(stored.context?.activeTab).toBe("round1");
 
     expect(webhookCalls).toHaveLength(1);
+
     const feishuBody = webhookCalls[0].body as {
       msg_type: string;
       content: { text: string };
     };
+
     expect(feishuBody.msg_type).toBe("text");
     expect(feishuBody.content.text).toContain("找不到课");
     expect(feishuBody.content.text).toContain(
@@ -292,15 +324,18 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
       kv,
       limiter
     );
+
     expect(limitedRes.status).toBe(429);
 
     // 6. Oversized body -> 413
     const freshLimiter = makeCounterLimiter(5);
+
     const hugeRes = await handleFeedbackRequest(
       postFeedbackRequest("a".repeat(FEEDBACK_MAX_BYTES + 100)),
       kv,
       freshLimiter
     );
+
     expect(hugeRes.status).toBe(413);
 
     infoSpy.mockRestore();
@@ -319,6 +354,7 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
       "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=1",
       sample
     ) as { msgtype: string; text: { content: string } };
+
     expect(wecom.msgtype).toBe("text");
     expect(wecom.text.content).toContain("功能建议");
 
@@ -328,6 +364,7 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
     ) as {
       content: string;
     };
+
     expect(discord.content).toContain("希望能导出日历 ICS");
 
     const generic = buildWebhookPayload(
@@ -337,6 +374,7 @@ describe("In-app micro-feedback Worker API (/api/feedback)", () => {
       text: string;
       feedback: StoredFeedbackRecord;
     };
+
     expect(generic.feedback.id).toBe("test-id");
   });
 });
@@ -364,6 +402,7 @@ describe("Frontend telemetry privacy guards & quick-revert friction detector", (
       $ip: "198.51.100.8",
       active_tab: "round1",
     });
+
     expect(props.$current_url).toBe("https://pick.sein.moe/#sync=[REDACTED]");
     expect("$ip" in props).toBe(false);
     expect(props.active_tab).toBe("round1");
@@ -381,28 +420,31 @@ describe("Frontend telemetry privacy guards & quick-revert friction detector", (
     );
 
     const fakeMaskedEl = {
-      getAttribute: (attr: string) => (attr === "data-ph-mask" ? "true" : null),
+      dataset: { phMask: "true" },
     };
+
     expect(maskSensitiveInput("user@example.com", fakeMaskedEl)).toBe(
       "****************"
     );
   });
 
   it("detects quick course revert within 12s window without false positives", () => {
-    noteCourseSelection("offer-1", "round1", 1_000);
+    noteCourseSelection("offer-1", "round1", 1000);
+
     // Removing a different course does not trigger quick revert
     expect(
-      checkCourseQuickRevert("remove", { targetKey: "offer-other", now: 3_000 })
+      checkCourseQuickRevert("remove", { targetKey: "offer-other", now: 3000 })
     ).toBe(false);
     // Removing the newly added course within 12s triggers quick revert once
     expect(
-      checkCourseQuickRevert("remove", { targetKey: "offer-1", now: 4_500 })
+      checkCourseQuickRevert("remove", { targetKey: "offer-1", now: 4500 })
     ).toBe(true);
     // Consumed after firing once
-    expect(checkCourseQuickRevert("undo", { now: 5_000 })).toBe(false);
+    expect(checkCourseQuickRevert("undo", { now: 5000 })).toBe(false);
 
     // Undo after window (> 12s) does not count as quick revert
     noteCourseSelection("offer-2", "round2", 10_000);
+
     expect(
       checkCourseQuickRevert("undo", {
         now: 10_000 + QUICK_REVERT_WINDOW_MS + 1,

@@ -48,15 +48,19 @@ function formatRowSession(row: ScheduleRow): string {
   if (row.weekday <= 0) {
     return row.weeksRaw ? `${row.weeksRaw}(无固定节次)` : "线上/无固定节次";
   }
+
   const day = WEEKDAY_LABELS[row.weekday] ?? `周${row.weekday}`;
+
   const period =
     row.start > 0
       ? row.end > row.start
         ? `[${row.start}-${row.end}节]`
         : `[${row.start}节]`
       : row.periodRaw;
+
   const weeks =
     row.weeksRaw || (row.weeks.length > 0 ? `${row.weeks.join(",")}周` : "");
+
   return [weeks, `${day}${period}`, row.place].filter(Boolean).join(" ");
 }
 
@@ -64,18 +68,26 @@ function buildOfferingDigestMap(
   rows: readonly ScheduleRow[]
 ): Map<string, OfferingDigest> {
   const grouped = new Map<string, ScheduleRow[]>();
+
   for (const row of rows) {
     const list = grouped.get(row.offerKey);
-    if (list) list.push(row);
-    else grouped.set(row.offerKey, [row]);
+
+    if (list) {
+      list.push(row);
+    } else {
+      grouped.set(row.offerKey, [row]);
+    }
   }
 
   const digests = new Map<string, OfferingDigest>();
+
   for (const [offerKey, list] of grouped) {
     const first = list[0];
+
     const sessions = [...new Set(list.map(formatRowSession))].sort((a, b) =>
       a.localeCompare(b, "zh-Hans-CN", { numeric: true })
     );
+
     const adminClasses = [
       ...new Set(list.map((r) => (r.adminClass ?? "").trim()).filter(Boolean)),
     ].sort((a, b) => a.localeCompare(b, "zh-Hans-CN", { numeric: true }));
@@ -92,6 +104,7 @@ function buildOfferingDigestMap(
       scheduleSummary: sessions.join("；"),
     });
   }
+
   return digests;
 }
 
@@ -114,30 +127,36 @@ export function diffCourseDatasets(
 
   for (const [offerKey, nextItem] of nextMap) {
     const prevItem = prevMap.get(offerKey);
+
     if (!prevItem) {
       addedOfferings.push(nextItem);
       continue;
     }
 
     const changes: string[] = [];
+
     if (prevItem.scheduleSummary !== nextItem.scheduleSummary) {
       changes.push(
         `时间地点: ${prevItem.scheduleSummary} → ${nextItem.scheduleSummary}`
       );
     }
+
     if (prevItem.teacher !== nextItem.teacher) {
       changes.push(
         `教师: ${prevItem.teacher || "无"} → ${nextItem.teacher || "无"}`
       );
     }
+
     if (prevItem.credit !== nextItem.credit) {
       changes.push(`学分: ${prevItem.credit} → ${nextItem.credit}`);
     }
+
     if (prevItem.campus !== nextItem.campus) {
       changes.push(
         `校区: ${prevItem.campus || "线上"} → ${nextItem.campus || "线上"}`
       );
     }
+
     if (prevItem.adminClass !== nextItem.adminClass) {
       changes.push(
         `合班范围: ${prevItem.adminClass || "空"} → ${nextItem.adminClass || "空"}`
@@ -192,6 +211,7 @@ export function diffCourseDatasets(
 function fmtDelta(prev: number, next: number): string {
   const diff = next - prev;
   const sign = diff > 0 ? `+${diff}` : String(diff);
+
   return `${prev} → ${next} (${sign})`;
 }
 
@@ -205,6 +225,7 @@ export function formatDatasetDiffReport(
     `教学班总数: ${fmtDelta(report.prevOfferingCount, report.nextOfferingCount)}`,
     `行政班数量: ${fmtDelta(report.prevClassCount, report.nextClassCount)}`,
   ];
+
   if (report.prevGeneralCount > 0 || report.nextGeneralCount > 0) {
     lines.push(
       `通识网课表: ${fmtDelta(report.prevGeneralCount, report.nextGeneralCount)}`
@@ -217,16 +238,19 @@ export function formatDatasetDiffReport(
     report.modifiedOfferings.length === 0
   ) {
     lines.push("教学班内容完全一致（无新增、停开或调课）。");
+
     return lines.join("\n");
   }
 
   if (report.removedOfferings.length > 0) {
     lines.push(`\n[-] 停开/移除教学班 (${report.removedOfferings.length})：`);
+
     for (const item of report.removedOfferings.slice(0, maxItemsPerSection)) {
       lines.push(
         `  - [${formatCodeWithSection(item)}] ${item.name}（${item.teacher || "未定"} · ${item.scheduleSummary}）`
       );
     }
+
     if (report.removedOfferings.length > maxItemsPerSection) {
       lines.push(
         `  ... 其余 ${report.removedOfferings.length - maxItemsPerSection} 个已省略`
@@ -236,11 +260,13 @@ export function formatDatasetDiffReport(
 
   if (report.addedOfferings.length > 0) {
     lines.push(`\n[+] 新增教学班 (${report.addedOfferings.length})：`);
+
     for (const item of report.addedOfferings.slice(0, maxItemsPerSection)) {
       lines.push(
         `  + [${formatCodeWithSection(item)}] ${item.name}（${item.teacher || "未定"} · ${item.scheduleSummary}）`
       );
     }
+
     if (report.addedOfferings.length > maxItemsPerSection) {
       lines.push(
         `  ... 其余 ${report.addedOfferings.length - maxItemsPerSection} 个已省略`
@@ -250,11 +276,13 @@ export function formatDatasetDiffReport(
 
   if (report.modifiedOfferings.length > 0) {
     lines.push(`\n[~] 调课/变更教学班 (${report.modifiedOfferings.length})：`);
+
     for (const item of report.modifiedOfferings.slice(0, maxItemsPerSection)) {
       lines.push(
         `  ~ [${formatCodeWithSection(item)}] ${item.name}：${item.changes.join(" ｜ ")}`
       );
     }
+
     if (report.modifiedOfferings.length > maxItemsPerSection) {
       lines.push(
         `  ... 其余 ${report.modifiedOfferings.length - maxItemsPerSection} 个已省略`

@@ -31,8 +31,13 @@ interface PriorProgressPopoverProps {
 
 function parseClampedCredits(raw: string, max: number): number {
   const trimmed = raw.trim();
-  if (trimmed === "") return 0;
+
+  if (trimmed === "") {
+    return 0;
+  }
+
   const val = Number(trimmed);
+
   return Number.isFinite(val) ? Math.max(0, Math.min(max, val)) : 0;
 }
 
@@ -79,12 +84,14 @@ export function PriorProgressPopover({
     presetRequired: number | null
   ): Record<string, number | null> => {
     const val = parseClampedCredits(raw, MAX_MODULE_CREDITS);
+
     if (
       val <= 0 ||
       (presetRequired !== null && Math.abs(val - presetRequired) < 1e-6)
     ) {
       return { [block]: null };
     }
+
     return { [block]: val };
   };
 
@@ -114,23 +121,30 @@ export function PriorProgressPopover({
         priorModuleCredits?: Record<string, number | null>;
         req?: Record<string, number | null>;
       } = {};
+
       const nextExt = parseClampedCredits(
         extDraftRef.current,
         MAX_PRIOR_CREDITS
       );
+
       const nextMooc = parseClampedCredits(
         moocDraftRef.current,
         MAX_PRIOR_CREDITS
       );
-      if (nextExt !== priorExternalOnlineCredits)
+
+      if (nextExt !== priorExternalOnlineCredits) {
         patch.priorExternalOnlineCredits = nextExt;
-      if (nextMooc !== priorSchoolMoocCredits)
+      }
+
+      if (nextMooc !== priorSchoolMoocCredits) {
         patch.priorSchoolMoocCredits = nextMooc;
+      }
 
       const nextMajorPrior = parseClampedCredits(
         majorPriorDraftRef.current,
         MAX_MODULE_CREDITS
       );
+
       if (nextMajorPrior !== currentMajorPrior) {
         patch.priorModuleCredits = {
           [MAJOR_ELECTIVE_BLOCK]: nextMajorPrior > 0 ? nextMajorPrior : null,
@@ -138,32 +152,42 @@ export function PriorProgressPopover({
       }
 
       const reqPatch: Record<string, number | null> = {};
+
       const nextMajorTarget = buildTargetReqPatch(
         MAJOR_ELECTIVE_BLOCK,
         majorReqDraftRef.current,
         majorRow?.presetRequired ?? null
       );
+
       const existingMajorCustom = req[MAJOR_ELECTIVE_BLOCK] ?? null;
+
       if (nextMajorTarget[MAJOR_ELECTIVE_BLOCK] !== existingMajorCustom) {
         reqPatch[MAJOR_ELECTIVE_BLOCK] = nextMajorTarget[MAJOR_ELECTIVE_BLOCK];
       }
+
       if (editingOpenTarget) {
         const nextOpenTarget = buildTargetReqPatch(
           OPEN_ELECTIVE_BLOCK,
           openReqDraftRef.current,
           openRow?.presetRequired ?? null
         );
+
         const existingOpenCustom = req[OPEN_ELECTIVE_BLOCK] ?? null;
+
         if (nextOpenTarget[OPEN_ELECTIVE_BLOCK] !== existingOpenCustom) {
           reqPatch[OPEN_ELECTIVE_BLOCK] = nextOpenTarget[OPEN_ELECTIVE_BLOCK];
         }
       }
-      if (Object.keys(reqPatch).length > 0) patch.req = reqPatch;
+
+      if (Object.keys(reqPatch).length > 0) {
+        patch.req = reqPatch;
+      }
 
       if (Object.keys(patch).length > 0) {
         onChange(patch);
       }
     }
+
     setOpen(nextOpen);
   };
 
@@ -173,18 +197,24 @@ export function PriorProgressPopover({
     formatOnBlur: boolean,
     badInput = false
   ) => {
-    if (!formatOnBlur && badInput) return;
+    if (!formatOnBlur && badInput) {
+      return;
+    }
+
     const clamped = parseClampedCredits(raw, MAX_PRIOR_CREDITS);
     const nextValue = formatOnBlur ? formatNumInput(clamped) : raw;
+
     if (kind === "ext") {
       extDraftRef.current = nextValue;
       setExtDraft(nextValue);
+
       if (formatOnBlur || raw.trim() === "" || Number.isFinite(Number(raw))) {
         onChange({ priorExternalOnlineCredits: clamped });
       }
     } else {
       moocDraftRef.current = nextValue;
       setMoocDraft(nextValue);
+
       if (formatOnBlur || raw.trim() === "" || Number.isFinite(Number(raw))) {
         onChange({ priorSchoolMoocCredits: clamped });
       }
@@ -196,11 +226,15 @@ export function PriorProgressPopover({
     formatOnBlur: boolean,
     badInput = false
   ) => {
-    if (!formatOnBlur && badInput) return;
+    if (!formatOnBlur && badInput) {
+      return;
+    }
+
     const clamped = parseClampedCredits(raw, MAX_MODULE_CREDITS);
     const nextValue = formatOnBlur ? formatNumInput(clamped) : raw;
     majorPriorDraftRef.current = nextValue;
     setMajorPriorDraft(nextValue);
+
     if (formatOnBlur || raw.trim() === "" || Number.isFinite(Number(raw))) {
       onChange({
         priorModuleCredits: {
@@ -217,12 +251,17 @@ export function PriorProgressPopover({
     formatOnBlur: boolean,
     badInput = false
   ) => {
-    if (!formatOnBlur && badInput) return;
+    if (!formatOnBlur && badInput) {
+      return;
+    }
+
     const trimmed = raw.trim();
     const val = parseClampedCredits(raw, MAX_MODULE_CREDITS);
+
     const formatted = formatOnBlur
       ? formatNumInput(val > 0 ? val : presetRequired)
       : raw;
+
     if (block === MAJOR_ELECTIVE_BLOCK) {
       majorReqDraftRef.current = formatted;
       setMajorReqDraft(formatted);
@@ -230,6 +269,7 @@ export function PriorProgressPopover({
       openReqDraftRef.current = formatted;
       setOpenReqDraft(formatted);
     }
+
     if (formatOnBlur || trimmed === "" || Number.isFinite(Number(trimmed))) {
       onChange({ req: buildTargetReqPatch(block, raw, presetRequired) });
     }
@@ -237,26 +277,32 @@ export function PriorProgressPopover({
 
   const toggleModule = (block: string) => {
     const exists = completedModules.includes(block);
+
     const next = exists
       ? completedModules.filter((b) => b !== block)
       : [...completedModules, block];
+
     onChange({ completedModules: next });
   };
 
   const hasModulePrior = completedModules.length > 0 || currentMajorPrior > 0;
+
   const hasVisiblePrior = showOnlineQuotas
     ? priorExternalOnlineCredits > 0 ||
       priorSchoolMoocCredits > 0 ||
       hasModulePrior
     : hasModulePrior;
+
   const hasCustomReq = Object.keys(req).length > 0;
 
   const totalExt = priorExternalOnlineCredits + currentExternalOnlineCredits;
   const totalMooc = priorSchoolMoocCredits + currentSchoolMoocCredits;
+
   const quotaExceeded =
     showOnlineQuotas &&
     (totalExt > EXTERNAL_ONLINE_CREDIT_LIMIT ||
       totalMooc > SCHOOL_MOOC_CREDIT_LIMIT);
+
   const postgradWarn =
     showOnlineQuotas &&
     !quotaExceeded &&
@@ -266,6 +312,7 @@ export function PriorProgressPopover({
     majorRow?.required && majorRow.required > 0
       ? Math.min(100, (majorRow.prior / majorRow.required) * 100)
       : 0;
+
   const majorCurrentPct =
     majorRow?.required && majorRow.required > 0
       ? Math.min(
@@ -333,6 +380,7 @@ export function PriorProgressPopover({
                   openReqDraftRef.current = nextOpenReq;
                   setOpenReqDraft(nextOpenReq);
                 }
+
                 setEditingOpenTarget((v) => !v);
               }}
               className="text-muted hover:text-brand focus-visible:ring-brand/40 shrink-0 cursor-pointer rounded text-[10px] transition outline-none focus-visible:ring-2"
@@ -344,6 +392,7 @@ export function PriorProgressPopover({
             {toggleableRows.map((row) => {
               const target = row.required;
               const lockedByCurrent = row.autoSatisfied && !row.manualDone;
+
               return (
                 <button
                   key={row.block}
@@ -420,7 +469,9 @@ export function PriorProgressPopover({
                     )
                   }
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur();
+                    if (e.key === "Enter") {
+                      e.currentTarget.blur();
+                    }
                   }}
                   className="border-line bg-surface text-ink focus:border-brand h-6 w-12 rounded border px-1.5 text-center text-[11px] font-semibold tabular-nums outline-none"
                 />
@@ -431,7 +482,11 @@ export function PriorProgressPopover({
                   type="button"
                   onClick={() => {
                     const clearPatch: Record<string, null> = {};
-                    for (const k of Object.keys(req)) clearPatch[k] = null;
+
+                    for (const k of Object.keys(req)) {
+                      clearPatch[k] = null;
+                    }
+
                     onChange({ req: clearPatch });
                     const resetMajor = formatNumInput(majorRow?.presetRequired);
                     const resetOpen = formatNumInput(openRow.presetRequired);
@@ -511,7 +566,9 @@ export function PriorProgressPopover({
                   }
                   onBlur={(e) => updateMajorPriorDraft(e.target.value, true)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur();
+                    if (e.key === "Enter") {
+                      e.currentTarget.blur();
+                    }
                   }}
                   className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-11 rounded border px-1 text-center text-[11px] font-semibold tabular-nums outline-none"
                 />
@@ -554,7 +611,9 @@ export function PriorProgressPopover({
                     )
                   }
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur();
+                    if (e.key === "Enter") {
+                      e.currentTarget.blur();
+                    }
                   }}
                   className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-11 rounded border px-1 text-center text-[11px] font-semibold tabular-nums outline-none"
                 />
@@ -588,7 +647,9 @@ export function PriorProgressPopover({
                 }
                 onBlur={(e) => updateOnlineDraft("ext", e.target.value, true)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") e.currentTarget.blur();
+                  if (e.key === "Enter") {
+                    e.currentTarget.blur();
+                  }
                 }}
                 className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-full rounded border px-1.5 text-[11px] font-semibold tabular-nums outline-none"
               />
@@ -614,7 +675,9 @@ export function PriorProgressPopover({
                 }
                 onBlur={(e) => updateOnlineDraft("mooc", e.target.value, true)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") e.currentTarget.blur();
+                  if (e.key === "Enter") {
+                    e.currentTarget.blur();
+                  }
                 }}
                 className="border-line bg-subtle text-ink focus:border-brand focus:bg-surface h-6 w-full rounded border px-1.5 text-[11px] font-semibold tabular-nums outline-none"
               />
@@ -629,11 +692,15 @@ export function PriorProgressPopover({
               onClick={() => {
                 majorPriorDraftRef.current = "";
                 setMajorPriorDraft("");
+
                 const clearModulePrior: Record<string, null> = {
                   [MAJOR_ELECTIVE_BLOCK]: null,
                 };
-                for (const k of Object.keys(priorModuleCredits))
+
+                for (const k of Object.keys(priorModuleCredits)) {
                   clearModulePrior[k] = null;
+                }
+
                 if (showOnlineQuotas) {
                   extDraftRef.current = "";
                   moocDraftRef.current = "";

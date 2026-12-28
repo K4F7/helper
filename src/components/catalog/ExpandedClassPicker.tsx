@@ -8,12 +8,14 @@ import type { CandidateItem } from "@/domain/types";
 
 import { QuickTip } from "../ui/tooltip";
 import {
-  type BackupPickingContext,
   compactPeriodText,
-  type GroupedOfferRow,
   groupOffersByTeacher,
   shortPlace,
-  type TimetablePreview,
+} from "./catalogHelpers";
+import type {
+  BackupPickingContext,
+  GroupedOfferRow,
+  TimetablePreview,
 } from "./catalogHelpers";
 import type { useCardMarks } from "./useCardMarks";
 
@@ -127,6 +129,7 @@ export function ExpandedClassPicker({
 }: ExpandedClassPickerProps) {
   const allowCross = allowCrossScope || activeTab === "retake";
   const teacherBuckets = groupOffersByTeacher(visibleGroups, selectedKeySet);
+
   const distinctOptions = [
     ...new Set(visibleGroups.map((g) => g.option).filter(Boolean)),
   ].sort((a, b) => a.localeCompare(b, "zh-Hans-CN"));
@@ -142,21 +145,26 @@ export function ExpandedClassPicker({
 
   const itemId = courseIdentity(item);
   const coursePrefix = `${itemId}|`;
+
   const baseBuckets =
     sportFilter && distinctOptions.length > 0
       ? teacherBuckets.filter((b) => b.option === sportFilter)
       : teacherBuckets;
+
   const displayedBuckets = [...baseBuckets].sort((a, b) => {
     const aRank = cardMarks.cardRank(
       `${itemId}|${a.bucketKey}`,
       Boolean(a.pickedOffer)
     );
+
     const bRank = cardMarks.cardRank(
       `${itemId}|${b.bucketKey}`,
       Boolean(b.pickedOffer)
     );
+
     return aRank - bRank;
   });
+
   const dismissedInCourseCount = [...cardMarks.dismissedCards].filter((k) =>
     k.startsWith(coursePrefix)
   ).length;
@@ -229,28 +237,36 @@ export function ExpandedClassPicker({
             const singleOffer = isSingleOffer ? bucket.offers[0] : null;
             const activeOffer = bucket.pickedOffer ?? singleOffer;
             const isPicked = Boolean(bucket.pickedOffer);
+
             const isOverflowBucket = isSingleOffer
               ? Boolean(singleOffer?.isOverflow)
               : bucket.allOverflow;
+
             const isPickedOverflow = Boolean(bucket.pickedOffer?.isOverflow);
+
             const isFocused =
               effectiveTeacherBucket?.bucketKey === bucket.bucketKey;
+
             const isLocked =
               !swapOnly &&
               Boolean(singleOffer && lockedSet.has(singleOffer.offerKey));
+
             const singleBackupId = singleOffer
               ? backupPrimaryId("course", singleOffer.offerKey)
               : "";
+
             const isPrimarySelf = Boolean(
               backupMode &&
               singleOffer &&
               singleBackupId === backupMode.primaryId
             );
+
             const isSingleBackedUp = Boolean(
               backupMode &&
               singleOffer &&
               backupMode.existingBackupKeys.has(singleBackupId)
             );
+
             const isBackupFullBlocked = Boolean(
               backupMode &&
               singleOffer &&
@@ -258,7 +274,9 @@ export function ExpandedClassPicker({
               !isPrimarySelf &&
               backupMode.isFull
             );
+
             const allConflict = !isPicked && bucket.freeCount === 0;
+
             const isSingleBackupConflictBlocked = Boolean(
               backupMode &&
               singleOffer &&
@@ -266,23 +284,30 @@ export function ExpandedClassPicker({
               !isPrimarySelf &&
               allConflict
             );
+
             const isSingleBackupAlreadyPicked = Boolean(
               backupMode && singleOffer && isPicked && !isPrimarySelf
             );
+
             const isSingleBackupDisabled =
               isLocked ||
               isPrimarySelf ||
               isSingleBackupAlreadyPicked ||
               isBackupFullBlocked ||
               isSingleBackupConflictBlocked;
+
             const cardKey = `${itemId}|${bucket.bucketKey}`;
+
             const isDismissed =
               !isPicked && !isLocked && cardMarks.dismissedCards.has(cardKey);
+
             const isStarred =
               !isPicked && !isLocked && cardMarks.starredCards.has(cardKey);
+
             const showCardActions = !isPicked && !isLocked && !backupMode;
 
             const dayLabels = ["", "一", "二", "三", "四", "五", "六", "日"];
+
             const bucketDays = [
               ...new Set(
                 bucket.offers
@@ -294,6 +319,7 @@ export function ExpandedClassPicker({
             const hasTimedActive = Boolean(
               activeOffer && activeOffer.sessions.some((s) => s.weekday > 0)
             );
+
             const timeText = activeOffer
               ? hasTimedActive
                 ? compactPeriodText(activeOffer.sessions)
@@ -317,11 +343,9 @@ export function ExpandedClassPicker({
 
             const tooltipText = activeOffer
               ? [
-                  ...[
-                    ...new Set(
-                      activeOffer.sessions.map((s) => s.place).filter(Boolean)
-                    ),
-                  ],
+                  ...new Set(
+                    activeOffer.sessions.map((s) => s.place).filter(Boolean)
+                  ),
                   activeOffer.partnerTime
                     ? `配套${activeOffer.partnerLabel || ""}：${activeOffer.partnerTime}`
                     : "",
@@ -358,6 +382,7 @@ export function ExpandedClassPicker({
                     const previewSessions = bucket.offers.flatMap(
                       (o) => o.sessions
                     );
+
                     if (previewSessions.some((s) => s.weekday > 0)) {
                       onHoverPreview({
                         code: item.code,
@@ -375,9 +400,13 @@ export function ExpandedClassPicker({
                   }}
                   onMouseLeave={() => onHoverPreview(null)}
                   onClick={() => {
-                    if (isSingleBackupDisabled) return;
+                    if (isSingleBackupDisabled) {
+                      return;
+                    }
+
                     if (isSingleOffer && singleOffer) {
                       onHoverPreview(null);
+
                       if (backupMode) {
                         backupMode.onToggleBackup({
                           kind: "course",
@@ -546,12 +575,14 @@ export function ExpandedClassPicker({
                     }}
                     onToggleDismiss={() => {
                       onHoverPreview(null);
+
                       if (
                         !isDismissed &&
                         focusedTeacherKey === bucket.bucketKey
                       ) {
                         onSetFocusedTeacherKey(null);
                       }
+
                       cardMarks.toggleDismissCard(cardKey);
                     }}
                   />
@@ -571,6 +602,7 @@ export function ExpandedClassPicker({
                   .filter((d) => d >= 1 && d <= 7)
               ),
             ].sort((a, b) => a - b);
+
             const dayNames = [
               "",
               "周一",
@@ -581,20 +613,24 @@ export function ExpandedClassPicker({
               "周六",
               "周日",
             ];
+
             const baseFilteredOffers = teacherDayFilter
               ? effectiveTeacherBucket.offers.filter((o) =>
                   o.sessions.some((s) => s.weekday === teacherDayFilter)
                 )
               : effectiveTeacherBucket.offers;
+
             const filteredOffers = [...baseFilteredOffers].sort((a, b) => {
               const aRank = cardMarks.cardRank(
                 `${itemId}|offer|${a.offerKey}`,
                 selectedKeySet.has(a.offerKey)
               );
+
               const bRank = cardMarks.cardRank(
                 `${itemId}|offer|${b.offerKey}`,
                 selectedKeySet.has(b.offerKey)
               );
+
               return aRank - bRank;
             });
 
@@ -648,18 +684,20 @@ export function ExpandedClassPicker({
                   {filteredOffers.map((g) => {
                     const isPicked = selectedKeySet.has(g.offerKey);
                     const hasSelfConflict = g.conflicts.length > 0;
+
                     const hasPartnerConflict = Boolean(
                       g.partnerConflicts?.length
                     );
+
                     const hasConflict =
                       !isPicked && (hasSelfConflict || hasPartnerConflict);
+
                     const placeShort = shortPlace(g.sessions);
+
                     const fullPlace = [
-                      ...[
-                        ...new Set(
-                          g.sessions.map((s) => s.place).filter(Boolean)
-                        ),
-                      ],
+                      ...new Set(
+                        g.sessions.map((s) => s.place).filter(Boolean)
+                      ),
                       g.partnerTime
                         ? `配套${g.partnerLabel || ""}：${g.partnerTime}`
                         : "",
@@ -671,33 +709,42 @@ export function ExpandedClassPicker({
                       .join("；");
 
                     const offerCardKey = `${itemId}|offer|${g.offerKey}`;
+
                     const isDismissed =
                       !isPicked && cardMarks.dismissedCards.has(offerCardKey);
+
                     const isStarred =
                       !isPicked && cardMarks.starredCards.has(offerCardKey);
+
                     const offerBackupId = backupPrimaryId("course", g.offerKey);
+
                     const isOfferPrimarySelf = Boolean(
                       backupMode && offerBackupId === backupMode.primaryId
                     );
+
                     const isOfferBackedUp = Boolean(
                       backupMode &&
                       backupMode.existingBackupKeys.has(offerBackupId)
                     );
+
                     const isOfferFullBlocked = Boolean(
                       backupMode &&
                       !isOfferBackedUp &&
                       !isOfferPrimarySelf &&
                       backupMode.isFull
                     );
+
                     const isOfferConflictBlocked = Boolean(
                       backupMode &&
                       !isOfferBackedUp &&
                       !isOfferPrimarySelf &&
                       hasConflict
                     );
+
                     const isOfferAlreadyPicked = Boolean(
                       backupMode && isPicked && !isOfferPrimarySelf
                     );
+
                     const isOfferDisabled =
                       isOfferPrimarySelf ||
                       isOfferAlreadyPicked ||
@@ -743,8 +790,12 @@ export function ExpandedClassPicker({
                           }}
                           onMouseLeave={() => onHoverPreview(null)}
                           onClick={() => {
-                            if (isOfferDisabled) return;
+                            if (isOfferDisabled) {
+                              return;
+                            }
+
                             onHoverPreview(null);
+
                             if (backupMode) {
                               backupMode.onToggleBackup({
                                 kind: "course",

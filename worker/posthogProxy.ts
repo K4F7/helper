@@ -33,10 +33,13 @@ function isAssetsSubpath(subpath: string): boolean {
 
 function buildUpstreamHeaders(incoming: Headers, targetHost: string): Headers {
   const headers = new Headers(incoming);
+
   for (const name of STRIPPED_REQUEST_HEADERS) {
     headers.delete(name);
   }
+
   headers.set("Host", targetHost);
+
   return headers;
 }
 
@@ -49,6 +52,7 @@ export async function handlePosthogProxy(
   fetchImpl: typeof fetch = fetch
 ): Promise<Response> {
   const url = new URL(request.url);
+
   if (!isPosthogProxyPath(url.pathname)) {
     return jsonResponse({ ok: false, error: "not_found" }, 404);
   }
@@ -74,8 +78,10 @@ export async function handlePosthogProxy(
   }
 
   const contentLength = request.headers.get("content-length");
+
   if (contentLength) {
     const declared = Number(contentLength);
+
     if (Number.isFinite(declared) && declared > POSTHOG_MAX_PROXY_BYTES) {
       return jsonResponse({ ok: false, error: "payload_too_large" }, 413);
     }
@@ -87,11 +93,13 @@ export async function handlePosthogProxy(
   const targetHost = isAsset ? POSTHOG_ASSETS_HOST : POSTHOG_API_HOST;
 
   const upstreamUrl = new URL(`https://${targetHost}${subpath}${url.search}`);
+
   if (!isAsset && !upstreamUrl.searchParams.has("ip")) {
     upstreamUrl.searchParams.set("ip", "0");
   }
 
   const hasBody = request.method === "POST" && request.body !== null;
+
   const init: StreamingRequestInit = {
     method: request.method,
     headers: buildUpstreamHeaders(request.headers, targetHost),
@@ -99,6 +107,7 @@ export async function handlePosthogProxy(
     redirect: "follow",
     ...(hasBody ? { duplex: "half" } : {}),
   };
+
   const upstreamRequest = new Request(upstreamUrl.toString(), init);
 
   try {
@@ -121,6 +130,7 @@ export async function handlePosthogProxy(
         message: error instanceof Error ? error.message : String(error),
       })
     );
+
     return jsonResponse({ ok: false, error: "upstream_unavailable" }, 502);
   }
 }

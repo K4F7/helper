@@ -3,6 +3,7 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 
 type ButtonVariant = "default" | "primary" | "danger" | "ghost";
+
 type ButtonSize = "default" | "sm" | "icon";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

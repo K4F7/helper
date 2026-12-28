@@ -50,7 +50,10 @@ export function CompactSelect<T extends string>({
         value={value}
         onChange={(e) => {
           const matched = options.find((opt) => opt.value === e.target.value);
-          if (matched) onChange(matched.value);
+
+          if (matched) {
+            onChange(matched.value);
+          }
         }}
         className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
       >

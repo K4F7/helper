@@ -24,11 +24,13 @@ async function writeTextToClipboard(
           window.setTimeout(() => reject(new Error("clipboard timeout")), 300);
         }),
       ]);
+
       return true;
     } catch {
       // Fallback below
     }
   }
+
   try {
     const ta = document.createElement("textarea");
     ta.value = text;
@@ -36,12 +38,13 @@ async function writeTextToClipboard(
     ta.style.position = "fixed";
     ta.style.opacity = "0";
     const host = container ?? document.body;
-    host.appendChild(ta);
+    host.append(ta);
     ta.focus();
     ta.select();
     ta.setSelectionRange(0, text.length);
     const ok = document.execCommand("copy");
-    host.removeChild(ta);
+    ta.remove();
+
     return ok;
   } catch {
     return false;
@@ -57,9 +60,11 @@ export function CopyCodeChip({
   const [copied, setCopied] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const timerRef = useRef<number | null>(null);
+
   const fallbackCode = /^[^-]+-\d+$/.test(code.trim())
     ? code.trim().split("-")[0]
     : code;
+
   const textToCopy = (copyValue || fallbackCode).trim();
 
   if (prevCode !== code) {
@@ -72,23 +77,32 @@ export function CopyCodeChip({
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+
     return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
     };
   }, [code]);
 
-  if (!code) return null;
+  if (!code) {
+    return null;
+  }
 
   const handleCopy = (e: React.MouseEvent) => {
     e.stopPropagation();
+
     const dialogHost = btnRef.current?.closest(
       '[role="dialog"]'
     ) as HTMLElement | null;
+
     void writeTextToClipboard(textToCopy, dialogHost).then((ok) => {
       if (!ok) {
         toast.error("复制失败，请手动复制课程代码");
+
         return;
       }
+
       setCopied(true);
       trackEvent("course_code_copied", {
         has_section_suffix: textToCopy !== code,
@@ -98,7 +112,11 @@ export function CopyCodeChip({
           ? `已复制课程代码 ${textToCopy}（选课时核对 ${code}）`
           : `已复制 ${textToCopy}`
       );
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+
       timerRef.current = window.setTimeout(() => setCopied(false), 1400);
     });
   };

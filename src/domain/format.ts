@@ -1,7 +1,7 @@
 export function norm(value: unknown): string {
   return String(value ?? "")
     .toLowerCase()
-    .replace(/\s+/g, "");
+    .replaceAll(/\s+/g, "");
 }
 
 export function uniq(list: readonly (string | undefined | null)[]): string[] {
@@ -28,8 +28,13 @@ export function hasAllQ(
   query: string
 ): boolean {
   const tokens = queryTokens(query);
-  if (!tokens.length) return true;
+
+  if (!tokens.length) {
+    return true;
+  }
+
   const hay = norm(fields.filter(Boolean).join(" "));
+
   return tokens.every((token) => hay.includes(token));
 }
 

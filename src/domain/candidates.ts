@@ -58,11 +58,16 @@ const ZH_COLLATOR = new Intl.Collator("zh-Hans-CN");
 type BaseOfferTab = Exclude<WorkflowTab, "locked" | "retake">;
 
 function computeBaseOfferTab(offering: CourseOffering): BaseOfferTab {
-  if (isSchoolMoocCode(offering.code) || isExternalOnlineCode(offering.code))
+  if (isSchoolMoocCode(offering.code) || isExternalOnlineCode(offering.code)) {
     return "online";
+  }
+
   const rows = offering.rows;
-  if (rows.some((r) => isOnlineRows([r]) && !hasTimedRows([r])))
+
+  if (rows.some((r) => isOnlineRows([r]) && !hasTimedRows([r]))) {
     return "online";
+  }
+
   if (
     rows.some(isPeRow) ||
     rows.some(isMajorElectiveRow) ||
@@ -71,6 +76,7 @@ function computeBaseOfferTab(offering: CourseOffering): BaseOfferTab {
   ) {
     return "round1";
   }
+
   return "round2";
 }
 
@@ -86,22 +92,35 @@ const offerTabBucketsCache = new WeakMap<
 
 function getOfferTabBuckets(dataset: IndexedDataset) {
   let cached = offerTabBucketsCache.get(dataset);
-  if (cached) return cached;
+
+  if (cached) {
+    return cached;
+  }
+
   const round1: CourseOffering[] = [];
   const round2: CourseOffering[] = [];
   const online: CourseOffering[] = [];
   const freshmanRound1: CourseOffering[] = [];
+
   for (const offer of dataset.offerings) {
     const baseTab = computeBaseOfferTab(offer);
-    if (baseTab === "round1") round1.push(offer);
-    else if (baseTab === "round2") round2.push(offer);
-    else online.push(offer);
+
+    if (baseTab === "round1") {
+      round1.push(offer);
+    } else if (baseTab === "round2") {
+      round2.push(offer);
+    } else {
+      online.push(offer);
+    }
+
     if (baseTab === "round1" || isFreshmanNationalSecurityCode(offer.code)) {
       freshmanRound1.push(offer);
     }
   }
+
   cached = { round1, round2, online, freshmanRound1 };
   offerTabBucketsCache.set(dataset, cached);
+
   return cached;
 }
 
@@ -111,8 +130,12 @@ export function isCrossScopeSelectedOffering(
   state: UserState,
   offer: CourseOffering
 ): boolean {
-  if (state.lockedKeys.includes(offer.offerKey)) return false;
+  if (state.lockedKeys.includes(offer.offerKey)) {
+    return false;
+  }
+
   const presetIds = adminPresetCourseIds(dataset, state);
+
   return !offerAllowedForActiveClass(
     dataset,
     offer,
@@ -135,10 +158,15 @@ function buildSelectedIdSet(
   state: UserState
 ): Set<string> {
   const ids = new Set<string>();
+
   for (const k of state.selectedKeys) {
     const o = dataset.offerMap.get(k);
-    if (o) ids.add(courseIdentity(o));
+
+    if (o) {
+      ids.add(courseIdentity(o));
+    }
   }
+
   return ids;
 }
 
@@ -158,10 +186,12 @@ function toCandidateItem(
   const places = uniq(rows.map((r) => r.place)).slice(0, 3);
   const isExt = isExternalOnlineCode(offer.code);
   const isMooc = isSchoolMoocCode(offer.code);
+
   const online =
     options.onlineOverride !== undefined
       ? options.onlineOverride
       : isExt || isMooc || isOnlineRows(rows);
+
   const opts = uniq(rows.map((r) => rowOptionLabel(r)));
   const id = courseIdentity(offer);
 
@@ -183,6 +213,7 @@ function toCandidateItem(
     webType: isExt ? "校外网课" : isMooc || online ? "校内网课" : "",
     sessions: rows.map((r) => {
       const part = sessionParts(r);
+
       return group.overflowRowIds?.has(String(r.id))
         ? { ...part, isOverflow: true }
         : part;
@@ -208,24 +239,37 @@ export function retakeCandidates(
   const lockedSet = new Set(state.lockedKeys);
   const trimmed = norm(query);
   const selectedCrossIds = new Set<string>();
+
   for (const k of state.selectedKeys) {
     const o = dataset.offerMap.get(k);
+
     if (o && isCrossScopeSelectedOffering(dataset, state, o)) {
       selectedCrossIds.add(courseIdentity(o));
     }
   }
 
-  if (!trimmed && selectedCrossIds.size === 0) return [];
+  if (!trimmed && selectedCrossIds.size === 0) {
+    return [];
+  }
 
   const grouped = new Map<string, GroupedCourse>();
+
   for (const offer of dataset.offerings) {
-    if (lockedSet.has(offer.offerKey)) continue;
+    if (lockedSet.has(offer.offerKey)) {
+      continue;
+    }
+
     const id = courseIdentity(offer);
     const rows = offer.rows;
-    if (!rows.length) continue;
+
+    if (!rows.length) {
+      continue;
+    }
 
     if (!trimmed) {
-      if (!selectedCrossIds.has(id)) continue;
+      if (!selectedCrossIds.has(id)) {
+        continue;
+      }
     } else if (
       !hasAllQ(
         [
@@ -255,6 +299,7 @@ export function retakeCandidates(
       teachers: [],
       keys: [],
     };
+
     group.rows.push(...rows);
     group.teachers.push(offer.teacher);
     group.keys.push(offer.offerKey);
@@ -262,12 +307,17 @@ export function retakeCandidates(
   }
 
   const selectedIds = buildSelectedIdSet(dataset, state);
+
   return [...grouped.values()]
     .map((g) => toCandidateItem(g, selectedIds, { optionSuffix: "项目/班" }))
     .sort((a, b) => {
       const aSel = a.selected ? 0 : 1;
       const bSel = b.selected ? 0 : 1;
-      if (aSel !== bSel) return aSel - bSel;
+
+      if (aSel !== bSel) {
+        return aSel - bSel;
+      }
+
       return ZH_COLLATOR.compare(a.name, b.name);
     });
 }
@@ -281,12 +331,14 @@ export function workflowCandidates(
   includeMajorOverflow = false
 ): CandidateItem[] {
   const policy = getCohortPolicy(state.currentClass);
+
   if (
     (tab === "round2" && !policy.allowRound2) ||
     (tab === "online" && !policy.allowOnline)
   ) {
     return [];
   }
+
   const isFreshman = policy.kind === "regular_freshman";
   const lockedSet = new Set(state.lockedKeys);
   const presetIds = adminPresetCourseIds(dataset, state);
@@ -295,15 +347,24 @@ export function workflowCandidates(
   const activeClassNorm = norm(activeClassQuery(state, dataset));
   const hasQuery = Boolean(norm(query));
   const buckets = getOfferTabBuckets(dataset);
+
   const candidateOffers =
     isFreshman && tab === "round1" ? buckets.freshmanRound1 : buckets[tab];
+
   const grouped = new Map<string, GroupedCourse>();
 
   for (const offer of candidateOffers) {
-    if (lockedSet.has(offer.offerKey)) continue;
+    if (lockedSet.has(offer.offerKey)) {
+      continue;
+    }
+
     const isFreshmanNs =
       isFreshman && isFreshmanNationalSecurityCode(offer.code);
-    if (isFreshmanNs && tab !== "round1") continue;
+
+    if (isFreshmanNs && tab !== "round1") {
+      continue;
+    }
+
     if (
       tab === "round1" &&
       !isFreshmanNationalSecurityCode(offer.code) &&
@@ -311,6 +372,7 @@ export function workflowCandidates(
     ) {
       continue;
     }
+
     if (
       isFreshman &&
       tab === "round1" &&
@@ -319,6 +381,7 @@ export function workflowCandidates(
     ) {
       continue;
     }
+
     const directRows = rowsForOfferingScoped(
       dataset,
       offer,
@@ -329,6 +392,7 @@ export function workflowCandidates(
       userCampus,
       activeClassNorm
     );
+
     const overflowRows =
       tab === "round1" && includeMajorOverflow && policy.allowOverflow
         ? rowsForOfferingMajorOverflow(
@@ -339,9 +403,14 @@ export function workflowCandidates(
             unlockedIds
           )
         : [];
+
     const rows =
       overflowRows.length > 0 ? [...directRows, ...overflowRows] : directRows;
-    if (!rows.length) continue;
+
+    if (!rows.length) {
+      continue;
+    }
+
     if (hasQuery) {
       const searchableRowFields =
         tab === "round2"
@@ -353,6 +422,7 @@ export function workflowCandidates(
               r.unit,
               r.campus,
             ]);
+
       if (
         !hasAllQ(
           [
@@ -372,6 +442,7 @@ export function workflowCandidates(
     }
 
     const id = courseIdentity(offer);
+
     const group = grouped.get(id) ?? {
       base: offer,
       rows: [],
@@ -379,10 +450,13 @@ export function workflowCandidates(
       teachers: [],
       keys: [],
     };
+
     group.rows.push(...rows);
+
     for (const r of overflowRows) {
       group.overflowRowIds?.add(String(r.id));
     }
+
     group.teachers.push(offer.teacher);
     group.keys.push(offer.offerKey);
     grouped.set(id, group);
@@ -390,9 +464,13 @@ export function workflowCandidates(
 
   const selectedIds = buildSelectedIdSet(dataset, state);
   const pendingIds = new Set<string>();
+
   for (const k of pendingOfferKeys(dataset, state)) {
     const o = dataset.offerMap.get(k);
-    if (o) pendingIds.add(courseIdentity(o));
+
+    if (o) {
+      pendingIds.add(courseIdentity(o));
+    }
   }
 
   return [...grouped.values()]
@@ -406,7 +484,11 @@ export function workflowCandidates(
     .sort((a, b) => {
       const aPe = a.block === "体育" ? 0 : 1;
       const bPe = b.block === "体育" ? 0 : 1;
-      if (aPe !== bPe) return aPe - bPe;
+
+      if (aPe !== bPe) {
+        return aPe - bPe;
+      }
+
       return ZH_COLLATOR.compare(a.name, b.name);
     });
 }
@@ -419,9 +501,11 @@ export function adminCourseCandidate(
 ): CandidateItem {
   const id = courseIdentity(baseOffer);
   const allOffers = getOffersByCourseIdMap(dataset).get(id) ?? [];
+
   const allRows = compactCandidateRows(
     allOffers.flatMap((o) => o.rows.filter((r) => !isMinorTextRow(r)))
   );
+
   const campus = uniq(allRows.map((r) => r.campus));
   const places = uniq(allRows.map((r) => r.place)).slice(0, 3);
   const classTexts = uniq(allRows.map((r) => r.classText));
@@ -462,20 +546,37 @@ function sumSelectedOnlineCredits(
 ): number {
   const seen = new Set<string>();
   let total = 0;
+
   for (const o of selectedOfferings(dataset, state)) {
-    if (!matchCode(o.code)) continue;
+    if (!matchCode(o.code)) {
+      continue;
+    }
+
     const id = courseIdentity(o);
-    if (seen.has(id)) continue;
+
+    if (seen.has(id)) {
+      continue;
+    }
+
     seen.add(id);
     total += o.credit;
   }
+
   for (const g of selectedGeneral(dataset, state)) {
-    if (!matchCode(g.code)) continue;
+    if (!matchCode(g.code)) {
+      continue;
+    }
+
     const id = courseIdentity(g);
-    if (seen.has(id)) continue;
+
+    if (seen.has(id)) {
+      continue;
+    }
+
     seen.add(id);
     total += g.credit;
   }
+
   return total;
 }
 

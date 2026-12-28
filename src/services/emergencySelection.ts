@@ -15,12 +15,17 @@ function asStringArray(value: unknown): string[] {
 }
 
 function unwrapPersistedUserState(parsed: unknown): RawRecoveredState | null {
-  if (!parsed || typeof parsed !== "object") return null;
+  if (!parsed || typeof parsed !== "object") {
+    return null;
+  }
+
   const root = parsed as Record<string, unknown>;
+
   const slice =
     root.state && typeof root.state === "object"
       ? (root.state as Record<string, unknown>)
       : root;
+
   const userState =
     slice.state && typeof slice.state === "object"
       ? (slice.state as Record<string, unknown>)
@@ -30,6 +35,7 @@ function unwrapPersistedUserState(parsed: unknown): RawRecoveredState | null {
     typeof userState.currentClass === "string"
       ? userState.currentClass.trim()
       : "";
+
   const lockedKeys = asStringArray(userState.lockedKeys);
   const selectedKeys = asStringArray(userState.selectedKeys);
   const selectedMooc = asStringArray(userState.selectedMooc);
@@ -47,7 +53,7 @@ function unwrapPersistedUserState(parsed: unknown): RawRecoveredState | null {
 }
 
 function humanizeStoredKey(rawKey: string): string {
-  return rawKey.replace(/\|+/g, " · ").trim();
+  return rawKey.replaceAll(/\|+/g, " · ").trim();
 }
 
 export function extractEmergencySelectionText(
@@ -58,6 +64,7 @@ export function extractEmergencySelectionText(
   }
 
   let parsed: unknown;
+
   try {
     parsed = JSON.parse(rawPersistedJson);
   } catch {
@@ -65,6 +72,7 @@ export function extractEmergencySelectionText(
   }
 
   const recovered = unwrapPersistedUserState(parsed);
+
   if (!recovered) {
     return "本地暂未保存已选班级或自选课程。";
   }
@@ -72,25 +80,32 @@ export function extractEmergencySelectionText(
   const lockedSet = new Set(recovered.lockedKeys);
   const selfPicked = recovered.selectedKeys.filter((k) => !lockedSet.has(k));
   const lines: string[] = ["【课表助手 · 本地选课应急兜底清单】"];
+
   if (recovered.currentClass) {
     lines.push(`班级：${recovered.currentClass}`);
   }
+
   if (selfPicked.length > 0) {
     lines.push(`自选/换班课程（${selfPicked.length} 门）：`);
+
     for (const key of selfPicked) {
       lines.push(`- ${humanizeStoredKey(key)}`);
     }
   }
+
   if (recovered.selectedMooc.length > 0) {
     lines.push(`网课/通识条目（${recovered.selectedMooc.length} 门）：`);
+
     for (const gid of recovered.selectedMooc) {
       lines.push(`- ${humanizeStoredKey(gid)}`);
     }
   }
+
   if (selfPicked.length === 0 && recovered.selectedMooc.length === 0) {
     lines.push(
       `当前仅包含行政预选课程（${recovered.lockedKeys.length} 门），暂无额外自选条目。`
     );
   }
+
   return lines.join("\n");
 }

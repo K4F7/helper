@@ -20,7 +20,8 @@ import { OnboardingFlow } from "@/components/OnboardingFlow";
 import { TopBar } from "@/components/TopBar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { WorkflowTab } from "@/domain/candidates";
-import { type CohortPolicy, getCohortPolicy } from "@/domain/cohortPolicy";
+import { getCohortPolicy } from "@/domain/cohortPolicy";
+import type { CohortPolicy } from "@/domain/cohortPolicy";
 import {
   backupPrimaryId,
   keysForClass,
@@ -40,6 +41,7 @@ import { useCourseStore } from "@/store/useCourseStore";
 const LazyDetailSheet = lazy(() =>
   import("@/components/DetailSheet").then((m) => ({ default: m.DetailSheet }))
 );
+
 const LazySetupDialog = lazy(() =>
   import("@/components/SetupDialog").then((m) => ({ default: m.SetupDialog }))
 );
@@ -54,6 +56,7 @@ function clampTabForCohort(
   ) {
     return policy.defaultTab;
   }
+
   return tab;
 }
 
@@ -61,22 +64,28 @@ export function App() {
   const store = useCourseStore();
   const cloudSync = useCloudSync(store.datasetLoading);
   const hasUpdate = useAppUpdate();
+
   const handleReloadForUpdate = useCallback(() => {
     window.location.reload();
   }, []);
 
   const cohortPolicy = getCohortPolicy(store.state.currentClass);
   const [prevClass, setPrevClass] = useState(store.state.currentClass);
+
   const [activeTab, setActiveTab] = useState<WorkflowTab>(
     () => cohortPolicy.defaultTab
   );
+
   const [slotFilter, setSlotFilter] = useState<SlotFilter | null>(null);
+
   const [hoveredPreview, setHoveredPreview] = useState<TimetablePreview | null>(
     null
   );
+
   const [backupTargetPrimary, setBackupTargetPrimary] = useState<string | null>(
     null
   );
+
   const [drawer, setDrawer] = useState<DetailDrawerState>({ kind: "closed" });
   const [setupOpen, setSetupOpen] = useState(false);
   const [bypassMobileNotice, setBypassMobileNotice] = useState(false);
@@ -87,8 +96,10 @@ export function App() {
       store.datasetLoading ||
       bypassMobileNotice ||
       mobileGateTrackedRef.current
-    )
+    ) {
       return;
+    }
+
     if (typeof window !== "undefined" && window.innerWidth < 768) {
       mobileGateTrackedRef.current = true;
       trackEvent("mobile_gate_shown", {
@@ -111,7 +122,10 @@ export function App() {
   const effectiveActiveTab = clampTabForCohort(activeTab, cohortPolicy);
 
   const activeBackupPrimary = (() => {
-    if (!backupTargetPrimary) return null;
+    if (!backupTargetPrimary) {
+      return null;
+    }
+
     const valid =
       store.state.selectedKeys.some(
         (k) => backupPrimaryId("course", k) === backupTargetPrimary
@@ -119,6 +133,7 @@ export function App() {
       store.state.selectedMooc.some(
         (g) => backupPrimaryId("general", g) === backupTargetPrimary
       );
+
     return valid ? backupTargetPrimary : null;
   })();
 
@@ -130,14 +145,21 @@ export function App() {
     (primaryId: string) => {
       const next = activeBackupPrimary === primaryId ? null : primaryId;
       setBackupTargetPrimary(next);
+
       if (next) {
         trackFeatureUsed("backup_mode");
         const parsed = parseBackupPrimaryId(next);
         setActiveTab((tab) => {
           const current = clampTabForCohort(tab, cohortPolicy);
-          if (current !== "locked") return current;
-          if (parsed?.kind === "general" && cohortPolicy.allowOnline)
+
+          if (current !== "locked") {
+            return current;
+          }
+
+          if (parsed?.kind === "general" && cohortPolicy.allowOnline) {
             return "online";
+          }
+
           return cohortPolicy.allowRound2 ? "round2" : "round1";
         });
       }
@@ -148,17 +170,21 @@ export function App() {
   const handleCancelPickBackup = useCallback(() => {
     setBackupTargetPrimary(null);
   }, []);
+
   const handleOpenSetup = useCallback(() => {
     store.setImportError(null);
     setSetupOpen(true);
   }, [store.setImportError]);
+
   const handleSelectSlotFilter = useCallback(
     (slot: SlotFilter | null) => {
       setSlotFilter(slot);
+
       if (slot) {
         trackFeatureUsed("slot_filter", { source: "timetable" });
         setActiveTab((prev) => {
           const current = clampTabForCohort(prev, cohortPolicy);
+
           return current === "locked" || current === "online"
             ? cohortPolicy.allowRound2
               ? "round2"
@@ -169,15 +195,18 @@ export function App() {
     },
     [cohortPolicy]
   );
+
   const handleCatalogSlotFilterChange = useCallback(
     (slot: SlotFilter | null) => {
       setSlotFilter(slot);
+
       if (slot) {
         trackFeatureUsed("slot_filter", { source: "catalog" });
       }
     },
     []
   );
+
   const handleTabChange = useCallback(
     (nextTab: WorkflowTab) => {
       if (nextTab !== effectiveActiveTab) {
@@ -186,10 +215,12 @@ export function App() {
           to_tab: nextTab,
         });
       }
+
       setActiveTab(nextTab);
     },
     [effectiveActiveTab]
   );
+
   const handleSetCreditLimit = useCallback(
     (limit: number) => {
       trackFeatureUsed("credit_limit_change", { limit });
@@ -197,6 +228,7 @@ export function App() {
     },
     [store.setCreditLimit]
   );
+
   const handleSetIncludeOverflow = useCallback(
     (enabled: boolean) => {
       trackFeatureUsed("include_overflow", { enabled });
@@ -204,6 +236,7 @@ export function App() {
     },
     [store.setIncludeOverflow]
   );
+
   const handleSetPriorProgress = useCallback(
     (patch: PriorProgressPatch) => {
       trackFeatureUsed("prior_progress");
@@ -211,6 +244,7 @@ export function App() {
     },
     [store.setPriorProgress]
   );
+
   const handleSelectKey = useCallback(
     (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => {
       noteCourseSelection(offerKey, effectiveActiveTab);
@@ -218,6 +252,7 @@ export function App() {
     },
     [effectiveActiveTab, store.selectKey]
   );
+
   const handleAddKey = useCallback(
     (offerKey: string, allowCrossScope?: boolean) => {
       noteCourseSelection(offerKey, effectiveActiveTab);
@@ -225,6 +260,7 @@ export function App() {
     },
     [effectiveActiveTab, store.addKey]
   );
+
   const handleRemoveKey = useCallback(
     (offerKey: string) => {
       checkCourseQuickRevert("remove", { targetKey: offerKey });
@@ -232,6 +268,7 @@ export function App() {
     },
     [store.removeKey]
   );
+
   const handleAddMooc = useCallback(
     (gid: string) => {
       noteCourseSelection(gid, effectiveActiveTab);
@@ -239,6 +276,7 @@ export function App() {
     },
     [effectiveActiveTab, store.addMooc]
   );
+
   const handleRemoveMooc = useCallback(
     (gid: string) => {
       checkCourseQuickRevert("remove", { targetKey: gid });
@@ -246,6 +284,7 @@ export function App() {
     },
     [store.removeMooc]
   );
+
   const handleSelectAdminPartner = useCallback(
     (offerKey: string, rowId?: string | number) => {
       trackFeatureUsed("admin_partner_swap");
@@ -254,6 +293,7 @@ export function App() {
     },
     [effectiveActiveTab, store.selectAdminPartner]
   );
+
   const handleUiUndo = useCallback(() => {
     const quickRevert = checkCourseQuickRevert("undo");
     trackEvent("undo_triggered", { source: "ui", quick_revert: quickRevert });
@@ -275,6 +315,7 @@ export function App() {
       ) {
         return;
       }
+
       if (
         needsOnboarding ||
         setupOpen ||
@@ -283,14 +324,21 @@ export function App() {
       ) {
         return;
       }
+
       const el = document.activeElement as HTMLElement | null;
       const tag = (el?.tagName || "").toUpperCase();
+
       if (
         ["INPUT", "TEXTAREA", "SELECT"].includes(tag) ||
         el?.isContentEditable
-      )
+      ) {
         return;
-      if (store.state.history.length === 0) return;
+      }
+
+      if (store.state.history.length === 0) {
+        return;
+      }
+
       e.preventDefault();
       const quickRevert = checkCourseQuickRevert("undo");
       trackEvent("undo_triggered", {
@@ -299,7 +347,9 @@ export function App() {
       });
       store.undo();
     };
+
     window.addEventListener("keydown", onKeyDown);
+
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     drawer.kind,
@@ -446,10 +496,14 @@ export function App() {
                 open={setupOpen}
                 currentClass={store.state.currentClass}
                 hasSelectedCourses={(() => {
-                  if (store.state.selectedMooc.length > 0) return true;
+                  if (store.state.selectedMooc.length > 0) {
+                    return true;
+                  }
+
                   const presetSet = new Set(
                     keysForClass(store.dataset, store.state.currentClass)
                   );
+
                   return (
                     store.state.selectedKeys.some((k) => !presetSet.has(k)) ||
                     store.state.lockedKeys.length !== presetSet.size

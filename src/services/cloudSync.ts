@@ -1,11 +1,7 @@
 import type { UserState } from "@/domain/types";
 
-import {
-  SYNC_TOKEN_RE,
-  type SyncEnvelope,
-  SyncEnvelopeSchema,
-  type SyncStateSnapshot,
-} from "./syncSchema";
+import { SYNC_TOKEN_RE, SyncEnvelopeSchema } from "./syncSchema";
+import type { SyncEnvelope, SyncStateSnapshot } from "./syncSchema";
 
 const CLOUD_SYNC_STORAGE_KEY = "course-helper-cloud-sync-v1";
 const SYNC_HASH_DOMAIN = "jxufe-course-helper-sync-v1:";
@@ -30,16 +26,21 @@ export function generateSyncToken(): string {
   const bytes = new Uint8Array(18);
   crypto.getRandomValues(bytes);
   let binary = "";
-  for (const b of bytes) binary += String.fromCharCode(b);
+
+  for (const b of bytes) {
+    binary += String.fromCodePoint(b);
+  }
+
   return btoa(binary)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
     .replace(/=+$/, "");
 }
 
 export async function hashSyncToken(token: string): Promise<string> {
   const bytes = new TextEncoder().encode(`${SYNC_HASH_DOMAIN}${token}`);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
+
   return Array.from(new Uint8Array(digest), (b) =>
     b.toString(16).padStart(2, "0")
   ).join("");
@@ -47,15 +48,27 @@ export async function hashSyncToken(token: string): Promise<string> {
 
 export function extractSyncTokenFromHash(hash: string): string | null {
   const match = hash.match(/^#sync=([^&]+)/);
-  if (!match) return null;
+
+  if (!match) {
+    return null;
+  }
+
   const candidate = match[1];
+
   return SYNC_TOKEN_RE.test(candidate) ? candidate : null;
 }
 
 export function consumeSyncTokenFromLocationHash(): string | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined") {
+    return null;
+  }
+
   const token = extractSyncTokenFromHash(window.location.hash);
-  if (!token) return null;
+
+  if (!token) {
+    return null;
+  }
+
   try {
     window.history.replaceState(
       null,
@@ -65,6 +78,7 @@ export function consumeSyncTokenFromLocationHash(): string | null {
   } catch {
     // Ignore history restrictions
   }
+
   return token;
 }
 
@@ -82,11 +96,13 @@ export function buildSyncEnvelope(
   updatedAt: number
 ): SyncEnvelope {
   const backups: SyncStateSnapshot["backups"] = {};
+
   for (const [k, list] of Object.entries(state.backups)) {
     if (list.length > 0) {
       backups[k] = list.map((b) => ({ kind: b.kind, key: b.key }));
     }
   }
+
   return {
     version: 1,
     updatedAt: Math.max(1, Math.floor(updatedAt)),
@@ -138,18 +154,29 @@ export function hasMeaningfulSyncData(
 }
 
 export function readStoredSyncMeta(): StoredSyncMeta | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined") {
+    return null;
+  }
+
   try {
     const raw = window.localStorage.getItem(CLOUD_SYNC_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<StoredSyncMeta>;
-    if (typeof parsed.token !== "string" || !SYNC_TOKEN_RE.test(parsed.token))
+
+    if (!raw) {
       return null;
+    }
+
+    const parsed = JSON.parse(raw) as Partial<StoredSyncMeta>;
+
+    if (typeof parsed.token !== "string" || !SYNC_TOKEN_RE.test(parsed.token)) {
+      return null;
+    }
+
     const lastSyncedAt =
       typeof parsed.lastSyncedAt === "number" &&
       Number.isFinite(parsed.lastSyncedAt)
         ? parsed.lastSyncedAt
         : null;
+
     return { token: parsed.token, lastSyncedAt };
   } catch {
     return null;
@@ -157,7 +184,10 @@ export function readStoredSyncMeta(): StoredSyncMeta | null {
 }
 
 export function writeStoredSyncMeta(meta: StoredSyncMeta): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined") {
+    return;
+  }
+
   try {
     window.localStorage.setItem(CLOUD_SYNC_STORAGE_KEY, JSON.stringify(meta));
   } catch {
@@ -169,21 +199,24 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
+
       return true;
     }
   } catch {
     // Fall through to textarea copy
   }
+
   try {
     const area = document.createElement("textarea");
     area.value = text;
     area.setAttribute("readonly", "");
     area.style.position = "fixed";
     area.style.opacity = "0";
-    document.body.appendChild(area);
+    document.body.append(area);
     area.select();
     const ok = document.execCommand("copy");
-    document.body.removeChild(area);
+    area.remove();
+
     return ok;
   } catch {
     return false;
@@ -207,8 +240,10 @@ export type PushResult =
 
 function parseRetryAfterMs(header: string | null): number {
   const sec = Number(header);
+
   const clamped =
     Number.isFinite(sec) && sec > 0 ? Math.max(5, Math.min(120, sec)) : 30;
+
   return clamped * 1000;
 }
 
@@ -218,14 +253,26 @@ export async function fetchRemoteRecord(keyHash: string): Promise<PullResult> {
       method: "GET",
       cache: "no-store",
     });
-    if (res.status === 404) return { kind: "not_found" };
-    if (res.status === 429)
+
+    if (res.status === 404) {
+      return { kind: "not_found" };
+    }
+
+    if (res.status === 429) {
       return { kind: "error", message: "请求过于频繁，稍后重试" };
-    if (!res.ok)
+    }
+
+    if (!res.ok) {
       return { kind: "error", message: `云端读取失败 (${res.status})` };
+    }
+
     const body = (await res.json()) as { ok?: boolean; record?: unknown };
     const parsed = SyncEnvelopeSchema.safeParse(body.record);
-    if (!parsed.success) return { kind: "error", message: "云端数据格式异常" };
+
+    if (!parsed.success) {
+      return { kind: "error", message: "云端数据格式异常" };
+    }
+
     return { kind: "ok", record: parsed.data };
   } catch {
     return { kind: "error", message: "网络连接失败" };
@@ -242,9 +289,11 @@ export async function putRemoteRecord(
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
     };
+
     if (expectedUpdatedAt !== null) {
       headers["X-Expected-Updated-At"] = String(expectedUpdatedAt);
     }
+
     const res = await fetch(`/api/sync/${keyHash}`, {
       method: "PUT",
       headers,
@@ -252,14 +301,18 @@ export async function putRemoteRecord(
       cache: "no-store",
       keepalive,
     });
+
     if (res.status === 409) {
       const body = (await res.json()) as { record?: unknown };
       const parsed = SyncEnvelopeSchema.safeParse(body.record);
+
       if (parsed.success) {
         return { kind: "conflict", record: parsed.data };
       }
+
       return { kind: "error", message: "云端同步冲突" };
     }
+
     if (res.status === 429) {
       return {
         kind: "rate_limited",
@@ -267,11 +320,16 @@ export async function putRemoteRecord(
         message: "同步过于频繁，稍后自动重试",
       };
     }
-    if (!res.ok)
+
+    if (!res.ok) {
       return { kind: "error", message: `云端写入失败 (${res.status})` };
+    }
+
     let serverUpdatedAt = envelope.updatedAt;
+
     try {
       const body = (await res.json()) as { updatedAt?: unknown };
+
       if (
         typeof body.updatedAt === "number" &&
         Number.isFinite(body.updatedAt)
@@ -281,6 +339,7 @@ export async function putRemoteRecord(
     } catch {
       // Keep local envelope timestamp if response body is empty
     }
+
     return { kind: "ok", updatedAt: serverUpdatedAt };
   } catch {
     return { kind: "error", message: "网络连接失败" };

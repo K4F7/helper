@@ -1,6 +1,6 @@
 import * as z from "zod/mini";
 
-export const FEEDBACK_MAX_BYTES = 8_192;
+export const FEEDBACK_MAX_BYTES = 8192;
 export const FEEDBACK_TTL_SECONDS = 60 * 60 * 24 * 400; // 400 days (~2+ semesters)
 
 export const FEEDBACK_CATEGORY_VALUES = [
@@ -12,6 +12,7 @@ export const FEEDBACK_CATEGORY_VALUES = [
 ] as const;
 
 export const FeedbackCategorySchema = z.enum(FEEDBACK_CATEGORY_VALUES);
+
 export type FeedbackCategory = z.infer<typeof FeedbackCategorySchema>;
 
 export interface FeedbackCategoryOption {
@@ -79,6 +80,7 @@ export const FeedbackSubmissionSchema = z.object({
 });
 
 export type FeedbackContext = z.infer<typeof FeedbackContextSchema>;
+
 export type FeedbackSubmission = z.infer<typeof FeedbackSubmissionSchema>;
 
 export interface StoredFeedbackRecord {

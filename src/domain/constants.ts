@@ -8,6 +8,7 @@ export const MAX_BACKUPS_PER_COURSE = 3;
 
 export const MAX_PRIOR_CREDITS = 30;
 export const MAX_MODULE_CREDITS = 60;
+
 export const FIXED_ELECTIVE_MODULE_TARGET_CREDIT =
   SEMESTER_CONFIG.fixedElectiveModuleTargetCredit;
 
@@ -15,8 +16,10 @@ export const EXTERNAL_ONLINE_CREDIT_LIMIT =
   SEMESTER_CONFIG.externalOnlineCreditLimit;
 
 export const SCHOOL_MOOC_CREDIT_LIMIT = SEMESTER_CONFIG.schoolMoocCreditLimit;
+
 export const SCHOOL_MOOC_POSTGRAD_CREDIT_LIMIT =
   SEMESTER_CONFIG.schoolMoocPostgradCreditLimit;
+
 export const SCHOOL_MOOC_OFFLINE_EXAM_CREDIT =
   SEMESTER_CONFIG.schoolMoocOfflineExamCredit;
 

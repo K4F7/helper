@@ -16,6 +16,7 @@ export default {
   ): Promise<Response> {
     try {
       const url = new URL(request.url);
+
       if (matchDatasetKey(url.pathname)) {
         return await handleDatasetRequest(
           request,
@@ -23,9 +24,11 @@ export default {
           env.ASSETS
         );
       }
+
       if (isPosthogProxyPath(url.pathname)) {
         return await handlePosthogProxy(request);
       }
+
       if (url.pathname === FEEDBACK_PATH) {
         return await handleFeedbackRequest(
           request,
@@ -37,6 +40,7 @@ export default {
           }
         );
       }
+
       return await handleSyncRequest(request, env.SYNC_KV, {
         readByIp: env.SYNC_READ_LIMITER,
         writeByKey: env.SYNC_WRITE_KEY_LIMITER,
@@ -50,6 +54,7 @@ export default {
           message: error instanceof Error ? error.message : String(error),
         })
       );
+
       return jsonResponse({ ok: false, error: "internal_error" }, 500);
     }
   },

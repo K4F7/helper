@@ -34,6 +34,7 @@ export type CreditLedgerBucket =
 const ELECTIVE_BLOCK_SET = new Set(
   ELECTIVE_DIMENSION_OPTIONS.map((d) => d.block)
 );
+
 const GENERAL_MODULE_SET = new Set(GENERAL_MODULE_OPTIONS.map((m) => m.block));
 
 /**
@@ -56,6 +57,7 @@ export function resolveOfferingCreditBucket(
   ) {
     return { kind: "cross_major_minor" };
   }
+
   if (
     isFreshmanNationalSecurityCode(offering.code) ||
     offering.rows.some(isPeRow) ||
@@ -66,6 +68,7 @@ export function resolveOfferingCreditBucket(
 
   const resolvedUnlocked =
     unlockedIds ?? unlockedAdminCourseIds(dataset, state);
+
   const inOwnClassScope = offerAllowedForActiveClass(
     dataset,
     offering,
@@ -73,14 +76,17 @@ export function resolveOfferingCreditBucket(
     EMPTY_FILTERS,
     resolvedUnlocked
   );
+
   const isOverflow = offering.rows.some((r) =>
     rowMatchesMajorOverflow(dataset, r, state, resolvedUnlocked)
   );
 
   let effectiveBlock = offering.rows[0]?.displayBlock || offering.block;
+
   if (!inOwnClassScope && isOverflow) {
     const siblings =
       getOffersByCourseIdMap(dataset).get(courseIdentity(offering)) ?? [];
+
     const ownClassSibling = siblings.find((cand) =>
       offerAllowedForActiveClass(
         dataset,
@@ -90,6 +96,7 @@ export function resolveOfferingCreditBucket(
         resolvedUnlocked
       )
     );
+
     if (ownClassSibling) {
       if (
         ownClassSibling.rows.some(isPeRow) ||
@@ -97,6 +104,7 @@ export function resolveOfferingCreditBucket(
       ) {
         return { kind: "required_pe" };
       }
+
       effectiveBlock =
         ownClassSibling.rows[0]?.displayBlock || ownClassSibling.block;
     }
@@ -110,6 +118,7 @@ export function resolveOfferingCreditBucket(
     if (!inOwnClassScope && !isOverflow) {
       return { kind: "cross_major_minor" };
     }
+
     return {
       kind: "dimension",
       block: effectiveBlock,
@@ -141,8 +150,15 @@ export function offeringDimensionLabel(
     offering,
     unlockedIds
   );
-  if (bucket.kind === "dimension") return bucket.short;
-  if (bucket.kind === "open_general") return "公共任选";
+
+  if (bucket.kind === "dimension") {
+    return bucket.short;
+  }
+
+  if (bucket.kind === "open_general") {
+    return "公共任选";
+  }
+
   return "";
 }
 
@@ -190,15 +206,21 @@ export function computeCreditDimensionLedger(
   let crossMajorOrMinorCredits = 0;
 
   const seen = new Set<string>();
+
   for (const o of off) {
     const code = (o.code || "").trim();
     const name = (o.name || "").trim();
     const key = code || name ? `${code}|${name}` : o.offerKey;
-    if (seen.has(key)) continue;
+
+    if (seen.has(key)) {
+      continue;
+    }
+
     seen.add(key);
 
     const credit = Number(o.credit) || 0;
     const bucket = resolveOfferingCreditBucket(dataset, state, o, unlockedIds);
+
     if (bucket.kind === "dimension") {
       currentByBlock.set(
         bucket.block,
@@ -217,10 +239,15 @@ export function computeCreditDimensionLedger(
     const code = (g.code || "").trim();
     const name = (g.name || "").trim();
     const key = code || name ? `${code}|${name}` : `mooc|${g.gid}`;
-    if (seen.has(key)) continue;
+
+    if (seen.has(key)) {
+      continue;
+    }
+
     seen.add(key);
 
     const credit = Number(g.credit) || 0;
+
     if (GENERAL_MODULE_SET.has(g.block)) {
       currentByBlock.set(g.block, (currentByBlock.get(g.block) || 0) + credit);
     } else {
@@ -233,28 +260,33 @@ export function computeCreditDimensionLedger(
 
   const rows: CreditDimensionRow[] = ELECTIVE_DIMENSION_OPTIONS.map((opt) => {
     const rawPrior = state.priorModuleCredits[opt.block];
+
     const prior =
       typeof rawPrior === "number" && Number.isFinite(rawPrior) && rawPrior > 0
         ? rawPrior
         : 0;
+
     const current = currentByBlock.get(opt.block) || 0;
     const earned = prior + current;
     electiveCurrentTotal += current;
 
     const presetRequired = plan?.targets[opt.block] ?? opt.fixedTarget ?? null;
     const rawCustom = state.req[opt.block];
+
     const customRequired =
       typeof rawCustom === "number" &&
       Number.isFinite(rawCustom) &&
       rawCustom > 0
         ? rawCustom
         : null;
+
     const required = customRequired ?? presetRequired;
 
     const toggleable = Boolean(opt.toggleable || opt.fixedTarget !== undefined);
     const manualDone = toggleable && state.completedModules.includes(opt.block);
     const autoSatisfied = required !== null && earned + 1e-6 >= required;
     const satisfied = manualDone || autoSatisfied;
+
     const remaining =
       required === null
         ? null

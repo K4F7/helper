@@ -27,7 +27,11 @@ function commonPrefixLength(a: string, b: string): number {
   const s2 = b.trim();
   const len = Math.min(s1.length, s2.length);
   let i = 0;
-  while (i < len && s1[i] === s2[i]) i += 1;
+
+  while (i < len && s1[i] === s2[i]) {
+    i += 1;
+  }
+
   return i;
 }
 
@@ -39,6 +43,7 @@ function offerClassTokens(offer: CourseOffering): string[] {
   const raw = offer.rows
     .map((r) => r.adminClass || r.classText || "")
     .join(",");
+
   return raw
     .split(/[,，;；、\s]+/)
     .map((s) => s.trim())
@@ -78,14 +83,27 @@ export function findPairedAdminCourse(
     .filter((o): o is CourseOffering => Boolean(o));
 
   const partnerPreset = presets.find((p) => {
-    if (courseIdentity(p) === baseId) return false;
-    if (isPracticeCourseName(p.name) === baseIsPractice) return false;
+    if (courseIdentity(p) === baseId) {
+      return false;
+    }
+
+    if (isPracticeCourseName(p.name) === baseIsPractice) {
+      return false;
+    }
+
     const pfxLen = commonPrefixLength(basePreset.name, p.name);
     const minPfx = /^[A-Za-z0-9]/.test(basePreset.name.trim()) ? 2 : 3;
-    if (pfxLen < minPfx) return false;
-    if (basePreset.teacher && p.teacher && p.teacher !== basePreset.teacher)
+
+    if (pfxLen < minPfx) {
       return false;
+    }
+
+    if (basePreset.teacher && p.teacher && p.teacher !== basePreset.teacher) {
+      return false;
+    }
+
     const pTokens = offerClassTokens(p);
+
     if (
       baseTokens.size > 0 &&
       pTokens.length > 0 &&
@@ -93,16 +111,22 @@ export function findPairedAdminCourse(
     ) {
       return false;
     }
+
     return true;
   });
 
-  if (!partnerPreset) return null;
+  if (!partnerPreset) {
+    return null;
+  }
 
   const partnerId = courseIdentity(partnerPreset);
+
   const partnerCurrentKey = state.selectedKeys.find((k) => {
     const o = dataset.offerMap.get(k);
+
     return Boolean(o && courseIdentity(o) === partnerId);
   });
+
   const partnerCurrentOffering = partnerCurrentKey
     ? (dataset.offerMap.get(partnerCurrentKey) ?? null)
     : null;
@@ -134,7 +158,10 @@ export function findMatchingPartnerOffering(
 ): CourseOffering | null {
   const partnerId = courseIdentity(partnerPreset);
   const candidates = getOffersByCourseIdMap(dataset).get(partnerId) ?? [];
-  if (!candidates.length) return null;
+
+  if (!candidates.length) {
+    return null;
+  }
 
   const chosenCode = offerClassCode(chosenOffer);
   const chosenTokens = new Set(offerClassTokens(chosenOffer));
@@ -150,17 +177,25 @@ export function findMatchingPartnerOffering(
     const candTeacher = (cand.teacher || "").trim();
 
     const sameClassToken =
-      chosenTokens.size > 0 &&
-      candTokens.length > 0 &&
-      candTokens.some((t) => chosenTokens.has(t));
+      chosenTokens.size > 0 && candTokens.some((t) => chosenTokens.has(t));
+
     const sameCode = Boolean(chosenCode && candCode && chosenCode === candCode);
+
     const sameTeacher = Boolean(
       chosenTeacher && candTeacher && chosenTeacher === candTeacher
     );
 
-    if (sameClassToken) score += 100;
-    if (sameCode) score += 60;
-    if (sameTeacher) score += 25;
+    if (sameClassToken) {
+      score += 100;
+    }
+
+    if (sameCode) {
+      score += 60;
+    }
+
+    if (sameTeacher) {
+      score += 25;
+    }
 
     if (score > bestScore) {
       bestScore = score;
@@ -190,33 +225,47 @@ export function findMatchingPairedOffering(
   let bestScore = 0;
 
   for (const cand of dataset.offerings) {
-    if (courseIdentity(cand) === chosenId) continue;
-    if (cand.rows.every((r) => isMinorTextRow(r))) continue;
-    if (isPracticeCourseName(cand.name) === chosenIsPractice) continue;
+    if (courseIdentity(cand) === chosenId) {
+      continue;
+    }
+
+    if (cand.rows.every((r) => isMinorTextRow(r))) {
+      continue;
+    }
+
+    if (isPracticeCourseName(cand.name) === chosenIsPractice) {
+      continue;
+    }
 
     const pfxLen = commonPrefixLength(chosenOffer.name, cand.name);
-    if (pfxLen < minPfx) continue;
+
+    if (pfxLen < minPfx) {
+      continue;
+    }
 
     const candTokens = offerClassTokens(cand);
     const candCode = offerClassCode(cand);
     const candTeacher = (cand.teacher || "").trim();
 
     const sameClassToken =
-      chosenTokens.size > 0 &&
-      candTokens.length > 0 &&
-      candTokens.some((t) => chosenTokens.has(t));
+      chosenTokens.size > 0 && candTokens.some((t) => chosenTokens.has(t));
+
     const sameCode = Boolean(chosenCode && candCode && chosenCode === candCode);
+
     const sameTeacher = Boolean(
       chosenTeacher && candTeacher && chosenTeacher === candTeacher
     );
 
-    if (!sameClassToken && !(sameCode && sameTeacher)) continue;
+    if (!sameClassToken && !(sameCode && sameTeacher)) {
+      continue;
+    }
 
     const score =
       (sameClassToken ? 100 : 0) +
       (sameCode ? 60 : 0) +
       (sameTeacher ? 25 : 0) +
       pfxLen;
+
     if (score > bestScore) {
       bestScore = score;
       best = cand;
@@ -236,21 +285,29 @@ export function applySelectAdminPartner(
   rowId?: string | number
 ): UserState {
   const base = dataset.offerMap.get(partnerOfferKey);
-  if (!base) return state;
+
+  if (!base) {
+    return state;
+  }
+
   const id = courseIdentity(base);
 
   // 查找是否属于某门行政预选课及其配套行政预选课
   const presets = keysForClass(dataset, state.currentClass)
     .map((k) => dataset.offerMap.get(k))
     .filter((o): o is CourseOffering => Boolean(o));
+
   const basePreset = presets.find((p) => courseIdentity(p) === id) ?? null;
+
   const pairedInfo = basePreset
     ? findPairedAdminCourse(dataset, state, basePreset, base)
     : null;
+
   const autoPartner =
     pairedInfo?.matchedOffering ?? findMatchingPairedOffering(dataset, base);
 
   const unlockIds = new Set<string>([id]);
+
   if (autoPartner) {
     unlockIds.add(courseIdentity(autoPartner));
   }
@@ -259,6 +316,7 @@ export function applySelectAdminPartner(
     ...state,
     lockedKeys: state.lockedKeys.filter((k) => {
       const o = dataset.offerMap.get(k);
+
       return !o || !unlockIds.has(courseIdentity(o));
     }),
   };
@@ -301,12 +359,19 @@ function applyKeyWithPair(
   applyPartner: (s: UserState, partner: CourseOffering) => UserState
 ): UserState {
   const next = applyPrimary(state);
-  if (next === state) return state;
+
+  if (next === state) {
+    return state;
+  }
 
   const chosen = dataset.offerMap.get(offerKey);
-  if (!chosen) return next;
+
+  if (!chosen) {
+    return next;
+  }
 
   const partner = findMatchingPairedOffering(dataset, chosen);
+
   if (
     !partner ||
     next.selectedKeys.includes(partner.offerKey) ||
@@ -323,6 +388,7 @@ function applyKeyWithPair(
   }
 
   const pairedNext = applyPartner(next, partner);
+
   return {
     ...pairedNext,
     history: pushUndo(state),
@@ -381,6 +447,7 @@ function restoreSinglePreset(
   preset: CourseOffering
 ): UserState {
   const id = courseIdentity(preset);
+
   return {
     ...state,
     selectedKeys: uniq([
@@ -397,6 +464,7 @@ function restoreSinglePreset(
     lockedKeys: uniq([
       ...state.lockedKeys.filter((k) => {
         const o = dataset.offerMap.get(k);
+
         return !o || courseIdentity(o) !== id;
       }),
       preset.offerKey,
@@ -411,10 +479,14 @@ export function applyRestoreAdminPreset(
   presetOfferKey: string
 ): UserState {
   const base = dataset.offerMap.get(presetOfferKey);
-  if (!base) return state;
+
+  if (!base) {
+    return state;
+  }
 
   let next = restoreSinglePreset(dataset, state, base);
   const paired = findPairedAdminCourse(dataset, state, base, base);
+
   if (paired) {
     next = restoreSinglePreset(dataset, next, paired.partnerPreset);
   }

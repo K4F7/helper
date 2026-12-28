@@ -19,9 +19,11 @@ import {
 import {
   handleSyncRequest,
   SYNC_RATE_LIMIT_WINDOW_SECONDS,
-  type SyncKvStore,
-  type SyncRateLimiter,
-  type SyncRateLimiters,
+} from "../worker/syncHandler";
+import type {
+  SyncKvStore,
+  SyncRateLimiter,
+  SyncRateLimiters,
 } from "../worker/syncHandler";
 
 interface StoredEntry {
@@ -35,9 +37,11 @@ function createMockKv() {
   const store = new Map<string, StoredEntry>();
   let getCount = 0;
   let putCount = 0;
+
   const kv: SyncKvStore = {
     async get(key: string) {
       getCount += 1;
+
       return store.get(key)?.value ?? null;
     },
     async put(
@@ -49,6 +53,7 @@ function createMockKv() {
       store.set(key, { value, expirationTtl: options?.expirationTtl });
     },
   };
+
   return {
     store,
     kv,
@@ -58,10 +63,12 @@ function createMockKv() {
 
 function makeCounterLimiter(maxHits: number): SyncRateLimiter {
   const hits = new Map<string, number>();
+
   return {
     async limit({ key }) {
       const next = (hits.get(key) ?? 0) + 1;
       hits.set(key, next);
+
       return { success: next <= maxHits };
     },
   };
@@ -100,6 +107,7 @@ describe("cloud sync helpers and Worker KV API", () => {
   it("generates high-entropy base64url tokens, hashes deterministically, and parses URL hash safely", async () => {
     const token1 = generateSyncToken();
     const token2 = generateSyncToken();
+
     expect(SYNC_TOKEN_RE.test(token1)).toBe(true);
     expect(token1.length).toBe(24);
     expect(token1).not.toBe(token2);
@@ -107,6 +115,7 @@ describe("cloud sync helpers and Worker KV API", () => {
     const hashA = await hashSyncToken(token1);
     const hashB = await hashSyncToken(token1);
     const hashOther = await hashSyncToken(token2);
+
     expect(SYNC_HASH_RE.test(hashA)).toBe(true);
     expect(hashA).toBe(hashB);
     expect(hashA).not.toBe(hashOther);
@@ -121,7 +130,9 @@ describe("cloud sync helpers and Worker KV API", () => {
     expect(buildSyncUrl(`${SAME_ORIGIN}/`, token1)).toBe(
       `${SAME_ORIGIN}/#sync=${token1}`
     );
+
     const shareText = buildSyncShareText(`${SAME_ORIGIN}/`, token1);
+
     expect(shareText.endsWith(`\n${SAME_ORIGIN}/#sync=${token1}`)).toBe(true);
   });
 
@@ -138,6 +149,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(unknownRes.status).toBe(404);
 
     // 2. Invalid key hash -> 400
@@ -146,6 +158,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(badKeyRes.status).toBe(400);
 
     // 3. Disallowed method -> 405
@@ -154,6 +167,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(postRes.status).toBe(405);
     expect(postRes.headers.get("Allow")).toBe("GET, PUT");
 
@@ -163,6 +177,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(noOriginPut.status).toBe(403);
 
     const evilOriginPut = await handleSyncRequest(
@@ -177,6 +192,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(evilOriginPut.status).toBe(403);
 
     const crossSitePut = await handleSyncRequest(
@@ -188,6 +204,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(crossSitePut.status).toBe(403);
 
     const emptyFetchSitePut = await handleSyncRequest(
@@ -199,6 +216,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(emptyFetchSitePut.status).toBe(403);
     expect(counts()).toEqual({ getCount: 0, putCount: 0 });
 
@@ -208,6 +226,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(missRes.status).toBe(404);
     expect(missRes.headers.get("Cache-Control")).toBe("no-store");
     expect(missRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
@@ -221,12 +240,15 @@ describe("cloud sync helpers and Worker KV API", () => {
       priorModuleCredits: { 专业方向选修课: 3 },
       req: { 专业方向选修课: 21, 学科开放选修课: 2 },
     };
+
     const envV1 = buildSyncEnvelope(state, false, 1_700_000_000_100);
+
     const put1 = await handleSyncRequest(
       putRequest(apiUrl, JSON.stringify(envV1)),
       kv,
       limiters
     );
+
     expect(put1.status).toBe(200);
     expect(store.get(`sync:v1:${keyHash}`)?.expirationTtl).toBe(
       SYNC_TTL_SECONDS
@@ -239,6 +261,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       false,
       1_700_000_000_150
     );
+
     const putNoop = await handleSyncRequest(
       putRequest(apiUrl, JSON.stringify(envSame), {
         "X-Expected-Updated-At": String(envV1.updatedAt),
@@ -246,12 +269,15 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(putNoop.status).toBe(200);
+
     const noopJson = (await putNoop.json()) as {
       ok: boolean;
       unchanged: boolean;
       updatedAt: number;
     };
+
     expect(noopJson).toEqual({
       ok: true,
       unchanged: true,
@@ -265,11 +291,14 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(get1.status).toBe(200);
+
     const get1Json = (await get1.json()) as {
       ok: boolean;
       record: typeof envV1;
     };
+
     expect(get1Json.ok).toBe(true);
     expect(get1Json.record).toEqual(envV1);
 
@@ -279,16 +308,20 @@ describe("cloud sync helpers and Worker KV API", () => {
       false,
       1_700_000_000_050
     );
+
     const putStale = await handleSyncRequest(
       putRequest(apiUrl, JSON.stringify(staleEnv)),
       kv,
       limiters
     );
+
     expect(putStale.status).toBe(409);
+
     const staleJson = (await putStale.json()) as {
       conflict: boolean;
       record: typeof envV1;
     };
+
     expect(staleJson.conflict).toBe(true);
     expect(staleJson.record.state.currentClass).toBe("软件工程257");
 
@@ -298,6 +331,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       false,
       1_700_000_000_180
     );
+
     const putStaleBase = await handleSyncRequest(
       putRequest(apiUrl, JSON.stringify(staleBaseEnv), {
         "X-Expected-Updated-At": "1700000000050",
@@ -305,6 +339,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(putStaleBase.status).toBe(409);
 
     // 11. PUT with matching X-Expected-Updated-At and newer updatedAt -> 200 overwrites cleanly
@@ -313,6 +348,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       true,
       1_700_000_000_200
     );
+
     const putNew = await handleSyncRequest(
       putRequest(apiUrl, JSON.stringify(newerEnv), {
         "X-Expected-Updated-At": String(envV1.updatedAt),
@@ -320,14 +356,18 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(putNew.status).toBe(200);
     expect(counts().putCount).toBe(2);
+
     const get2 = await handleSyncRequest(
       new Request(apiUrl, { method: "GET" }),
       kv,
       limiters
     );
+
     const get2Json = (await get2.json()) as { record: typeof newerEnv };
+
     expect(get2Json.record.includeOverflow).toBe(true);
     expect(get2Json.record.state.priorModuleCredits.专业方向选修课).toBe(6);
 
@@ -340,6 +380,7 @@ describe("cloud sync helpers and Worker KV API", () => {
         controller.close();
       },
     });
+
     const tooBigRes = await handleSyncRequest(
       new Request(apiUrl, {
         method: "PUT",
@@ -351,6 +392,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(tooBigRes.status).toBe(413);
 
     // 13. Invalid JSON and schema-violating payloads -> 400
@@ -359,6 +401,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(badJsonRes.status).toBe(400);
 
     const badSchemaRes = await handleSyncRequest(
@@ -374,6 +417,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       limiters
     );
+
     expect(badSchemaRes.status).toBe(400);
   });
 
@@ -386,6 +430,7 @@ describe("cloud sync helpers and Worker KV API", () => {
     const urlA = `${SAME_ORIGIN}/api/sync/${keyHashA}`;
     const urlB = `${SAME_ORIGIN}/api/sync/${keyHashB}`;
     const urlC = `${SAME_ORIGIN}/api/sync/${keyHashC}`;
+
     const env = buildSyncEnvelope(
       createDefaultState(),
       false,
@@ -398,7 +443,9 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       tightLimiters
     );
+
     expect(wA1.status).toBe(200);
+
     const countsAfterWA1 = counts();
 
     // Second write on same key A hits per-key limit (1) -> 429 without touching KV
@@ -407,6 +454,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       tightLimiters
     );
+
     expect(wA2.status).toBe(429);
     expect(wA2.headers.get("Retry-After")).toBe(
       String(SYNC_RATE_LIMIT_WINDOW_SECONDS)
@@ -419,6 +467,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       tightLimiters
     );
+
     expect(wB1.status).toBe(200);
 
     // Third distinct key from same attacker IP hits per-IP write ceiling -> 429
@@ -427,6 +476,7 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       tightLimiters
     );
+
     expect(wC1.status).toBe(429);
     expect(wC1.headers.get("Retry-After")).toBe(
       String(SYNC_RATE_LIMIT_WINDOW_SECONDS)
@@ -438,17 +488,21 @@ describe("cloud sync helpers and Worker KV API", () => {
       kv,
       tightLimiters
     );
+
     const r2 = await handleSyncRequest(
       new Request(urlA, { headers: { "CF-Connecting-IP": "9.9.9.9" } }),
       kv,
       tightLimiters
     );
+
     const countsBeforeR3 = counts();
+
     const r3 = await handleSyncRequest(
       new Request(urlA, { headers: { "CF-Connecting-IP": "9.9.9.9" } }),
       kv,
       tightLimiters
     );
+
     expect(r1.status).toBe(200);
     expect(r2.status).toBe(200);
     expect(r3.status).toBe(429);

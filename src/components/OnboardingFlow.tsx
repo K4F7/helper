@@ -50,6 +50,7 @@ export function OnboardingFlow({
   const [selectedMajor, setSelectedMajor] = useState("");
   const [query, setQuery] = useState("");
   const [prevDataset, setPrevDataset] = useState(dataset);
+
   if (dataset !== prevDataset) {
     setPrevDataset(dataset);
     setSelectedGrade("");
@@ -60,10 +61,15 @@ export function OnboardingFlow({
   // Extract all available grades sorted descending (26, 25, 24, 23...)
   const grades = useMemo(() => {
     const set = new Set<string>();
+
     for (const c of dataset.classes) {
       const { grade } = parseClassMeta(c.name);
-      if (grade) set.add(grade);
+
+      if (grade) {
+        set.add(grade);
+      }
     }
+
     return [...set].sort((a, b) => Number(b) - Number(a));
   }, [dataset.classes]);
 
@@ -71,11 +77,15 @@ export function OnboardingFlow({
 
   // Majors strictly within the selected grade
   const majorGroups = useMemo(() => {
-    const map = new Map<string, Array<{ name: string; count: number }>>();
+    const map = new Map<string, { name: string; count: number }[]>();
+
     for (const item of dataset.classes) {
       const meta = parseClassMeta(item.name);
-      if (effectiveGrade && meta.grade && meta.grade !== effectiveGrade)
+
+      if (effectiveGrade && meta.grade && meta.grade !== effectiveGrade) {
         continue;
+      }
+
       const major = meta.major || item.name;
       const list = map.get(major) ?? [];
       list.push(item);
@@ -93,11 +103,18 @@ export function OnboardingFlow({
   }, [dataset.classes, effectiveGrade]);
 
   const directClassMatches = useMemo(() => {
-    if (!query.trim()) return [];
+    if (!query.trim()) {
+      return [];
+    }
+
     return classHits(dataset, query)
       .filter((c) => {
-        if (!effectiveGrade) return true;
+        if (!effectiveGrade) {
+          return true;
+        }
+
         const { grade } = parseClassMeta(c.name);
+
         return !grade || grade === effectiveGrade;
       })
       .slice(0, 10);
@@ -105,6 +122,7 @@ export function OnboardingFlow({
 
   const filteredMajors = useMemo(() => {
     const q = query.trim().toLowerCase();
+
     return q
       ? majorGroups.filter((g) => g.major.toLowerCase().includes(q))
       : majorGroups;
@@ -116,8 +134,12 @@ export function OnboardingFlow({
   );
 
   const handleFile = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file) {
+      return;
+    }
+
     setBusyAction("file");
+
     try {
       const ok = await onImportFile(file);
       trackEvent("dataset_import_result", {
@@ -131,6 +153,7 @@ export function OnboardingFlow({
 
   const handleLoadRemote = async () => {
     setBusyAction("remote");
+
     try {
       const ok = await onLoadRemote();
       trackEvent("dataset_import_result", { source: "remote", success: ok });

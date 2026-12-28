@@ -7,10 +7,10 @@ import { parseClassMeta } from "@/domain/classMatch";
 import { fmtCredit } from "@/domain/format";
 import { primaryCampusForState } from "@/domain/selector";
 import type { IndexedDataset, UserState } from "@/domain/types";
-import {
-  FEEDBACK_CATEGORY_OPTIONS,
-  type FeedbackCategory,
-  type FeedbackSubmission,
+import { FEEDBACK_CATEGORY_OPTIONS } from "@/services/feedbackSchema";
+import type {
+  FeedbackCategory,
+  FeedbackSubmission,
 } from "@/services/feedbackSchema";
 import { getTelemetrySessionMeta, trackEvent } from "@/services/telemetry";
 
@@ -54,6 +54,7 @@ export function FeedbackPopover({
     () => parseClassMeta(state.currentClass),
     [state.currentClass]
   );
+
   const campus = useMemo(
     () => primaryCampusForState(dataset, state),
     [dataset, state]
@@ -65,9 +66,17 @@ export function FeedbackPopover({
 
   const contextSummary = useMemo(() => {
     const parts: string[] = [];
-    if (state.currentClass) parts.push(state.currentClass);
-    if (activeTab) parts.push(TAB_LABELS[activeTab]);
+
+    if (state.currentClass) {
+      parts.push(state.currentClass);
+    }
+
+    if (activeTab) {
+      parts.push(TAB_LABELS[activeTab]);
+    }
+
     parts.push(`${fmtCredit(totalCredits)}分`);
+
     return parts.join(" · ");
   }, [activeTab, state.currentClass, totalCredits]);
 
@@ -76,15 +85,21 @@ export function FeedbackPopover({
   const handleSubmit = async (e?: React.SyntheticEvent<HTMLFormElement>) => {
     e?.preventDefault();
     const trimmedMessage = message.trim();
-    if (trimmedMessage.length < 2 || submitting) return;
+
+    if (trimmedMessage.length < 2 || submitting) {
+      return;
+    }
 
     setSubmitting(true);
+
     try {
       const sessionMeta = getTelemetrySessionMeta();
+
       const viewport =
         typeof window !== "undefined"
           ? `${window.innerWidth}x${window.innerHeight}`
           : undefined;
+
       const touch =
         typeof navigator !== "undefined"
           ? navigator.maxTouchPoints > 0
@@ -132,10 +147,13 @@ export function FeedbackPopover({
 
       if (response.status === 429) {
         toast.error("提交太频繁，请稍后再试");
+
         return;
       }
+
       if (!response.ok) {
         toast.error("发送失败，请稍后重试或通过下方邮件反馈");
+
         return;
       }
 
@@ -185,6 +203,7 @@ export function FeedbackPopover({
           <div className="flex flex-wrap gap-1">
             {FEEDBACK_CATEGORY_OPTIONS.map((opt) => {
               const active = opt.value === category;
+
               return (
                 <button
                   key={opt.value}

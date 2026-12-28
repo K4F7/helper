@@ -5,15 +5,13 @@ import {
   loadInitialDataset,
   loadRemoteDataset,
   saveLocalDataset,
-  shouldRefreshRemoteDataset,
 } from "./datasetRepo";
-import {
-  type DatasetStorageError,
-  type ExcelParseError,
-  err,
-  ok,
-  type RemoteDatasetError,
-  type Result,
+import { err, ok } from "./errors";
+import type {
+  DatasetStorageError,
+  ExcelParseError,
+  RemoteDatasetError,
+  Result,
 } from "./errors";
 import { parseUploadedFile } from "./excelParser";
 
@@ -29,9 +27,14 @@ export async function runImportAndSaveFile(
   file: File
 ): Promise<Result<CourseDataset, ExcelParseError>> {
   const parsed = await parseUploadedFile(file);
-  if (!parsed.ok) return err(parsed.error);
+
+  if (!parsed.ok) {
+    return err(parsed.error);
+  }
+
   // Best-effort IndexedDB cache write; quota/private-mode errors must not block import
   await saveLocalDataset(parsed.data);
+
   return ok(parsed.data);
 }
 
@@ -42,11 +45,16 @@ export async function runLoadRemoteDataset(
   const loaded = await loadRemoteDataset(url, {
     revalidate: options?.revalidate,
   });
-  if (!loaded.ok) return err(loaded.error);
+
+  if (!loaded.ok) {
+    return err(loaded.error);
+  }
+
   if (!options?.skipSave) {
     // Best-effort IndexedDB cache write; quota/private-mode errors must not block load
     await saveLocalDataset(loaded.data);
   }
+
   return ok(loaded.data);
 }
 
@@ -56,7 +64,7 @@ export async function runSaveLocalDataset(
   await saveLocalDataset(dataset);
 }
 
-export { shouldRefreshRemoteDataset };
+export { shouldRefreshRemoteDataset } from "./datasetRepo";
 
 export function runClearLocalDataset(): Promise<
   Result<void, DatasetStorageError>

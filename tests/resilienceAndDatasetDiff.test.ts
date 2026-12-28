@@ -52,9 +52,10 @@ function makeDataset(
 describe("vite:preloadError auto-reload cooldown guard", () => {
   it("allows reload on first error or after cooldown, and blocks rapid reload loops", () => {
     const now = 100_000;
+
     expect(shouldAutoReloadForPreloadError(null, now)).toBe(true);
     expect(shouldAutoReloadForPreloadError("invalid", now)).toBe(true);
-    expect(shouldAutoReloadForPreloadError(String(now - 3_000), now)).toBe(
+    expect(shouldAutoReloadForPreloadError(String(now - 3000), now)).toBe(
       false
     );
     expect(
@@ -82,6 +83,7 @@ describe("AppErrorBoundary emergency localStorage rescue extractor", () => {
     });
 
     const text = extractEmergencySelectionText(zustandPayload);
+
     expect(text).toContain("班级：24会计1");
     expect(text).toContain("13055 · 002 · 李老师");
     expect(text).toContain("150099 · 中国传统文化");
@@ -156,6 +158,7 @@ describe("Course dataset diff analyzer for schedule revisions", () => {
     );
 
     const diff = diffCourseDatasets(prev, next);
+
     expect(diff.addedOfferings.map((o) => o.offerKey)).toEqual(["add"]);
     expect(diff.removedOfferings.map((o) => o.offerKey)).toEqual(["drop"]);
     expect(diff.modifiedOfferings).toHaveLength(1);
@@ -171,6 +174,7 @@ describe("Course dataset diff analyzer for schedule revisions", () => {
     );
 
     const formatted = formatDatasetDiffReport(diff);
+
     expect(formatted).toContain("[-] 停开/移除教学班 (1)");
     expect(formatted).toContain("[+] 新增教学班 (1)");
     expect(formatted).toContain("[~] 调课/变更教学班 (1)");

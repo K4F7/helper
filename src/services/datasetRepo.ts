@@ -1,13 +1,9 @@
 import { createEmptyDataset } from "@/domain/selector";
-import { type CourseDataset, CourseDatasetSchema } from "@/domain/types";
+import { CourseDatasetSchema } from "@/domain/types";
+import type { CourseDataset } from "@/domain/types";
 
-import {
-  type DatasetStorageError,
-  err,
-  ok,
-  type RemoteDatasetError,
-  type Result,
-} from "./errors";
+import { err, ok } from "./errors";
+import type { DatasetStorageError, RemoteDatasetError, Result } from "./errors";
 
 const DB_NAME = "course-helper-idb";
 const DB_VERSION = 1;
@@ -19,10 +15,12 @@ function openDb(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
+
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME);
       }
     };
+
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error("无法打开 IndexedDB"));
     req.onblocked = () => reject(new Error("IndexedDB 被其他标签页阻塞"));
@@ -31,6 +29,7 @@ function openDb(): Promise<IDBDatabase> {
 
 async function idbGet<T>(key: string): Promise<T | null> {
   const db = await openDb();
+
   try {
     return await new Promise<T | null>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readonly");
@@ -47,6 +46,7 @@ async function idbGet<T>(key: string): Promise<T | null> {
 
 async function idbSet<T>(key: string, value: T): Promise<void> {
   const db = await openDb();
+
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
@@ -62,6 +62,7 @@ async function idbSet<T>(key: string, value: T): Promise<void> {
 
 async function idbDelete(key: string): Promise<void> {
   const db = await openDb();
+
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
@@ -79,18 +80,23 @@ export async function loadLocalDataset(): Promise<
   Result<CourseDataset | null, DatasetStorageError>
 > {
   let raw: unknown;
+
   try {
     raw = await idbGet<unknown>(ACTIVE_KEY);
-  } catch (cause) {
+  } catch (error) {
     return err({
       kind: "DatasetStorageError",
       message: "读取本地 IndexedDB 课表失败",
-      cause,
+      cause: error,
     });
   }
-  if (!raw) return ok(null);
+
+  if (!raw) {
+    return ok(null);
+  }
 
   const parsed = CourseDatasetSchema.safeParse(raw);
+
   if (!parsed.success) {
     return err({
       kind: "DatasetStorageError",
@@ -98,6 +104,7 @@ export async function loadLocalDataset(): Promise<
       cause: parsed.error,
     });
   }
+
   return ok(parsed.data);
 }
 
@@ -106,12 +113,13 @@ export async function saveLocalDataset(
 ): Promise<Result<void, DatasetStorageError>> {
   try {
     await idbSet(ACTIVE_KEY, dataset);
+
     return ok(undefined);
-  } catch (cause) {
+  } catch (error) {
     return err({
       kind: "DatasetStorageError",
       message: "保存课表到本地 IndexedDB 失败",
-      cause,
+      cause: error,
     });
   }
 }
@@ -121,12 +129,13 @@ export async function clearLocalDataset(): Promise<
 > {
   try {
     await idbDelete(ACTIVE_KEY);
+
     return ok(undefined);
-  } catch (cause) {
+  } catch (error) {
     return err({
       kind: "DatasetStorageError",
       message: "清除本地课表缓存失败",
-      cause,
+      cause: error,
     });
   }
 }
@@ -135,15 +144,24 @@ export function shouldRefreshRemoteDataset(
   local: CourseDataset,
   remote: CourseDataset
 ): boolean {
-  if (local.meta?.source !== "remote-json") return false;
-  if (local.schedule.length === 0 || remote.schedule.length === 0) return false;
+  if (local.meta?.source !== "remote-json") {
+    return false;
+  }
+
+  if (local.schedule.length === 0 || remote.schedule.length === 0) {
+    return false;
+  }
 
   const localHasExam = local.schedule.some((r) => Boolean(r.exam?.trim()));
   const remoteHasExam = remote.schedule.some((r) => Boolean(r.exam?.trim()));
-  if (!localHasExam && remoteHasExam) return true;
+
+  if (!localHasExam && remoteHasExam) {
+    return true;
+  }
 
   const localTime = Date.parse(local.meta.updatedAt || "");
   const remoteTime = Date.parse(remote.meta?.updatedAt || "");
+
   if (
     Number.isFinite(remoteTime) &&
     (!Number.isFinite(localTime) || remoteTime > localTime)
@@ -160,18 +178,20 @@ export async function loadRemoteDataset(
 ): Promise<Result<CourseDataset, RemoteDatasetError>> {
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), 15_000);
+
   try {
     let response: Response;
+
     try {
       response = await fetch(url, {
         signal: ctrl.signal,
         ...(options?.revalidate ? { cache: "no-cache" as RequestCache } : {}),
       });
-    } catch (cause) {
+    } catch (error) {
       return err({
         kind: "RemoteDatasetError",
         message: `拉取云端课表失败：${url}`,
-        cause,
+        cause: error,
       });
     }
 
@@ -186,6 +206,7 @@ export async function loadRemoteDataset(
     const contentType = (
       response.headers.get("content-type") || ""
     ).toLowerCase();
+
     if (contentType.includes("text/html")) {
       return err({
         kind: "RemoteDatasetError",
@@ -195,17 +216,19 @@ export async function loadRemoteDataset(
     }
 
     let raw: unknown;
+
     try {
       raw = (await response.json()) as unknown;
-    } catch (cause) {
+    } catch (error) {
       return err({
         kind: "RemoteDatasetError",
         message: "云端课表 JSON 解析失败",
-        cause,
+        cause: error,
       });
     }
 
     const parsed = CourseDatasetSchema.safeParse(raw);
+
     if (!parsed.success) {
       return err({
         kind: "RemoteDatasetError",
@@ -215,6 +238,7 @@ export async function loadRemoteDataset(
     }
 
     const decoded = parsed.data;
+
     return ok({
       ...decoded,
       meta: {
@@ -233,6 +257,7 @@ export async function loadInitialDataset(
   remoteUrl?: string
 ): Promise<CourseDataset> {
   const local = await loadLocalDataset();
+
   if (
     local.ok &&
     local.data &&
@@ -243,7 +268,10 @@ export async function loadInitialDataset(
 
   if (remoteUrl) {
     const remote = await loadRemoteDataset(remoteUrl);
-    if (remote.ok) return remote.data;
+
+    if (remote.ok) {
+      return remote.data;
+    }
   }
 
   return createEmptyDataset();

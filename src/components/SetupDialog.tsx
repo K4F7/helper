@@ -71,8 +71,10 @@ export function SetupDialog({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [prevOpen, setPrevOpen] = useState(open);
+
   if (open !== prevOpen) {
     setPrevOpen(open);
+
     if (open) {
       setTab(initialTab);
       setSelectedGrade(parseClassMeta(currentClass).grade);
@@ -86,26 +88,36 @@ export function SetupDialog({
 
   const grades = useMemo(() => {
     const set = new Set<string>();
+
     for (const c of dataset.classes) {
       const { grade } = parseClassMeta(c.name);
-      if (grade) set.add(grade);
+
+      if (grade) {
+        set.add(grade);
+      }
     }
+
     return [...set].sort((a, b) => Number(b) - Number(a));
   }, [dataset.classes]);
 
   const effectiveGrade = selectedGrade || grades[0] || "";
 
   const majorGroups = useMemo(() => {
-    const map = new Map<string, Array<{ name: string; count: number }>>();
+    const map = new Map<string, { name: string; count: number }[]>();
+
     for (const item of dataset.classes) {
       const meta = parseClassMeta(item.name);
-      if (effectiveGrade && meta.grade && meta.grade !== effectiveGrade)
+
+      if (effectiveGrade && meta.grade && meta.grade !== effectiveGrade) {
         continue;
+      }
+
       const major = meta.major || item.name;
       const list = map.get(major) ?? [];
       list.push(item);
       map.set(major, list);
     }
+
     return [...map.entries()]
       .map(([major, classes]) => ({
         major,
@@ -117,11 +129,18 @@ export function SetupDialog({
   }, [dataset.classes, effectiveGrade]);
 
   const directHits = useMemo(() => {
-    if (!query.trim()) return [];
+    if (!query.trim()) {
+      return [];
+    }
+
     return classHits(dataset, query)
       .filter((c) => {
-        if (!effectiveGrade) return true;
+        if (!effectiveGrade) {
+          return true;
+        }
+
         const { grade } = parseClassMeta(c.name);
+
         return !grade || grade === effectiveGrade;
       })
       .slice(0, 10);
@@ -129,6 +148,7 @@ export function SetupDialog({
 
   const filteredMajors = useMemo(() => {
     const q = query.trim().toLowerCase();
+
     return q
       ? majorGroups.filter((g) => g.major.toLowerCase().includes(q))
       : majorGroups;
@@ -140,18 +160,27 @@ export function SetupDialog({
   const handlePickClass = (name: string) => {
     if (hasSelectedCourses && currentClass && name !== currentClass) {
       setPendingClass(name);
+
       return;
     }
+
     onSelectClass(name, false);
     onClose();
   };
 
   const handleFile = async (file: File | undefined) => {
-    if (!file) return;
+    if (!file) {
+      return;
+    }
+
     setBusyAction("file");
+
     try {
       const ok = await onImportFile(file);
-      if (ok) setTab("class");
+
+      if (ok) {
+        setTab("class");
+      }
     } finally {
       setBusyAction(null);
     }
@@ -159,9 +188,13 @@ export function SetupDialog({
 
   const handleLoadRemote = async () => {
     setBusyAction("remote");
+
     try {
       const ok = await onLoadRemote();
-      if (ok) onClose();
+
+      if (ok) {
+        onClose();
+      }
     } finally {
       setBusyAction(null);
     }
@@ -171,7 +204,9 @@ export function SetupDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) onClose();
+        if (!next) {
+          onClose();
+        }
       }}
       title="年级 · 专业 · 课表"
       className="w-[min(560px,calc(100vw-24px))]"
@@ -318,9 +353,11 @@ export function SetupDialog({
                       key={group.major}
                       type="button"
                       onClick={() => {
-                        if (group.classes.length === 1)
+                        if (group.classes.length === 1) {
                           handlePickClass(group.classes[0].name);
-                        else setSelectedMajor(group.major);
+                        } else {
+                          setSelectedMajor(group.major);
+                        }
                       }}
                       className="border-line bg-surface hover:border-brand hover:bg-subtle flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs"
                     >

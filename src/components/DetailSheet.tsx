@@ -34,19 +34,26 @@ export function DetailSheet({
   onClose,
   onRemoveSelectedRow,
 }: DetailSheetProps) {
-  if (drawer.kind === "closed") return null;
+  if (drawer.kind === "closed") {
+    return null;
+  }
 
   const row = findScheduleRowById(dataset, drawer.rowId);
-  if (!row) return null;
+
+  if (!row) {
+    return null;
+  }
 
   const isSelected = state.selectedKeys.includes(row.offerKey);
   const isLocked = state.lockedKeys.includes(row.offerKey);
   const opt = rowOptionLabel(row);
+
   const exam = examLabel({
     exam: row.exam || "",
     category: row.category,
     online: isOnlineRows([row]),
   });
+
   const codeStr = formatCourseCode(
     row.code,
     String(row.classCode || "").trim()

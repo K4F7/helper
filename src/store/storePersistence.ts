@@ -20,7 +20,10 @@ export const LEGACY_PRIOR_PROGRESS_KEY = `${STORAGE_KEY}:prior-progress`;
 export const STORE_VERSION = 2;
 
 export function clearLegacyStorageKeys() {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined") {
+    return;
+  }
+
   try {
     window.localStorage.removeItem(LEGACY_CAP26_KEY);
     window.localStorage.removeItem(LEGACY_STRICT_SCOPE_KEY);
@@ -32,22 +35,39 @@ export function clearLegacyStorageKeys() {
 
 export function clampCredits(value: unknown, max: number): number {
   const num = typeof value === "number" ? value : Number(value);
+
   return Number.isFinite(num) ? Math.max(0, Math.min(max, num)) : 0;
 }
 
 export function parseCreditRecord(v: unknown): Record<string, number> {
-  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) {
+    return {};
+  }
+
   const out: Record<string, number> = {};
   let count = 0;
+
   for (const [key, rawVal] of Object.entries(v as Record<string, unknown>)) {
     const trimmed = key.trim();
-    if (!trimmed || trimmed.length > 64) continue;
+
+    if (!trimmed || trimmed.length > 64) {
+      continue;
+    }
+
     const clamped = clampCredits(rawVal, MAX_MODULE_CREDITS);
-    if (clamped <= 0) continue;
+
+    if (clamped <= 0) {
+      continue;
+    }
+
     out[trimmed] = clamped;
     count += 1;
-    if (count >= 32) break;
+
+    if (count >= 32) {
+      break;
+    }
   }
+
   return out;
 }
 
@@ -56,25 +76,34 @@ export function applyCreditRecordPatch(
   patch: Readonly<Record<string, number | null>>
 ): Record<string, number> {
   const removedKeys = new Set<string>();
-  const additions: Array<[string, number]> = [];
+  const additions: [string, number][] = [];
+
   for (const [key, val] of Object.entries(patch)) {
     const trimmed = key.trim();
-    if (!trimmed) continue;
+
+    if (!trimmed) {
+      continue;
+    }
+
     if (val === null || !Number.isFinite(val) || val <= 0) {
       removedKeys.add(trimmed);
     } else {
       additions.push([trimmed, clampCredits(val, MAX_MODULE_CREDITS)]);
     }
   }
+
   const next: Record<string, number> = {};
+
   for (const [key, val] of Object.entries(prev)) {
     if (!removedKeys.has(key)) {
       next[key] = val;
     }
   }
+
   for (const [key, val] of additions) {
     next[key] = val;
   }
+
   return next;
 }
 
@@ -85,11 +114,19 @@ export function strArr(v: unknown): string[] {
 }
 
 function parseBackups(v: unknown): Record<string, BackupTarget[]> {
-  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) {
+    return {};
+  }
+
   const out: Record<string, BackupTarget[]> = {};
+
   for (const [k, rawList] of Object.entries(v as Record<string, unknown>)) {
-    if (!Array.isArray(rawList)) continue;
+    if (!Array.isArray(rawList)) {
+      continue;
+    }
+
     const items: BackupTarget[] = [];
+
     for (const entry of rawList) {
       if (
         entry &&
@@ -103,11 +140,18 @@ function parseBackups(v: unknown): Record<string, BackupTarget[]> {
           kind: (entry as { kind: "course" | "general" }).kind,
           key: (entry as { key: string }).key,
         });
-        if (items.length >= MAX_BACKUPS_PER_COURSE) break;
+
+        if (items.length >= MAX_BACKUPS_PER_COURSE) {
+          break;
+        }
       }
     }
-    if (items.length > 0) out[k] = items;
+
+    if (items.length > 0) {
+      out[k] = items;
+    }
   }
+
   return out;
 }
 
@@ -115,11 +159,19 @@ export function readLegacyPriorProgress(): Pick<
   Partial<UserState>,
   "priorExternalOnlineCredits" | "priorSchoolMoocCredits" | "completedModules"
 > {
-  if (typeof window === "undefined") return {};
+  if (typeof window === "undefined") {
+    return {};
+  }
+
   try {
     const raw = window.localStorage.getItem(LEGACY_PRIOR_PROGRESS_KEY);
-    if (!raw) return {};
+
+    if (!raw) {
+      return {};
+    }
+
     const parsed = JSON.parse(raw) as PriorProgressPatch;
+
     return {
       priorExternalOnlineCredits: clampCredits(
         parsed.priorExternalOnlineCredits,
@@ -139,17 +191,23 @@ export function readLegacyPriorProgress(): Pick<
 export function sanitizeUserState(
   raw: Partial<UserState> | undefined
 ): UserState {
-  if (!raw || typeof raw !== "object") return createDefaultState();
+  if (!raw || typeof raw !== "object") {
+    return createDefaultState();
+  }
+
   const safeWeek =
     typeof raw.week === "number" && Number.isFinite(raw.week)
       ? Math.max(1, Math.min(20, Math.round(raw.week)))
       : 1;
+
   const creditLimit =
     typeof raw.creditLimit === "number" && Number.isFinite(raw.creditLimit)
       ? Math.max(0, Math.min(60, raw.creditLimit))
       : DEFAULT_CREDIT_LIMIT;
+
   const selectedKeys = strArr(raw.selectedKeys);
   const selectedMooc = strArr(raw.selectedMooc);
+
   return {
     ...createDefaultState(),
     week: safeWeek,
@@ -202,11 +260,16 @@ export function resetKeepPrior(prev: UserState): UserState {
  */
 export const legacyCompatStateStorage: StateStorage = {
   getItem: (name) => {
-    if (typeof window === "undefined") return null;
+    if (typeof window === "undefined") {
+      return null;
+    }
+
     try {
       const raw = window.localStorage.getItem(name);
+
       if (!raw) {
         const legacyPrior = readLegacyPriorProgress();
+
         if (
           legacyPrior.priorExternalOnlineCredits ||
           legacyPrior.priorSchoolMoocCredits ||
@@ -220,9 +283,12 @@ export const legacyCompatStateStorage: StateStorage = {
             version: 0,
           });
         }
+
         return null;
       }
+
       const parsed = JSON.parse(raw) as Record<string, unknown>;
+
       if (
         parsed &&
         typeof parsed === "object" &&
@@ -231,6 +297,7 @@ export const legacyCompatStateStorage: StateStorage = {
       ) {
         return raw;
       }
+
       // Legacy v0 raw UserStateSnapshot
       return JSON.stringify({
         state: {
@@ -246,7 +313,10 @@ export const legacyCompatStateStorage: StateStorage = {
     }
   },
   setItem: (name, value) => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined") {
+      return;
+    }
+
     try {
       window.localStorage.setItem(name, value);
     } catch {
@@ -254,7 +324,10 @@ export const legacyCompatStateStorage: StateStorage = {
     }
   },
   removeItem: (name) => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined") {
+      return;
+    }
+
     try {
       window.localStorage.removeItem(name);
     } catch {

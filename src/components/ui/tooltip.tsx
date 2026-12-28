@@ -35,7 +35,10 @@ interface QuickTipProps {
 }
 
 export function QuickTip({ content, children, side = "top" }: QuickTipProps) {
-  if (!content) return children;
+  if (!content) {
+    return children;
+  }
+
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>

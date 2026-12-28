@@ -9,9 +9,16 @@ export function shouldAutoReloadForPreloadError(
   lastReloadAtRaw: string | null,
   now = Date.now()
 ): boolean {
-  if (!lastReloadAtRaw) return true;
+  if (!lastReloadAtRaw) {
+    return true;
+  }
+
   const parsed = Number(lastReloadAtRaw);
-  if (!Number.isFinite(parsed) || parsed <= 0) return true;
+
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return true;
+  }
+
   return now - parsed >= PRELOAD_RELOAD_COOLDOWN_MS;
 }
 
@@ -22,12 +29,16 @@ let installed = false;
  * (`xlsx` or `posthog-js`) that was replaced by a newer Cloudflare Workers deployment.
  */
 export function installPreloadErrorRecovery(): void {
-  if (installed || typeof window === "undefined") return;
+  if (installed || typeof window === "undefined") {
+    return;
+  }
+
   installed = true;
 
   window.addEventListener("vite:preloadError", (event) => {
     const now = Date.now();
     let lastRaw: string | null = null;
+
     try {
       lastRaw = window.sessionStorage.getItem(PRELOAD_RELOAD_STORAGE_KEY);
     } catch {

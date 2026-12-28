@@ -7,7 +7,7 @@ export const JSON_HEADERS: Readonly<Record<string, string>> = {
 };
 
 export interface RateLimiterBinding {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
+  limit: (options: { key: string }) => Promise<{ success: boolean }>;
 }
 
 export function jsonResponse(
@@ -15,7 +15,7 @@ export function jsonResponse(
   status = 200,
   extraHeaders?: Record<string, string>
 ): Response {
-  return new Response(JSON.stringify(body), {
+  return Response.json(body, {
     status,
     headers: extraHeaders ? { ...JSON_HEADERS, ...extraHeaders } : JSON_HEADERS,
   });
@@ -35,39 +35,57 @@ export async function readBoundedText(
   maxBytes: number
 ): Promise<{ ok: true; text: string } | { ok: false }> {
   const contentLengthHeader = request.headers.get("content-length");
+
   if (contentLengthHeader) {
     const declared = Number(contentLengthHeader);
+
     if (Number.isFinite(declared) && declared > maxBytes) {
       return { ok: false };
     }
   }
+
   if (!request.body) {
     return { ok: true, text: "" };
   }
+
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
+
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
-      if (!(value instanceof Uint8Array)) continue;
+
+      if (done) {
+        break;
+      }
+
+      if (!(value instanceof Uint8Array)) {
+        continue;
+      }
+
       total += value.byteLength;
+
       if (total > maxBytes) {
         await reader.cancel();
+
         return { ok: false };
       }
+
       chunks.push(value);
     }
   } finally {
     reader.releaseLock();
   }
+
   const merged = new Uint8Array(total);
   let offset = 0;
+
   for (const chunk of chunks) {
     merged.set(chunk, offset);
     offset += chunk.byteLength;
   }
+
   return { ok: true, text: new TextDecoder().decode(merged) };
 }
 
@@ -76,8 +94,13 @@ export function isSameOriginWrite(
   requestOrigin: string
 ): boolean {
   const fetchSite = request.headers.get("sec-fetch-site");
-  if (fetchSite !== null && fetchSite !== "same-origin") return false;
+
+  if (fetchSite !== null && fetchSite !== "same-origin") {
+    return false;
+  }
+
   const origin = request.headers.get("origin");
+
   return Boolean(origin && origin === requestOrigin);
 }
 

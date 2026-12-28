@@ -80,4 +80,5 @@ export const SyncEnvelopeSchema = z.object({
 });
 
 export type SyncStateSnapshot = z.infer<typeof SyncStateSnapshotSchema>;
+
 export type SyncEnvelope = z.infer<typeof SyncEnvelopeSchema>;

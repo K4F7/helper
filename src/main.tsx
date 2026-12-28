@@ -10,9 +10,11 @@ import { App } from "./App";
 import "./index.css";
 
 installPreloadErrorRecovery();
+
 initTelemetry();
 
-const rootEl = document.getElementById("root");
+const rootEl = document.querySelector("#root");
+
 if (rootEl) {
   createRoot(rootEl).render(
     <StrictMode>

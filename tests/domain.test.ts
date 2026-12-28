@@ -86,12 +86,14 @@ describe("risks", () => {
       name: "课程A",
       weeks: [1, 3, 5, 7],
     });
+
     const b = makeRow({
       id: 2,
       offerKey: "b",
       name: "课程B",
       weeks: [2, 4, 6, 8],
     });
+
     const c = makeRow({
       id: 3,
       offerKey: "c",
@@ -103,6 +105,7 @@ describe("risks", () => {
     expect(conflictWarnings([a, b], 1)).toEqual([]);
 
     const keys = currentConflictKeys([a, c]);
+
     expect(keys.has("a")).toBe(true);
     expect(keys.has("c")).toBe(true);
     expect(conflictWarnings([a, c], 2)).toEqual([
@@ -124,6 +127,7 @@ describe("risks", () => {
       campus: "东区",
       weeks: [1, 2, 3],
     });
+
     const r2 = makeRow({
       id: 2,
       offerKey: "b",
@@ -134,6 +138,7 @@ describe("risks", () => {
       campus: "西区",
       weeks: [3, 4],
     });
+
     const rSameCampus = makeRow({
       id: 3,
       offerKey: "c",
@@ -144,6 +149,7 @@ describe("risks", () => {
       campus: "东区",
       weeks: [1, 2],
     });
+
     const rDisjointWeek = makeRow({
       id: 4,
       offerKey: "d",
@@ -154,6 +160,7 @@ describe("risks", () => {
       campus: "西区",
       weeks: [10, 11],
     });
+
     const rOtherDay = makeRow({
       id: 6,
       offerKey: "f",
@@ -164,6 +171,7 @@ describe("risks", () => {
       campus: "西区",
       weeks: [1, 2],
     });
+
     const rOverlapSlot = makeRow({
       id: 5,
       offerKey: "e",
@@ -264,9 +272,11 @@ describe("pairing", () => {
       lockedKeys: ["theory-1", "prac-1"],
       selectedKeys: ["theory-2", "prac-1"],
     };
+
     const theoryPreset = dataset.offerMap.get("theory-1");
     const theoryCurrent = dataset.offerMap.get("theory-2");
     const pracPreset = dataset.offerMap.get("prac-1");
+
     if (!theoryPreset || !theoryCurrent || !pracPreset) {
       throw new Error("Expected pairing fixture offers to exist");
     }
@@ -276,6 +286,7 @@ describe("pairing", () => {
       theoryCurrent,
       pracPreset
     );
+
     expect(matched?.offerKey).toBe("prac-2");
 
     const pairInfo = findPairedAdminCourse(
@@ -284,6 +295,7 @@ describe("pairing", () => {
       theoryPreset,
       theoryCurrent
     );
+
     expect(pairInfo?.partnerPreset.offerKey).toBe("prac-1");
     expect(pairInfo?.partnerIsPractice).toBe(true);
     expect(pairInfo?.matchedOffering?.offerKey).toBe("prac-2");
@@ -299,12 +311,14 @@ describe("pairing", () => {
     };
 
     const synced = applySelectAdminPartner(dataset, baseState, "prac-2");
+
     expect(synced.selectedKeys).toContain("prac-2");
     expect(synced.selectedKeys).not.toContain("prac-1");
     expect(synced.lockedKeys).not.toContain("prac-1");
     expect(synced.history.length).toBe(1);
 
     const restored = applyRestoreAdminPreset(dataset, synced, "prac-1");
+
     expect(restored.selectedKeys).toContain("prac-1");
     expect(restored.selectedKeys).not.toContain("prac-2");
     expect(restored.lockedKeys).toContain("prac-1");
@@ -321,6 +335,7 @@ describe("pairing", () => {
 
     // Swapping theory-1 -> theory-2 automatically swaps prac-1 -> prac-2 in one undo step
     const swapped = applySelectAdminPartner(dataset, baseState, "theory-2", 2);
+
     expect(swapped.selectedKeys).toContain("theory-2");
     expect(swapped.selectedKeys).toContain("prac-2");
     expect(swapped.selectedKeys).not.toContain("theory-1");
@@ -330,11 +345,13 @@ describe("pairing", () => {
 
     // Single undo reverts both theory and practice together
     const undone = applyUndo(swapped);
+
     expect(undone.selectedKeys).toEqual(["theory-1", "prac-1"]);
     expect(undone.lockedKeys).toEqual(["theory-1", "prac-1"]);
 
     // Restoring theory-1 automatically restores and re-locks prac-1
     const restored = applyRestoreAdminPreset(dataset, swapped, "theory-1");
+
     expect(restored.selectedKeys).toContain("theory-1");
     expect(restored.selectedKeys).toContain("prac-1");
     expect(restored.lockedKeys).toContain("theory-1");
@@ -394,12 +411,14 @@ describe("pairing", () => {
       21,
       false
     );
+
     expect(picked.selectedKeys).toHaveLength(2);
     expect(picked.selectedKeys).toContain("erp-theory");
     expect(picked.selectedKeys).toContain("erp-lab");
     expect(picked.history.length).toBe(1);
 
     const undone = applyUndo(picked);
+
     expect(undone.selectedKeys).toEqual([]);
   });
 });
@@ -479,6 +498,7 @@ describe("selectedStats", () => {
     };
 
     const dataset = buildIndexedDataset(raw);
+
     const state = {
       ...createDefaultState(),
       currentClass: "示例251",
@@ -509,13 +529,16 @@ describe("selectedStats", () => {
       completedModules: [],
       history: [createDefaultState()],
     };
+
     const updated = {
       ...initial,
       priorExternalOnlineCredits: 1.5,
       priorSchoolMoocCredits: 2,
       completedModules: ["美育选修"],
     };
+
     const undone = applyUndo(updated);
+
     expect(undone.priorExternalOnlineCredits).toBe(1.5);
     expect(undone.priorSchoolMoocCredits).toBe(2);
     expect(undone.completedModules).toEqual(["美育选修"]);
@@ -549,6 +572,7 @@ describe("selectedStats", () => {
         }),
       ],
     });
+
     const state = {
       ...createDefaultState(),
       currentClass: "示例251",
@@ -557,6 +581,7 @@ describe("selectedStats", () => {
     };
 
     const summary = buildSelectionSummary(dataset, state);
+
     expect(summary.droppedAdmin.map((x) => x.name)).toEqual(["必修课B"]);
     expect(summary.swappedAdmin).toEqual([]);
     expect(summary.selfPicked).toEqual([]);
@@ -628,6 +653,7 @@ describe("selectedStats", () => {
     });
 
     const primaryId = backupPrimaryId("course", "self-main");
+
     let state: UserState = {
       ...createDefaultState(),
       currentClass: "示例251",
@@ -639,6 +665,7 @@ describe("selectedStats", () => {
       kind: "course",
       key: "self-main",
     });
+
     expect(state.backups[primaryId]).toBeUndefined();
 
     // Add 3 backups (course + general)
@@ -648,9 +675,11 @@ describe("selectedStats", () => {
     state = applyAddBackup(state, primaryId, { kind: "general", key: "g-bak" });
     // 4th backup capped at 3
     state = applyAddBackup(state, primaryId, { kind: "course", key: "bak-4" });
+
     expect(state.backups[primaryId]).toHaveLength(3);
 
     const summary = buildSelectionSummary(dataset, state);
+
     expect(summary.selfPicked).toHaveLength(1);
     expect(summary.selfPicked[0].backups.map((b) => b.name)).toEqual([
       "备选一",
@@ -663,12 +692,16 @@ describe("selectedStats", () => {
       kind: "course",
       key: "bak-2",
     });
+
     expect(afterRemove.backups[primaryId]).toHaveLength(2);
+
     const afterUndo = applyUndo(afterRemove);
+
     expect(afterUndo.backups[primaryId]).toHaveLength(3);
 
     // Dropping primary prunes its backups
     const afterDrop = applyRemoveKey(dataset, state, "self-main");
+
     expect(afterDrop.backups[primaryId]).toBeUndefined();
   });
 });
@@ -740,6 +773,7 @@ describe("strict class scope for round1 major electives", () => {
     };
 
     const round1 = workflowCandidates(dataset, state, "round1", "");
+
     expect(round1).toHaveLength(1);
     expect(round1[0].name).toBe("人工智能导论");
     expect(round1[0].teacher).toBe("胡蓉");
@@ -748,6 +782,7 @@ describe("strict class scope for round1 major electives", () => {
 
     // External 16* online courses remain open university-wide
     const online = workflowCandidates(dataset, state, "online", "");
+
     expect(online.map((c) => c.code)).toContain("1602300101");
   });
 
@@ -812,6 +847,7 @@ describe("strict class scope for round1 major electives", () => {
     };
 
     const cleaned = pruneStaleMajorElectiveSelections(dataset, staleState);
+
     expect(cleaned.selectedKeys).toEqual(["ai-257", "calc-retake"]);
     expect(cleaned.selectedRowIds).toEqual(["11", "12"]);
     expect(cleaned.pendingKeys).toEqual([]);
@@ -892,8 +928,11 @@ describe("strict class scope for round1 major electives", () => {
       undefined,
       true
     );
+
     expect(withOverflow).toHaveLength(1);
+
     const sessions = withOverflow[0].sessions;
+
     expect(sessions.map((s) => s.offerKey).sort()).toEqual([
       "ai-251",
       "ai-257",
@@ -909,14 +948,17 @@ describe("strict class scope for round1 major electives", () => {
     // while keeping own-class picks and other-grade/major courses untouched
     let picked = applySelectKey(dataset, state, "ai-251", undefined, true);
     picked = applySelectKey(dataset, picked, "other-major", undefined, true);
+
     expect(picked.selectedKeys).toEqual(["ai-251", "other-major"]);
     expect(hasMajorOverflowSelections(dataset, picked)).toBe(true);
 
     const cleared = applyClearMajorOverflowSelections(dataset, picked);
+
     expect(cleared.selectedKeys).toEqual(["other-major"]);
     expect(hasMajorOverflowSelections(dataset, cleared)).toBe(false);
 
     const restored = applyUndo(cleared);
+
     expect(restored.selectedKeys).toEqual(["ai-251", "other-major"]);
     expect(hasMajorOverflowSelections(dataset, restored)).toBe(true);
 
@@ -929,11 +971,14 @@ describe("strict class scope for round1 major electives", () => {
         key: "ai-251",
       }
     );
+
     expect(hasMajorOverflowSelections(dataset, withOverflowBackup)).toBe(true);
+
     const clearedBackup = applyClearMajorOverflowSelections(
       dataset,
       withOverflowBackup
     );
+
     expect(hasMajorOverflowSelections(dataset, clearedBackup)).toBe(false);
   });
 });
@@ -1048,6 +1093,7 @@ describe("262 official course-selection rules alignment", () => {
     };
 
     const round2 = workflowCandidates(dataset, state, "round2", "");
+
     expect(round2.map((c) => c.name)).toEqual(["围棋艺术"]);
     // Searching a placeholder class name (新闻学251) in round2 must NOT match unrelated course 围棋艺术
     expect(workflowCandidates(dataset, state, "round2", "新闻学")).toEqual([]);
@@ -1056,16 +1102,19 @@ describe("262 official course-selection rules alignment", () => {
     expect(inferMoocRowCampus(dataset, dataset.schedule[6])).toBe("麦庐校区");
 
     const online = workflowCandidates(dataset, state, "online", "");
+
     expect(online).toHaveLength(1);
     expect(online[0].sessions.map((s) => s.offerKey)).toEqual(["mooc-002"]);
 
     // Selecting a campus-inferred 15* MOOC must count as online in selectedStats and survive append load
     const withMooc = applySelectKey(dataset, state, "mooc-002");
     const statsWithMooc = selectedStats(dataset, withMooc);
+
     expect(statsWithMooc.online).toBe(1);
     expect(statsWithMooc.offline).toBe(1);
 
     const reloaded = applyLoadClass(dataset, withMooc, "软件工程257", true);
+
     expect(reloaded.selectedKeys).toContain("mooc-002");
   });
 
@@ -1134,6 +1183,7 @@ describe("262 official course-selection rules alignment", () => {
     };
 
     const round1 = workflowCandidates(dataset, state, "round1", "");
+
     expect(round1.map((c) => c.name)).toEqual(["六级英语专题"]);
     expect(round1[0].sessions.map((s) => s.offerKey)).toEqual(["cet6-257"]);
     expect(workflowCandidates(dataset, state, "round2", "")).toEqual([]);
@@ -1198,6 +1248,7 @@ describe("262 official course-selection rules alignment", () => {
     };
 
     const round1 = workflowCandidates(dataset, state, "round1", "");
+
     expect(round1.map((c) => c.code).sort()).toEqual([
       "1002300011",
       "1006001621",
@@ -1207,8 +1258,11 @@ describe("262 official course-selection rules alignment", () => {
 
     // Selecting offline replaces online (mutually exclusive)
     const afterOnline = applySelectKey(dataset, state, "ns-online");
+
     expect(afterOnline.selectedKeys).toEqual(["ns-online"]);
+
     const afterOffline = applySelectKey(dataset, afterOnline, "ns-offline");
+
     expect(afterOffline.selectedKeys).toEqual(["ns-offline"]);
   });
 
@@ -1264,6 +1318,7 @@ describe("262 official course-selection rules alignment", () => {
       "软件工程253",
       false
     );
+
     // 常规 Tab（行政预选 / 第一轮 / 第二轮 / 网课）0 辅修泄漏
     expect(state.lockedKeys).not.toContain("fin-minor");
     expect(
@@ -1274,11 +1329,13 @@ describe("262 official course-selection rules alignment", () => {
 
     // 重修 / 跨专业 / 辅修搜索可搜出并标注「辅修班」
     const hits = retakeCandidates(dataset, state, "财务管理 辅修");
+
     expect(hits).toHaveLength(1);
     expect(hits[0].sessions[0].option).toBe("辅修班");
 
     // 主动选入后进入课表、累加学分，并与周六同时间课程正确检测冲突
     const withMinor = applySelectKey(dataset, state, "fin-minor", 1, true);
+
     expect(selectedRows(dataset, withMinor).map((r) => r.offerKey)).toContain(
       "fin-minor"
     );
@@ -1294,7 +1351,9 @@ describe("262 official course-selection rules alignment", () => {
       2,
       false
     );
+
     const warns = conflictWarnings(selectedRows(dataset, withSatBoth));
+
     expect(warns.length).toBeGreaterThan(0);
     expect(warns[0]).toContain("财务管理");
     expect(warns[0]).toContain("学科竞赛指导");
@@ -1303,12 +1362,14 @@ describe("262 official course-selection rules alignment", () => {
     const stacked = assignBlockStacks(
       selectedRows(dataset, withSatBoth).map((r) => ({ ...r, _pending: false }))
     );
+
     expect(stacked).toHaveLength(2);
     expect(stacked.every((b) => b._stackTotal === 2)).toBe(true);
     expect(new Set(stacked.map((b) => b._stack))).toEqual(new Set([0, 1]));
 
     // Minor class should be tagged 「辅修」 with Round 1 priority (roundOrder 1)
     const minorSummary = buildSelectionSummary(dataset, withMinor);
+
     expect(minorSummary.selfPicked[0]?.roundTag).toBe("辅修");
     expect(minorSummary.selfPicked[0]?.roundOrder).toBe(1);
   });
@@ -1337,6 +1398,7 @@ describe("262 official course-selection rules alignment", () => {
         }),
       ],
     });
+
     const state = applySelectKey(
       dataset,
       applyLoadClass(dataset, createDefaultState(), "软件工程261", false),
@@ -1344,7 +1406,9 @@ describe("262 official course-selection rules alignment", () => {
       1,
       false
     );
+
     const summary = buildSelectionSummary(dataset, state);
+
     expect(summary.selfPicked[0]?.roundTag).toBe("大一");
     expect(summary.selfPicked[0]?.roundOrder).toBe(0);
   });
@@ -1452,6 +1516,7 @@ describe("262 official course-selection rules alignment", () => {
 
     // Overwrite class switch clears selectedMooc
     const switchedOverwrite = applyLoadClass(dataset, base, "会计学251", false);
+
     expect(switchedOverwrite.selectedMooc).toEqual([]);
 
     // Append switch to another undergrad keeps selectedMooc, but append switch to freshman clears it
@@ -1468,8 +1533,11 @@ describe("262 official course-selection rules alignment", () => {
       kind: "course",
       key: "pub-b",
     });
+
     expect(s.backups["course:pub-a"]).toHaveLength(1);
+
     s = applySelectKey(dataset, s, "pub-b", 2, true);
+
     expect(s.backups["course:pub-a"]).toBeUndefined();
   });
 
@@ -1680,6 +1748,7 @@ describe("262 official course-selection rules alignment", () => {
       "软件工程257",
       false
     );
+
     s25 = applySelectKey(dataset, s25, "calc2-261", 1, true);
     s25 = applySelectKey(dataset, s25, "fin-elec-251", 3, true);
     s25 = applySelectKey(dataset, s25, "tax-005", 4, false);
@@ -1693,6 +1762,7 @@ describe("262 official course-selection rules alignment", () => {
     const byKey = new Map(
       buildSelectionSummary(dataset, s25).selfPicked.map((x) => [x.key, x])
     );
+
     expect(byKey.get("calc2-261")?.roundTag).toBe("二轮");
     expect(byKey.get("calc2-261")?.isCrossScope).toBe(true);
     expect(byKey.get("fin-elec-251")?.roundTag).toBe("二轮");
@@ -1718,9 +1788,11 @@ describe("262 official course-selection rules alignment", () => {
       2,
       true
     );
+
     const pe2Entry = buildSelectionSummary(dataset, s25Pe2).selfPicked.find(
       (x) => x.key === "pe2-261"
     );
+
     expect(pe2Entry?.roundTag).toBe("二轮");
     expect(pe2Entry?.isCrossScope).toBe(true);
 
@@ -1731,18 +1803,23 @@ describe("262 official course-selection rules alignment", () => {
       "软件工程261",
       false
     );
+
     const s26Own = applySelectKey(dataset, s26Base, "guoan-261", 10, false);
+
     const ownGuoan = buildSelectionSummary(dataset, s26Own).selfPicked.find(
       (x) => x.key === "guoan-261"
     );
+
     expect(ownGuoan?.roundTag).toBe("大一");
     expect(ownGuoan?.roundOrder).toBe(0);
     expect(ownGuoan?.isCrossScope).toBeUndefined();
 
     const s26Other = applySelectKey(dataset, s26Base, "guoan-other", 11, true);
+
     const otherGuoan = buildSelectionSummary(dataset, s26Other).selfPicked.find(
       (x) => x.key === "guoan-other"
     );
+
     expect(otherGuoan?.roundTag).toBe("二轮");
     expect(otherGuoan?.isCrossScope).toBe(true);
   });
@@ -1950,6 +2027,7 @@ describe("262 official course-selection rules alignment", () => {
       "财政学241",
       false
     );
+
     state = applySelectKey(dataset, state, "guoan-mis", 2, false);
     state = applySelectKey(dataset, state, "major-lim", 3, false);
     state = applySelectKey(dataset, state, "macro-242", 5, true); // overflow sibling with 学科开放 -> must credit own class's 专业方向选修课!
@@ -1975,11 +2053,13 @@ describe("262 official course-selection rules alignment", () => {
     expect(byBlock.get("学科开放选修课")?.toggleable).toBe(true);
     expect(byBlock.get("学科开放选修课")?.required).toBeNull();
     expect(byBlock.get("学科开放选修课")?.satisfied).toBe(false);
+
     // Marking 学科开放选修课 in completedModules marks it satisfied without needing a fixed 2-credit cap
     const ledgerWithOpenDone = computeCreditDimensionLedger(dataset, {
       ...state,
       completedModules: [...state.completedModules, "学科开放选修课"],
     });
+
     expect(
       ledgerWithOpenDone.rows.find((r) => r.block === "学科开放选修课")
         ?.satisfied
@@ -2051,21 +2131,27 @@ describe("262 official course-selection rules alignment", () => {
       currentClass: "软件工程257",
       priorModuleCredits: { 专业方向选修课: 3 },
     };
+
     seState = applySelectKey(planDataset, seState, "open-3cr-se", 1, false);
     seState = applySelectKey(planDataset, seState, "major-3cr-se", 2, false);
     const seLedger = computeCreditDimensionLedger(planDataset, seState);
+
     expect(seLedger.planLabel).toBe("25级软件工程");
     expect(seLedger.rows.reduce((sum, r) => sum + (r.required ?? 0), 0)).toBe(
       33
     );
+
     const seMajor = seLedger.rows.find((r) => r.block === "专业方向选修课");
+
     expect(seMajor?.prior).toBe(3);
     expect(seMajor?.current).toBe(3);
     expect(seMajor?.earned).toBe(6);
     expect(seMajor?.required).toBe(21);
     expect(seMajor?.remaining).toBe(15);
     expect(seMajor?.satisfied).toBe(false);
+
     const seOpen = seLedger.rows.find((r) => r.block === "学科开放选修课");
+
     expect(seOpen?.required).toBe(2);
     expect(seOpen?.autoSatisfied).toBe(true);
     expect(seOpen?.satisfied).toBe(true);
@@ -2079,14 +2165,18 @@ describe("262 official course-selection rules alignment", () => {
       3,
       false
     );
+
     const accDefaultLedger = computeCreditDimensionLedger(
       planDataset,
       accPicked
     );
+
     expect(accDefaultLedger.planLabel).toBeNull();
+
     const accOpenDefault = accDefaultLedger.rows.find(
       (r) => r.block === "学科开放选修课"
     );
+
     expect(accOpenDefault?.current).toBe(3);
     expect(accOpenDefault?.required).toBeNull();
     expect(accOpenDefault?.autoSatisfied).toBe(false);
@@ -2097,12 +2187,15 @@ describe("262 official course-selection rules alignment", () => {
       req: { 专业方向选修课: 18, 学科开放选修课: 4 },
       priorModuleCredits: { 专业方向选修课: 6 },
     });
+
     expect(
       accCustomLedger.rows.find((r) => r.block === "专业方向选修课")?.remaining
     ).toBe(12);
+
     const accOpenCustom = accCustomLedger.rows.find(
       (r) => r.block === "学科开放选修课"
     );
+
     expect(accOpenCustom?.required).toBe(4);
     expect(accOpenCustom?.remaining).toBe(1);
     expect(accOpenCustom?.autoSatisfied).toBe(false);
@@ -2113,6 +2206,7 @@ describe("262 official course-selection rules alignment", () => {
       req: { 专业方向选修课: 24 },
       priorModuleCredits: { 专业方向选修课: 5 },
     });
+
     expect(undoneSe.req).toEqual({ 专业方向选修课: 24 });
     expect(undoneSe.priorModuleCredits).toEqual({ 专业方向选修课: 5 });
     // 公共外语选修课: fixed target 2, manually marked in completedModules => satisfied
@@ -2134,6 +2228,7 @@ describe("262 official course-selection rules alignment", () => {
 
     // Closed-loop accounting identity === selectedStats.credits
     const stats = selectedStats(dataset, state);
+
     expect(ledger.totalSelectedCredits).toBe(stats.credits);
     expect(
       ledger.electiveCurrentTotal +
@@ -2302,6 +2397,7 @@ describe("262 official course-selection rules alignment", () => {
       "汉语国际教育(中)241",
       false
     );
+
     expect(crossCampusWarnings(selectedRows(dataset, hanyu))).toEqual([]);
     expect(primaryCampusForState(dataset, hanyu)).toBe("麦庐校区");
 
@@ -2311,12 +2407,17 @@ describe("262 official course-selection rules alignment", () => {
       "日语(商务方向)231",
       false
     );
+
     expect(jp.lockedKeys).toEqual([]);
     expect(primaryCampusForState(dataset, jp)).toBe("麦庐校区");
+
     jp = applySelectKey(dataset, jp, "1602300101|001|尔雅", 4, false);
+
     expect(primaryCampusForState(dataset, jp)).toBe("麦庐校区");
+
     // Even picking an untimed roomless course with a different campus must not hijack 麦庐校区
     jp = applySelectKey(dataset, jp, "1012200010|106|李老师", 2, true);
+
     expect(primaryCampusForState(dataset, jp)).toBe("麦庐校区");
   });
 
@@ -2516,6 +2617,7 @@ describe("262 official course-selection rules alignment", () => {
       "国际经济发展合作261",
       false
     );
+
     // User had picked 037 (now removed from their class) and AGI全栈开发 (rowId=4 in prev, which is 037 in next!)
     userState = applySelectKey(
       prevDataset,
@@ -2546,6 +2648,7 @@ describe("262 official course-selection rules alignment", () => {
       userState,
       prevDataset
     );
+
     expect(hotReconciled.lockedKeys).toContain("1004703434|001|王数学");
     expect(hotReconciled.selectedKeys).toContain("1004703434|001|王数学");
     expect(hotReconciled.selectedKeys).not.toContain("1004703434|037|李数学");
@@ -2574,10 +2677,12 @@ describe("262 official course-selection rules alignment", () => {
         ],
       },
     };
+
     const coldReconciled = reconcileStateForDataset(
       nextDataset,
       coldCorruptedState
     );
+
     expect(coldReconciled.lockedKeys).toEqual(["1004703434|001|王数学"]);
     expect(coldReconciled.pendingKeys).toEqual([]);
     expect(coldReconciled.selectedKeys).toEqual([

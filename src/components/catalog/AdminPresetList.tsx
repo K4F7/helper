@@ -27,8 +27,8 @@ import {
   ROW_ACTION_BTN,
   renderExamTag,
   TABLE_GRID_COLS,
-  type TimetablePreview,
 } from "./catalogHelpers";
+import type { TimetablePreview } from "./catalogHelpers";
 import { ExpandedClassPicker } from "./ExpandedClassPicker";
 import type { useCardMarks } from "./useCardMarks";
 
@@ -98,30 +98,38 @@ export function AdminPresetList({
       {adminPresetOfferings.map((o) => {
         const id = courseIdentity(o);
         const adminRowKey = `admin-${id}`;
+
         const currentPickedKey = state.selectedKeys.find((k) => {
           const off = dataset.offerMap.get(k);
+
           return Boolean(off && courseIdentity(off) === id);
         });
+
         const currentOffer = currentPickedKey
           ? (dataset.offerMap.get(currentPickedKey) ?? o)
           : null;
+
         const isSwapped = Boolean(
           currentPickedKey && currentPickedKey !== o.offerKey
         );
 
         const paired = findPairedAdminCourse(dataset, state, o, currentOffer);
         const partnerCurrent = paired?.partnerCurrentOffering ?? null;
+
         const partnerIsSwapped = Boolean(
           paired &&
           partnerCurrent &&
           partnerCurrent.offerKey !== paired.partnerPreset.offerKey
         );
+
         const selfIdx = currentPickedKey
           ? state.selectedKeys.indexOf(currentPickedKey)
           : -1;
+
         const partnerIdx = partnerCurrent
           ? state.selectedKeys.indexOf(partnerCurrent.offerKey)
           : -1;
+
         const selfShouldFollow = Boolean(
           paired &&
           !paired.isMatched &&
@@ -130,14 +138,18 @@ export function AdminPresetList({
             (isSwapped && partnerIsSwapped && partnerIdx > selfIdx) ||
             !currentOffer)
         );
+
         const syncTargetOffer =
           selfShouldFollow && partnerCurrent
             ? findMatchingPartnerOffering(dataset, partnerCurrent, o)
             : null;
+
         const syncRows = syncTargetOffer
           ? compactRows(syncTargetOffer.rows)
           : [];
+
         const syncSessions = syncRows.map(sessionParts);
+
         const syncConflicts = syncTargetOffer
           ? findSessionConflicts(
               pickedRows.filter((r) => r.offerKey !== currentOffer?.offerKey),
@@ -150,34 +162,43 @@ export function AdminPresetList({
               }
             )
           : [];
+
         const syncTimeStr = syncRows.length
           ? [...new Set(syncRows.map((r) => formatPeriod(r)))].join(" / ")
           : "无固定";
+
         const syncClassCode = String(
           syncTargetOffer?.rows[0]?.classCode || ""
         ).trim();
+
         const selfKindLabel =
           paired && !paired.partnerIsPractice ? "实践" : "理论";
+
         const partnerClassCode = String(
           partnerCurrent?.rows[0]?.classCode || ""
         ).trim();
+
         const needsPartnerSync = Boolean(selfShouldFollow && syncTargetOffer);
 
         const siblingItem = adminCourseCandidate(dataset, state, o);
+
         const swapBasePicked = pickedRows.filter(
           (r) =>
             r.offerKey !== currentOffer?.offerKey &&
             r.offerKey !== paired?.partnerCurrentOffering?.offerKey
         );
+
         const baseSiblingGroups = groupByOffer(
           siblingItem,
           swapBasePicked,
           mainCampus,
           lockedSet
         );
+
         const enrichedSiblingGroups = paired
           ? baseSiblingGroups.map((g) => {
               const candOffer = dataset.offerMap.get(g.offerKey);
+
               const matched = candOffer
                 ? findMatchingPartnerOffering(
                     dataset,
@@ -185,10 +206,15 @@ export function AdminPresetList({
                     paired.partnerPreset
                   )
                 : null;
-              if (!matched) return g;
+
+              if (!matched) {
+                return g;
+              }
+
               const mRows = compactRows(matched.rows);
               const mSessions = mRows.map(sessionParts);
               const mLabel = paired.partnerIsPractice ? "实践" : "理论";
+
               const pConflicts = findSessionConflicts(
                 swapBasePicked,
                 mSessions,
@@ -199,6 +225,7 @@ export function AdminPresetList({
                   block: matched.block,
                 }
               );
+
               return {
                 ...g,
                 partnerConflicts: pConflicts,
@@ -207,29 +234,43 @@ export function AdminPresetList({
               };
             })
           : baseSiblingGroups;
+
         const siblingGroups = enrichedSiblingGroups.filter((g) => {
-          if (selectedKeySet.has(g.offerKey)) return true;
+          if (selectedKeySet.has(g.offerKey)) {
+            return true;
+          }
+
           if (
             hideConflicts &&
             (g.conflicts.length > 0 || (g.partnerConflicts?.length ?? 0) > 0)
           ) {
             return false;
           }
-          if (hideEarlyEight && g.isEarlyEight) return false;
-          if (g.isCrossCampus) return false;
+
+          if (hideEarlyEight && g.isEarlyEight) {
+            return false;
+          }
+
+          if (g.isCrossCampus) {
+            return false;
+          }
+
           return true;
         });
+
         const canSwap = siblingGroups.length > 1;
         const isExpanded = expandedKey === adminRowKey;
 
         const displayOffer = currentOffer ?? o;
         const rows = compactRows(displayOffer.rows);
         const online = isOnlineRows(displayOffer.rows);
+
         const exam = examLabel({
           exam: displayOffer.exam,
           category: displayOffer.category,
           online,
         });
+
         const timeStr = currentOffer
           ? rows.length
             ? [...new Set(rows.map((r) => formatPeriod(r)))].join(" / ")

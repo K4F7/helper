@@ -2,14 +2,18 @@ import { useEffect, useState } from "react";
 
 const CHECK_THROTTLE_MS = 60_000;
 const POLL_INTERVAL_MS = 5 * 60_000;
-const FETCH_TIMEOUT_MS = 5_000;
+const FETCH_TIMEOUT_MS = 5000;
 
 export function isNewerRemoteVersion(
   currentVersion: string,
   payload: unknown
 ): boolean {
-  if (!currentVersion || !payload || typeof payload !== "object") return false;
+  if (!currentVersion || !payload || typeof payload !== "object") {
+    return false;
+  }
+
   const remote = (payload as { version?: unknown }).version;
+
   return (
     typeof remote === "string" &&
     remote.trim().length > 0 &&
@@ -26,7 +30,9 @@ export function useAppUpdate(): boolean {
   useEffect(() => {
     const currentVersion =
       typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "";
+
     let cleanup: (() => void) | undefined;
+
     if (import.meta.env.PROD && currentVersion) {
       let cancelled = false;
       let detected = false;
@@ -42,6 +48,7 @@ export function useAppUpdate(): boolean {
 
       const stopPolling = () => {
         document.removeEventListener("visibilitychange", onVisibilityChange);
+
         if (intervalId !== null) {
           window.clearInterval(intervalId);
           intervalId = null;
@@ -49,9 +56,16 @@ export function useAppUpdate(): boolean {
       };
 
       const check = (force = false) => {
-        if (cancelled || detected) return;
+        if (cancelled || detected) {
+          return;
+        }
+
         const now = Date.now();
-        if (!force && now - lastCheckedAt < CHECK_THROTTLE_MS) return;
+
+        if (!force && now - lastCheckedAt < CHECK_THROTTLE_MS) {
+          return;
+        }
+
         lastCheckedAt = now;
 
         activeController?.abort();
@@ -65,18 +79,23 @@ export function useAppUpdate(): boolean {
         })
           .then((res) => (res.ok ? res.json() : null))
           .then((data: unknown) => {
-            if (cancelled || !isNewerRemoteVersion(currentVersion, data))
+            if (cancelled || !isNewerRemoteVersion(currentVersion, data)) {
               return;
+            }
+
             detected = true;
             stopPolling();
             setHasUpdate(true);
           })
-          .catch((err: unknown) => {
-            console.debug("version check skipped", err);
+          .catch((error: unknown) => {
+            console.debug("version check skipped", error);
           })
           .finally(() => {
             window.clearTimeout(timer);
-            if (activeController === ctrl) activeController = null;
+
+            if (activeController === ctrl) {
+              activeController = null;
+            }
           });
       };
 
@@ -94,6 +113,7 @@ export function useAppUpdate(): boolean {
         stopPolling();
       };
     }
+
     return cleanup;
   }, []);
 

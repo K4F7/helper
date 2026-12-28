@@ -17,6 +17,7 @@ export const FRESHMAN_NATIONAL_SECURITY_CODES: ReadonlySet<string> = new Set([
   SEMESTER_CONFIG.freshman.nationalSecurityOfflineCode,
   SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode,
 ]);
+
 export const FRESHMAN_PRESET_PE_CODE = SEMESTER_CONFIG.freshman.presetPeCode;
 
 export function isFreshmanNationalSecurityCode(
@@ -47,10 +48,20 @@ export function externalPlatformOf(
   code: string | undefined,
   name: string | undefined
 ): ExternalOnlinePlatform {
-  if (!isExternalOnlineCode(code)) return "";
+  if (!isExternalOnlineCode(code)) {
+    return "";
+  }
+
   const text = String(name || "");
-  if (/尔雅/.test(text)) return "erya";
-  if (/智慧树/.test(text)) return "zhihuishu";
+
+  if (text.includes("尔雅")) {
+    return "erya";
+  }
+
+  if (text.includes("智慧树")) {
+    return "zhihuishu";
+  }
+
   return "";
 }
 
@@ -60,10 +71,10 @@ export function stripOnlinePlatformSuffix(name: string): string {
     .trim();
 }
 
-export const GENERAL_MODULE_OPTIONS: ReadonlyArray<{
+export const GENERAL_MODULE_OPTIONS: readonly {
   readonly block: string;
   readonly short: string;
-}> = [
+}[] = [
   { block: "历史、政治与社会选修", short: "历史政治" },
   { block: "哲学、思维与语言选修", short: "哲学语言" },
   { block: "科学、技术与方法选修", short: "科学技术" },
@@ -79,35 +90,34 @@ export interface ElectiveDimensionOption {
 }
 
 /** 7 个培养方案选修凑分维度（专业选修 + 6 个可标记已修满的小体量模块：学科开放、公共外语与通识四模块，其中后 5 项固定各 2 分） */
-export const ELECTIVE_DIMENSION_OPTIONS: ReadonlyArray<ElectiveDimensionOption> =
-  [
-    { block: "专业方向选修课", short: "专业选修", group: "major" },
-    {
-      block: "学科开放选修课",
-      short: "学科开放",
-      group: "major",
-      toggleable: true,
-    },
-    {
-      block: "公共外语选修课",
-      short: "公共外语",
-      group: "major",
-      toggleable: true,
-      fixedTarget: FIXED_ELECTIVE_MODULE_TARGET_CREDIT,
-    },
-    ...GENERAL_MODULE_OPTIONS.map((item): ElectiveDimensionOption => ({
-      ...item,
-      group: "general",
-      toggleable: true,
-      fixedTarget: FIXED_ELECTIVE_MODULE_TARGET_CREDIT,
-    })),
-  ];
+export const ELECTIVE_DIMENSION_OPTIONS: readonly ElectiveDimensionOption[] = [
+  { block: "专业方向选修课", short: "专业选修", group: "major" },
+  {
+    block: "学科开放选修课",
+    short: "学科开放",
+    group: "major",
+    toggleable: true,
+  },
+  {
+    block: "公共外语选修课",
+    short: "公共外语",
+    group: "major",
+    toggleable: true,
+    fixedTarget: FIXED_ELECTIVE_MODULE_TARGET_CREDIT,
+  },
+  ...GENERAL_MODULE_OPTIONS.map((item): ElectiveDimensionOption => ({
+    ...item,
+    group: "general",
+    toggleable: true,
+    fixedTarget: FIXED_ELECTIVE_MODULE_TARGET_CREDIT,
+  })),
+];
 
 /** 第一轮「培养方案课」顶部维度筛选胶囊（仅渲染本班实际有课的项） */
-export const ROUND1_DIMENSION_OPTIONS: ReadonlyArray<{
+export const ROUND1_DIMENSION_OPTIONS: readonly {
   readonly block: string;
   readonly short: string;
-}> = [
+}[] = [
   ...ELECTIVE_DIMENSION_OPTIONS.flatMap((d) =>
     d.group === "major" ? [{ block: d.block, short: d.short }] : []
   ),
@@ -131,6 +141,7 @@ export function isMajorElectiveRow(
   row: Pick<ScheduleRow, "category" | "block">
 ): boolean {
   const cat = String(row.category || "");
+
   return (
     cat.includes("专业方向") ||
     cat.includes("学科开放") ||
@@ -146,6 +157,7 @@ export function isPublicForeignLangElectiveRow(
   row: Pick<ScheduleRow, "category" | "block">
 ): boolean {
   const cat = String(row.category || "");
+
   return (
     row.block === "公共外语选修课" ||
     (cat.includes("公共外语") && (cat.includes("选修") || cat.includes("任选")))
@@ -156,8 +168,10 @@ export function isPublicForeignLangElectiveRow(
 export function isOpenGeneralElectiveRow(
   row: Pick<ScheduleRow, "code" | "category">
 ): boolean {
-  if (isSchoolMoocCode(row.code) || isExternalOnlineCode(row.code))
+  if (isSchoolMoocCode(row.code) || isExternalOnlineCode(row.code)) {
     return false;
+  }
+
   return String(row.category || "").trim() === "公共课/任选课";
 }
 
@@ -170,6 +184,7 @@ export function isCrossMajorMinorRequiredRow(
   _activeMajor?: string
 ): boolean {
   const cat = String(row.category || "");
+
   if (
     !cat.includes("专业教育课") ||
     !cat.includes("必修") ||
@@ -178,14 +193,23 @@ export function isCrossMajorMinorRequiredRow(
   ) {
     return false;
   }
+
   const tokens = splitClassTokens(row.adminClass || row.classText);
-  if (tokens.length <= 12) return false;
+
+  if (tokens.length <= 12) {
+    return false;
+  }
 
   const majors = new Set<string>();
+
   for (const tok of tokens) {
     const base = baseMajorName(parseClassMeta(tok).major);
-    if (base) majors.add(base);
+
+    if (base) {
+      majors.add(base);
+    }
   }
+
   return majors.size >= 3;
 }
 
@@ -195,24 +219,55 @@ export function isPeRow(
   const cat = String(row.category || "");
   const unit = String(row.unit || "");
   const name = String(row.name || "");
-  if (/体育(课)?\/必修课|公共课\/体育|模块六:艺术与体育/.test(cat)) return true;
-  if (unit.includes("体育学院") && /体育\d*$/.test(name.trim())) return true;
+
+  if (/体育(课)?\/必修课|公共课\/体育|模块六:艺术与体育/.test(cat)) {
+    return true;
+  }
+
+  if (unit.includes("体育学院") && /体育\d*$/.test(name.trim())) {
+    return true;
+  }
+
   return false;
 }
 
 export function inferRowType(
   row: Pick<ScheduleRow, "category" | "block" | "name" | "unit" | "className">
 ): string {
-  if (isMinorTextRow(row)) return "minor";
-  if (isPeRow(row)) return "pe";
+  if (isMinorTextRow(row)) {
+    return "minor";
+  }
+
+  if (isPeRow(row)) {
+    return "pe";
+  }
+
   const cat = String(row.category || "");
-  if (cat.includes("思想政治") || cat.includes("国情教育")) return "politics";
-  if (cat.includes("公共外语") || cat.includes("语言与文化")) return "language";
-  if (cat.includes("通识")) return "general";
-  if (cat.includes("必修课") && !cat.includes("选修")) return "major";
-  if (cat.includes("选修") || cat.includes("任选") || cat.includes("限选"))
+
+  if (cat.includes("思想政治") || cat.includes("国情教育")) {
+    return "politics";
+  }
+
+  if (cat.includes("公共外语") || cat.includes("语言与文化")) {
+    return "language";
+  }
+
+  if (cat.includes("通识")) {
+    return "general";
+  }
+
+  if (cat.includes("必修课") && !cat.includes("选修")) {
+    return "major";
+  }
+
+  if (cat.includes("选修") || cat.includes("任选") || cat.includes("限选")) {
     return "elective";
-  if (cat.includes("公共课")) return "public";
+  }
+
+  if (cat.includes("公共课")) {
+    return "public";
+  }
+
   return "other";
 }
 
@@ -228,15 +283,25 @@ export function rowBlock(
   const block = String(row.block || "");
   const text = `${row.name || ""}${cat}${row.classText || ""}`;
 
-  if (isPeRow(row)) return "体育";
-  if (isFreshmanNationalSecurityCode(row.code)) return "必修课";
+  if (isPeRow(row)) {
+    return "体育";
+  }
+
+  if (isFreshmanNationalSecurityCode(row.code)) {
+    return "必修课";
+  }
+
   if (
     cat.includes("公共外语") &&
     (cat.includes("选修") || cat.includes("任选"))
   ) {
     return "公共外语选修课";
   }
-  if (cat.includes("学科开放") && cat.includes("选修")) return "学科开放选修课";
+
+  if (cat.includes("学科开放") && cat.includes("选修")) {
+    return "学科开放选修课";
+  }
+
   if (
     (cat.includes("专业方向") &&
       (cat.includes("选修") || cat.includes("产教融合"))) ||
@@ -246,10 +311,23 @@ export function rowBlock(
   ) {
     return "专业方向选修课";
   }
-  if (cat.includes("必修课") && !cat.includes("选修课")) return "必修课";
-  if (/MOOC|慕课/.test(text) && block && block !== "其他") return block;
-  if (block && block !== "其他") return block;
-  if (cat.includes("美育") || cat.includes("艺术与审美")) return "美育选修";
+
+  if (cat.includes("必修课") && !cat.includes("选修课")) {
+    return "必修课";
+  }
+
+  if (/MOOC|慕课/.test(text) && block && block !== "其他") {
+    return block;
+  }
+
+  if (block && block !== "其他") {
+    return block;
+  }
+
+  if (cat.includes("美育") || cat.includes("艺术与审美")) {
+    return "美育选修";
+  }
+
   if (
     cat.includes("科学") ||
     cat.includes("技术") ||
@@ -257,30 +335,42 @@ export function rowBlock(
   ) {
     return "科学、技术与方法选修";
   }
+
   if (cat.includes("历史") || cat.includes("政治") || cat.includes("社会")) {
     return "历史、政治与社会选修";
   }
+
   if (cat.includes("哲学") || cat.includes("思维") || cat.includes("语言")) {
     return "哲学、思维与语言选修";
   }
+
   if (
     cat.includes("公共课/任选课") ||
     (cat.includes("公共课") && cat.includes("任选"))
   ) {
     return "公共任选课";
   }
+
   return "其他课程";
 }
 
 export function normalizeBlocks(list: readonly string[]): string[] {
   const out: string[] = [];
+
   for (const block of list) {
     if (block && block !== "其他" && !out.includes(block)) {
       out.push(block);
     }
   }
-  if (!out.includes("体育")) out.push("体育");
-  if (!out.includes("其他课程")) out.push("其他课程");
+
+  if (!out.includes("体育")) {
+    out.push("体育");
+  }
+
+  if (!out.includes("其他课程")) {
+    out.push("其他课程");
+  }
+
   return out;
 }
 
@@ -288,11 +378,21 @@ export function generalBlock(
   course: Pick<GeneralCourse, "block" | "module">
 ): string {
   const block = String(course.block || "").trim();
-  if (block && block !== "其他") return block;
+
+  if (block && block !== "其他") {
+    return block;
+  }
+
   const moduleName = String(course.module || "");
-  if (moduleName.includes("美育")) return "美育选修";
-  if (moduleName.includes("科学") || moduleName.includes("技术"))
+
+  if (moduleName.includes("美育")) {
+    return "美育选修";
+  }
+
+  if (moduleName.includes("科学") || moduleName.includes("技术")) {
     return "科学、技术与方法选修";
+  }
+
   if (
     moduleName.includes("历史") ||
     moduleName.includes("政治") ||
@@ -300,6 +400,7 @@ export function generalBlock(
   ) {
     return "历史、政治与社会选修";
   }
+
   if (
     moduleName.includes("哲学") ||
     moduleName.includes("思维") ||
@@ -307,6 +408,7 @@ export function generalBlock(
   ) {
     return "哲学、思维与语言选修";
   }
+
   return "其他课程";
 }
 
@@ -316,12 +418,13 @@ export function blockTitle(block: string): string {
 
 export function isRequiredCourse(row: Pick<ScheduleRow, "category">): boolean {
   const cat = String(row.category || "");
+
   return cat.includes("必修") && !cat.includes("选修") && !cat.includes("任选");
 }
 
 export function stripCourseTagFlags(text: string | undefined): string {
   return String(text || "")
-    .replace(/(?:辅修|主干|思政)\+/g, "")
+    .replaceAll(/(?:辅修|主干|思政)\+/g, "")
     .trim();
 }
 
@@ -352,7 +455,8 @@ export function isMinorTextRow(
       .map((x) => String(x || ""))
       .join(" ")
   );
-  return /辅修/.test(text);
+
+  return text.includes("辅修");
 }
 
 export function classTokenCount(text: string | undefined): number {
@@ -368,6 +472,7 @@ export function isRequiredAutoCourse(row: ScheduleRow): boolean {
     String(row.code || "")
       .trim()
       .startsWith("00");
+
   if (
     !isRequiredCourse(row) ||
     (isPeRow(row) && !isYukePe) ||
@@ -376,15 +481,23 @@ export function isRequiredAutoCourse(row: ScheduleRow): boolean {
   ) {
     return false;
   }
+
   const count = classTokenCount(row.classText);
+
   return count === 0 || count <= 12;
 }
 
 export type BlockScopeMode = "open" | "major" | "class";
 
 function blockScopeMode(block: string): BlockScopeMode {
-  if (OPEN_CHOICE_BLOCKS.has(block)) return "open";
-  if (MAJOR_CHOICE_BLOCKS.has(block)) return "major";
+  if (OPEN_CHOICE_BLOCKS.has(block)) {
+    return "open";
+  }
+
+  if (MAJOR_CHOICE_BLOCKS.has(block)) {
+    return "major";
+  }
+
   return "class";
 }
 
@@ -393,10 +506,14 @@ export function blockUsesClassScope(block: string): boolean {
 }
 
 export function isOnlineRows(rows: readonly ScheduleRow[]): boolean {
-  if (!rows.length) return false;
+  if (!rows.length) {
+    return false;
+  }
+
   const text = rows
     .map((r) => [r.name, r.category, r.method, r.classText, r.place].join(" "))
     .join(" ");
+
   return /MOOC|慕课|网课|网络课程|线上|在线/.test(text);
 }
 
@@ -408,7 +525,10 @@ export function hasTimedRows(rows: readonly ScheduleRow[]): boolean {
 
 /** 判断排课行是否具有真实线下物理校区出席（排除网课、线上国安及无时间无教室的实践/指导占位行） */
 export function isPhysicalCampusRow(r: ScheduleRow): boolean {
-  if (!r.campus?.trim()) return false;
+  if (!r.campus?.trim()) {
+    return false;
+  }
+
   if (
     isSchoolMoocCode(r.code) ||
     isExternalOnlineCode(r.code) ||
@@ -418,6 +538,7 @@ export function isPhysicalCampusRow(r: ScheduleRow): boolean {
   ) {
     return false;
   }
+
   return (
     (r.weekday >= 1 && r.weekday <= 7 && r.start > 0 && r.end > 0) ||
     Boolean(r.place?.trim())
@@ -449,25 +570,46 @@ export function buildEquivalentDupMap(
   requireBothPicked = false
 ): Map<string, string> {
   const dupMap = new Map<string, string>();
-  if (!offers.length) return dupMap;
+
+  if (!offers.length) {
+    return dupMap;
+  }
+
   const byCode = new Map<string, string>();
+
   for (const o of offers) {
     const c = o.code.trim();
-    if (c && !byCode.has(c)) byCode.set(c, o.name);
+
+    if (c && !byCode.has(c)) {
+      byCode.set(c, o.name);
+    }
   }
+
   for (const [a, b] of EQUIVALENT_COURSE_PAIRS) {
     const nameA = byCode.get(a);
     const nameB = byCode.get(b);
+
     if (requireBothPicked) {
       if (nameA && nameB) {
-        if (!dupMap.has(b)) dupMap.set(b, nameA);
-        if (!dupMap.has(a)) dupMap.set(a, nameB);
+        if (!dupMap.has(b)) {
+          dupMap.set(b, nameA);
+        }
+
+        if (!dupMap.has(a)) {
+          dupMap.set(a, nameB);
+        }
       }
     } else {
-      if (nameA && !dupMap.has(b)) dupMap.set(b, nameA);
-      if (nameB && !dupMap.has(a)) dupMap.set(a, nameB);
+      if (nameA && !dupMap.has(b)) {
+        dupMap.set(b, nameA);
+      }
+
+      if (nameB && !dupMap.has(a)) {
+        dupMap.set(a, nameB);
+      }
     }
   }
+
   return dupMap;
 }
 
@@ -483,12 +625,23 @@ export function rowOptionLabel(
     | "classGroup"
   >
 ): string {
-  if (isMinorCourseRow(row)) return "辅修班";
-  if (!isPeRow(row)) return "";
+  if (isMinorCourseRow(row)) {
+    return "辅修班";
+  }
+
+  if (!isPeRow(row)) {
+    return "";
+  }
+
   const className = stripCourseTagFlags(row.className);
-  if (className && !/辅修/.test(className)) return className;
+
+  if (className && !className.includes("辅修")) {
+    return className;
+  }
+
   const text = stripCourseTagFlags(row.classText);
   const match = text.match(/^([^\s,，;；]+)/);
+
   return match ? match[1] : "";
 }
 
@@ -499,13 +652,20 @@ export function optionLabel(
   if (rows.length > 0 && rows.every((r) => isMinorCourseRow(r))) {
     return "辅修班";
   }
+
   const firstClassName = stripCourseTagFlags(rows[0]?.className);
+
   if (String(offering.name || "").includes("体育")) {
-    if (firstClassName) return firstClassName;
+    if (firstClassName) {
+      return firstClassName;
+    }
+
     const text = stripCourseTagFlags(rows[0]?.classText);
     const match = text.match(/^([^\s,，;；]+)/);
+
     return match ? match[1] : "体育项目";
   }
+
   return "";
 }
 
@@ -513,8 +673,18 @@ export function examLabel(
   item: Pick<CandidateItem, "exam" | "category" | "online">
 ): string {
   const text = String(item.exam || item.category || "");
-  if (text.includes("考试")) return "考试";
-  if (text.includes("考查") || text.includes("考察")) return "考查";
-  if (item.online) return "";
+
+  if (text.includes("考试")) {
+    return "考试";
+  }
+
+  if (text.includes("考查") || text.includes("考察")) {
+    return "考查";
+  }
+
+  if (item.online) {
+    return "";
+  }
+
   return String(item.exam || "");
 }

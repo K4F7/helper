@@ -10,6 +10,7 @@ import {
 export function useCardMarks() {
   const [dismissedCards, setDismissedCards] =
     useState<Set<string>>(loadDismissedCards);
+
   const [starredCards, setStarredCards] =
     useState<Set<string>>(loadStarredCards);
 
@@ -26,15 +27,25 @@ export function useCardMarks() {
       const removing = dismissedCards.has(cardKey);
       setDismissedCards((prev) => {
         const next = new Set(prev);
-        if (removing) next.delete(cardKey);
-        else next.add(cardKey);
+
+        if (removing) {
+          next.delete(cardKey);
+        } else {
+          next.add(cardKey);
+        }
+
         return next;
       });
+
       if (!removing && starredCards.has(cardKey)) {
         setStarredCards((prev) => {
-          if (!prev.has(cardKey)) return prev;
+          if (!prev.has(cardKey)) {
+            return prev;
+          }
+
           const next = new Set(prev);
           next.delete(cardKey);
+
           return next;
         });
       }
@@ -47,15 +58,25 @@ export function useCardMarks() {
       const removing = starredCards.has(cardKey);
       setStarredCards((prev) => {
         const next = new Set(prev);
-        if (removing) next.delete(cardKey);
-        else next.add(cardKey);
+
+        if (removing) {
+          next.delete(cardKey);
+        } else {
+          next.add(cardKey);
+        }
+
         return next;
       });
+
       if (!removing && dismissedCards.has(cardKey)) {
         setDismissedCards((prev) => {
-          if (!prev.has(cardKey)) return prev;
+          if (!prev.has(cardKey)) {
+            return prev;
+          }
+
           const next = new Set(prev);
           next.delete(cardKey);
+
           return next;
         });
       }
@@ -65,9 +86,13 @@ export function useCardMarks() {
 
   const clearDismissCard = useCallback((cardKey: string) => {
     setDismissedCards((prev) => {
-      if (!prev.has(cardKey)) return prev;
+      if (!prev.has(cardKey)) {
+        return prev;
+      }
+
       const next = new Set(prev);
       next.delete(cardKey);
+
       return next;
     });
   }, []);
@@ -76,6 +101,7 @@ export function useCardMarks() {
     setDismissedCards((prev) => {
       let changed = false;
       const next = new Set<string>();
+
       for (const k of prev) {
         if (k.startsWith(coursePrefix)) {
           changed = true;
@@ -83,14 +109,21 @@ export function useCardMarks() {
           next.add(k);
         }
       }
+
       return changed ? next : prev;
     });
   }, []);
 
   const cardRank = useCallback(
     (key: string, picked: boolean) => {
-      if (starredCards.has(key)) return -1;
-      if (!picked && dismissedCards.has(key)) return 1;
+      if (starredCards.has(key)) {
+        return -1;
+      }
+
+      if (!picked && dismissedCards.has(key)) {
+        return 1;
+      }
+
       return 0;
     },
     [dismissedCards, starredCards]

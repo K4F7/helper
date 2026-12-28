@@ -44,9 +44,9 @@ interface RecentSelection {
 }
 
 interface TelemetryClient {
-  capture(event: string, properties?: Record<string, unknown>): void;
-  get_session_id?(): string;
-  get_distinct_id?(): string;
+  capture: (event: string, properties?: Record<string, unknown>) => void;
+  get_session_id?: () => string;
+  get_distinct_id?: () => string;
 }
 
 const SYNC_HASH_SECRET_RE = /(#sync=)[^&\s#]+/gi;
@@ -59,8 +59,11 @@ let lastSelection: RecentSelection | null = null;
 
 /** Scrub cloud-sync secret tokens (`#sync=<token>`) from any URL or free-form string. */
 export function redactSyncHash(input: string): string {
-  if (!input.includes("#sync=")) return input;
-  return input.replace(SYNC_HASH_SECRET_RE, "$1[REDACTED]");
+  if (!input.includes("#sync=")) {
+    return input;
+  }
+
+  return input.replaceAll(SYNC_HASH_SECRET_RE, "$1[REDACTED]");
 }
 
 /**
@@ -70,14 +73,19 @@ export function redactSyncHash(input: string): string {
  */
 export function maskSensitiveInput(
   text: string,
-  element?: Pick<Element, "getAttribute">
+  element?: Pick<HTMLElement, "dataset">
 ): string {
-  if (!text) return text;
-  if (element?.getAttribute("data-ph-mask") === "true") {
+  if (!text) {
+    return text;
+  }
+
+  if (element?.dataset.phMask === "true") {
     return "*".repeat(text.length);
   }
+
   const withoutSync = redactSyncHash(text);
-  return withoutSync.replace(LONG_DIGIT_RUN_RE, (digits) =>
+
+  return withoutSync.replaceAll(LONG_DIGIT_RUN_RE, (digits) =>
     "*".repeat(digits.length)
   );
 }
@@ -88,39 +96,51 @@ export function sanitizeTelemetryProperties<T extends Record<string, unknown>>(
 ): T {
   let mutated = false;
   const copy: Record<string, unknown> = { ...properties };
+
   if ("$ip" in copy) {
     delete copy.$ip;
     mutated = true;
   }
+
   for (const [key, value] of Object.entries(copy)) {
     if (typeof value === "string" && value.includes("#sync=")) {
       copy[key] = redactSyncHash(value);
       mutated = true;
     }
   }
+
   return mutated ? (copy as T) : properties;
 }
 
 /** Redact ID-like numbers and sync hashes from zero-result search queries before capture. */
 export function sanitizeSearchQueryForEvent(rawQuery: string): string {
   const trimmed = rawQuery.trim().slice(0, 32);
+
   return maskSensitiveInput(trimmed);
 }
 
 function resolvePosthogApiKey(): string | null {
   const raw = import.meta.env.VITE_POSTHOG_KEY?.trim();
-  if (!raw) return null;
+
+  if (!raw) {
+    return null;
+  }
+
   if (
     import.meta.env.DEV &&
     import.meta.env.VITE_POSTHOG_ENABLE_DEV !== "true"
   ) {
     return null;
   }
+
   return raw;
 }
 
 function scheduleAfterPaint(task: () => void): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined") {
+    return;
+  }
+
   const ric = (
     window as Window & {
       requestIdleCallback?: (
@@ -129,6 +149,7 @@ function scheduleAfterPaint(task: () => void): void {
       ) => number;
     }
   ).requestIdleCallback;
+
   if (typeof ric === "function") {
     ric(task, { timeout: 1500 });
   } else {
@@ -137,9 +158,16 @@ function scheduleAfterPaint(task: () => void): void {
 }
 
 export function initTelemetry(): void {
-  if (initStarted || typeof window === "undefined") return;
+  if (initStarted || typeof window === "undefined") {
+    return;
+  }
+
   const apiKey = resolvePosthogApiKey();
-  if (!apiKey) return;
+
+  if (!apiKey) {
+    return;
+  }
+
   initStarted = true;
 
   scheduleAfterPaint(() => {
@@ -169,8 +197,10 @@ export function initTelemetry(): void {
             sanitizeTelemetryProperties(properties),
           loaded: (client) => {
             posthogInstance = client;
+
             while (pendingQueue.length > 0) {
               const item = pendingQueue.shift();
+
               if (item) {
                 client.capture(item.event, item.properties);
               }
@@ -178,8 +208,8 @@ export function initTelemetry(): void {
           },
         });
       })
-      .catch((err: unknown) => {
-        console.debug("telemetry load skipped", err);
+      .catch((error: unknown) => {
+        console.debug("telemetry load skipped", error);
       });
   });
 }
@@ -188,18 +218,28 @@ export function trackEvent(
   event: TelemetryEventName,
   properties?: TelemetryProperties
 ): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined") {
+    return;
+  }
+
   const cleaned = properties
     ? sanitizeTelemetryProperties(properties)
     : undefined;
+
   if (posthogInstance) {
     posthogInstance.capture(event, cleaned);
+
     return;
   }
-  if (!resolvePosthogApiKey()) return;
+
+  if (!resolvePosthogApiKey()) {
+    return;
+  }
+
   if (pendingQueue.length >= MAX_QUEUED_EVENTS) {
     pendingQueue.shift();
   }
+
   pendingQueue.push({ event, properties: cleaned });
 }
 
@@ -214,9 +254,13 @@ export function getTelemetrySessionMeta(): {
   readonly sessionId?: string;
   readonly distinctId?: string;
 } {
-  if (!posthogInstance) return {};
+  if (!posthogInstance) {
+    return {};
+  }
+
   const sessionId = posthogInstance.get_session_id?.() || undefined;
   const distinctId = posthogInstance.get_distinct_id?.() || undefined;
+
   return {
     ...(sessionId ? { sessionId } : {}),
     ...(distinctId ? { distinctId } : {}),
@@ -235,16 +279,22 @@ export function checkCourseQuickRevert(
   action: "undo" | "remove",
   options: { readonly targetKey?: string; readonly now?: number } = {}
 ): boolean {
-  if (!lastSelection) return false;
+  if (!lastSelection) {
+    return false;
+  }
+
   const now = options.now ?? Date.now();
   const elapsedMs = now - lastSelection.timestamp;
+
   const matchesTarget =
     action === "undo" ||
     !options.targetKey ||
     options.targetKey === lastSelection.key;
+
   if (!matchesTarget || elapsedMs < 0 || elapsedMs > QUICK_REVERT_WINDOW_MS) {
     return false;
   }
+
   const activeTab = lastSelection.activeTab;
   lastSelection = null;
   trackEvent("course_quick_revert", {
@@ -252,6 +302,7 @@ export function checkCourseQuickRevert(
     elapsed_ms: elapsedMs,
     active_tab: activeTab,
   });
+
   return true;
 }
 

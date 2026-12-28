@@ -23,9 +23,11 @@ export function teachingClassRawKey(row: ScheduleRow): string {
 
 export function teachingClassKey(row: ScheduleRow): string {
   const rawKey = teachingClassRawKey(row);
+
   if (rawKey) {
     return [(row.code || "").trim(), (row.name || "").trim(), rawKey].join("|");
   }
+
   return row.offerKey || "";
 }
 
@@ -33,6 +35,7 @@ export function isAmbiguousSameCourseGroup(
   rows: readonly ScheduleRow[]
 ): boolean {
   const teachingGroups = uniq(rows.map(teachingClassKey));
+
   return teachingGroups.length > 1;
 }
 
@@ -41,26 +44,39 @@ export function formatPeriod(
     Partial<Pick<ScheduleRow, "start" | "end">>
 ): string {
   const day = DAYS[row.weekday] || "";
+
   if (day && row.start && row.end) {
     return row.start === row.end
       ? `${day} 第${row.start}节`
       : `${day} 第${row.start}-${row.end}节`;
   }
+
   const raw = String(row.periodRaw || "").trim();
-  if (!raw) return day || "无固定";
+
+  if (!raw) {
+    return day || "无固定";
+  }
+
   const match = raw.match(/([一二三四五六日])\[(\d+)(?:-(\d+))?节?\]/);
+
   if (match) {
     const [, d, s, e] = match;
+
     return e && e !== s ? `周${d} 第${s}-${e}节` : `周${d} 第${s}节`;
   }
+
   return day ? `${day} ${raw}` : raw;
 }
 
 export function compactCandidateRows(
   rows: readonly IndexedScheduleRow[]
 ): IndexedScheduleRow[] {
-  if (rows.length <= 1) return [...rows];
+  if (rows.length <= 1) {
+    return [...rows];
+  }
+
   const map = new Map<string, IndexedScheduleRow>();
+
   for (const row of rows) {
     const key = [
       row.offerKey,
@@ -72,8 +88,10 @@ export function compactCandidateRows(
       row.place,
       isPeRow(row) ? rowOptionLabel(row) : "",
     ].join("|");
+
     map.set(key, row);
   }
+
   return [...map.values()].sort(
     (a, b) =>
       ZH_COLLATOR.compare(String(a.teacher || ""), String(b.teacher || "")) ||
@@ -86,8 +104,12 @@ export function compactCandidateRows(
 export function compactRows(
   rows: readonly IndexedScheduleRow[]
 ): IndexedScheduleRow[] {
-  if (rows.length <= 1) return [...rows];
+  if (rows.length <= 1) {
+    return [...rows];
+  }
+
   const map = new Map<string, IndexedScheduleRow>();
+
   for (const row of rows) {
     map.set(
       [row.weekday, row.periodRaw, row.weeksRaw, row.campus, row.place].join(
@@ -96,6 +118,7 @@ export function compactRows(
       row
     );
   }
+
   return [...map.values()].sort(
     (a, b) =>
       (a.weekday || 9) - (b.weekday || 9) ||
@@ -106,7 +129,11 @@ export function compactRows(
 
 export function sessionParts(row: ScheduleRow): SessionPart {
   const cached = sessionPartsCache.get(row);
-  if (cached) return cached;
+
+  if (cached) {
+    return cached;
+  }
+
   const part: SessionPart = {
     rowId: row.id,
     offerKey: row.offerKey,
@@ -122,7 +149,9 @@ export function sessionParts(row: ScheduleRow): SessionPart {
     end: Number(row.end) || 0,
     ...(isMinorCourseRow(row) ? { isMinor: true } : {}),
   };
+
   sessionPartsCache.set(row, part);
+
   return part;
 }
 
@@ -130,6 +159,7 @@ export function assignBlockStacks(
   blocks: readonly GridScheduleRow[]
 ): GridScheduleRow[] {
   const byDay = new Map<number, GridScheduleRow[]>();
+
   for (const row of blocks) {
     const list = byDay.get(row.weekday) ?? [];
     list.push(row);
@@ -168,7 +198,10 @@ export function assignBlockStacks(
         clusterMaxEnd = row.end;
       }
     }
-    if (currentCluster.length > 0) clusters.push(currentCluster);
+
+    if (currentCluster.length > 0) {
+      clusters.push(currentCluster);
+    }
 
     for (const cluster of clusters) {
       const colEnds: number[] = [];
@@ -176,16 +209,19 @@ export function assignBlockStacks(
 
       for (const row of cluster) {
         let col = colEnds.findIndex((end) => end < row.start);
+
         if (col === -1) {
           col = colEnds.length;
           colEnds.push(row.end);
         } else {
           colEnds[col] = row.end;
         }
+
         assignedCols.set(row, col);
       }
 
       const total = colEnds.length;
+
       for (const row of cluster) {
         stackInfo.set(row, { stack: assignedCols.get(row) ?? 0, total });
       }
@@ -194,6 +230,7 @@ export function assignBlockStacks(
 
   return blocks.map((row) => {
     const info = stackInfo.get(row);
+
     return info ? { ...row, _stack: info.stack, _stackTotal: info.total } : row;
   });
 }

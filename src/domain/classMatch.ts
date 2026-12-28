@@ -10,6 +10,7 @@ export function phantomDashZeroBase(
 ): string | null {
   const trimmed = String(className || "").trim();
   const match = trimmed.match(PHANTOM_DASH_ZERO_CLASS_RE);
+
   return match ? match[1].trim() : null;
 }
 
@@ -19,6 +20,7 @@ export function phantomDashDigitBase(
 ): string | null {
   const trimmed = String(className || "").trim();
   const match = trimmed.match(PHANTOM_DASH_DIGIT_CLASS_RE);
+
   return match ? match[1].trim() : null;
 }
 
@@ -36,19 +38,33 @@ export function collectPhantomClassMap(
   rawClassNames: Iterable<string>
 ): Map<string, string> {
   const byNorm = new Map<string, string>();
+
   for (const name of rawClassNames) {
     const key = norm(name);
-    if (key && !byNorm.has(key)) byNorm.set(key, name);
+
+    if (key && !byNorm.has(key)) {
+      byNorm.set(key, name);
+    }
   }
 
   const candidateBases = new Map<string, string>();
   const nonZeroCandidates = new Set<string>();
+
   for (const [key, name] of byNorm) {
     const base = phantomDashDigitBase(name);
-    if (!base) continue;
+
+    if (!base) {
+      continue;
+    }
+
     const baseKey = norm(base);
-    if (!baseKey || !byNorm.has(baseKey)) continue;
+
+    if (!baseKey || !byNorm.has(baseKey)) {
+      continue;
+    }
+
     const baseName = byNorm.get(baseKey) ?? base;
+
     if (phantomDashZeroBase(name)) {
       candidateBases.set(key, baseName);
     } else {
@@ -59,8 +75,10 @@ export function collectPhantomClassMap(
 
   if (nonZeroCandidates.size > 0) {
     const hasNonGeneral = new Set<string>();
+
     for (const row of schedule) {
       const cat = String(row.category || "");
+
       if (
         !cat.includes("必修") &&
         !cat.includes("选修") &&
@@ -69,14 +87,18 @@ export function collectPhantomClassMap(
       ) {
         continue;
       }
+
       const tokens = splitClassTokens(row.adminClass || row.classText);
+
       for (const tok of tokens) {
         const key = norm(tok);
+
         if (nonZeroCandidates.has(key)) {
           hasNonGeneral.add(key);
         }
       }
     }
+
     for (const key of hasNonGeneral) {
       candidateBases.delete(key);
     }
@@ -90,25 +112,38 @@ export function classFieldMatches(
   query: string
 ): boolean {
   const target = norm(query);
-  if (!target) return false;
+
+  if (!target) {
+    return false;
+  }
+
   const raw = String(text || "");
+
   const tokens = raw
     .split(/[,;\s，；、/]+/)
     .map(norm)
     .filter(Boolean);
+
   return tokens.includes(target) || norm(raw) === target;
 }
 
 export function classSearchNorm(text: string): string {
-  return norm(text).replace(/[()（）[\]【】{}《》<>·._\-－—]/g, "");
+  return norm(text).replaceAll(/[()（）[\]【】{}《》<>·._\-－—]/g, "");
 }
 
 export function isSubsequence(needle: string, hay: string): boolean {
   let i = 0;
+
   for (const ch of hay) {
-    if (ch === needle[i]) i += 1;
-    if (i >= needle.length) return true;
+    if (ch === needle[i]) {
+      i += 1;
+    }
+
+    if (i >= needle.length) {
+      return true;
+    }
   }
+
   return !needle.length;
 }
 
@@ -119,9 +154,12 @@ export function classContainsLoose(hay: string, needle: string): boolean {
 export function classMatchesSearch(name: string, query: string): boolean {
   const tokens = queryTokens(query).flatMap((t) => {
     const normalized = classSearchNorm(t);
+
     return normalized ? [normalized] : [];
   });
+
   const hay = classSearchNorm(name);
+
   return Boolean(
     tokens.length && tokens.every((token) => classContainsLoose(hay, token))
   );
@@ -132,8 +170,15 @@ export function classHitRank(name: string, query: string): number {
   const target = norm(query);
   const clean = classSearchNorm(name);
   const cleanTarget = classSearchNorm(query);
-  if (n === target || clean === cleanTarget) return 0;
-  if (n.startsWith(target) || clean.startsWith(cleanTarget)) return 1;
+
+  if (n === target || clean === cleanTarget) {
+    return 0;
+  }
+
+  if (n.startsWith(target) || clean.startsWith(cleanTarget)) {
+    return 1;
+  }
+
   return 2;
 }
 
@@ -142,17 +187,25 @@ export function parseClassMeta(text: string): {
   readonly major: string;
 } {
   const s = String(text || "").trim();
-  if (!s) return { grade: "", major: "" };
+
+  if (!s) {
+    return { grade: "", major: "" };
+  }
+
   // Pattern 1: Leading 2-digit grade, e.g. "25会计学S1班", "25软件工程(VR)UC1班"
   const lead = s.match(/^(\d{2})(.+?)(?:[A-Z]+\d+班|\d+班)$/);
+
   if (lead) {
     return { grade: lead[1], major: lead[2].trim() };
   }
+
   // Pattern 2: Trailing grade+class digits, e.g. "软件工程241", "软件工程2512", "金融学(CFA方向)241-0"
   const trail = s.match(/^(.+?)(\d{2})\d{1,2}(?:[-－]\d+)?$/);
+
   if (trail) {
     return { grade: trail[2], major: trail[1].trim() };
   }
+
   return {
     grade: "",
     major: s
@@ -164,7 +217,11 @@ export function parseClassMeta(text: string): {
 
 export function splitClassTokens(text: string | undefined): string[] {
   const raw = String(text || "").trim();
-  if (!raw) return [];
+
+  if (!raw) {
+    return [];
+  }
+
   return raw.split(/[,，;；、\s]+/).filter(Boolean);
 }
 
@@ -188,17 +245,30 @@ export function classFieldGradeMajorMatches(
   grade: string
 ): boolean {
   const targetMajor = norm(major);
-  if (!targetMajor) return false;
+
+  if (!targetMajor) {
+    return false;
+  }
+
   const raw = String(text || "");
+
   const tokens = raw
     .split(/[,;\s，；、/]+/)
     .map((s) => s.trim())
     .filter(Boolean);
+
   return tokens.some((tok) => {
     const meta = parseClassMeta(tok);
-    if (norm(meta.major) !== targetMajor) return false;
+
+    if (norm(meta.major) !== targetMajor) {
+      return false;
+    }
+
     // Strict grade isolation: never mix 24/25/26 grades!
-    if (grade && meta.grade && meta.grade !== grade) return false;
+    if (grade && meta.grade && meta.grade !== grade) {
+      return false;
+    }
+
     return true;
   });
 }
@@ -220,9 +290,13 @@ const rowClassTokenSetCache = new WeakMap<ScheduleRow, ReadonlySet<string>>();
 
 export function getRowClassTokenSet(row: ScheduleRow): ReadonlySet<string> {
   const cached = rowClassTokenSetCache.get(row);
-  if (cached) return cached;
+
+  if (cached) {
+    return cached;
+  }
 
   const set = new Set<string>();
+
   const fields = [
     row.classText,
     row.adminClass,
@@ -231,23 +305,38 @@ export function getRowClassTokenSet(row: ScheduleRow): ReadonlySet<string> {
     row.className,
     row.classGroup,
   ];
+
   for (const field of fields) {
     const raw = String(field || "");
     const full = norm(raw);
-    if (!full) continue;
+
+    if (!full) {
+      continue;
+    }
+
     set.add(full);
+
     for (const part of raw.split(/[,;\s，；、/]+/)) {
       const tok = norm(part);
-      if (tok) set.add(tok);
+
+      if (tok) {
+        set.add(tok);
+      }
     }
   }
+
   rowClassTokenSetCache.set(row, set);
+
   return set;
 }
 
 export function rowMatchesClassQuery(row: ScheduleRow, query: string): boolean {
   const target = norm(query);
-  if (!target) return false;
+
+  if (!target) {
+    return false;
+  }
+
   return getRowClassTokenSet(row).has(target);
 }
 
@@ -256,8 +345,14 @@ export function rowMatchesGradeMajorQuery(
   major: string,
   grade: string
 ): boolean {
-  if (!major) return true;
-  if (!rowClassBlob(row).trim()) return true;
+  if (!major) {
+    return true;
+  }
+
+  if (!rowClassBlob(row).trim()) {
+    return true;
+  }
+
   return [
     row.classText,
     row.adminClass,

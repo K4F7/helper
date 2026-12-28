@@ -44,6 +44,7 @@ const appVersion =
 
 function versionManifestPlugin(version: string): Plugin {
   const payload = JSON.stringify({ version });
+
   return {
     name: "app-version-manifest",
     configurePreviewServer(server) {
@@ -51,6 +52,7 @@ function versionManifestPlugin(version: string): Plugin {
         if (req.url?.split("?")[0] === "/version.json") {
           res.setHeader("Cache-Control", "no-store");
         }
+
         next();
       });
     },
@@ -58,6 +60,7 @@ function versionManifestPlugin(version: string): Plugin {
       if (this.environment && this.environment.name !== "client") {
         return;
       }
+
       this.emitFile({
         type: "asset",
         fileName: "version.json",
@@ -168,7 +171,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      "@": decodeURIComponent(new URL("./src", import.meta.url).pathname),
+      "@": decodeURIComponent(new URL("src", import.meta.url).pathname),
     },
   },
 });

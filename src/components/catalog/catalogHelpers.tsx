@@ -1,4 +1,5 @@
-import { findSessionConflicts, type selectedRows } from "@/domain/selector";
+import { findSessionConflicts } from "@/domain/selector";
+import type { selectedRows } from "@/domain/selector";
 import type { BackupTarget, CandidateItem, SessionPart } from "@/domain/types";
 
 export interface BackupPickingContext {
@@ -55,21 +56,31 @@ export interface SlotFilter {
 }
 
 export type CreditFilter = "all" | "fit" | "le1" | "2" | "ge3";
+
 export type ExamFilter = "all" | "考查" | "考试";
 
 export function sessionMatchesSlot(
   session: SessionPart,
   slot: SlotFilter | null
 ): boolean {
-  if (!slot || (slot.weekday === 0 && slot.start === 0)) return true;
-  if (session.weekday <= 0 || session.start <= 0 || session.end <= 0)
+  if (!slot || (slot.weekday === 0 && slot.start === 0)) {
+    return true;
+  }
+
+  if (session.weekday <= 0 || session.start <= 0 || session.end <= 0) {
     return false;
-  if (slot.weekday > 0 && session.weekday !== slot.weekday) return false;
+  }
+
+  if (slot.weekday > 0 && session.weekday !== slot.weekday) {
+    return false;
+  }
+
   if (slot.start > 0 && slot.end > 0) {
     return (
       Math.max(session.start, slot.start) <= Math.min(session.end, slot.end)
     );
   }
+
   return true;
 }
 
@@ -78,28 +89,52 @@ export function creditMatchesFilter(
   filter: CreditFilter,
   remainingCredits: number
 ): boolean {
-  if (filter === "all") return true;
+  if (filter === "all") {
+    return true;
+  }
+
   switch (filter) {
-    case "fit":
+    case "fit": {
       return credit <= remainingCredits + 1e-6;
-    case "le1":
+    }
+
+    case "le1": {
       return credit <= 1 + 1e-6;
-    case "2":
+    }
+
+    case "2": {
       return Math.abs(credit - 2) < 1e-6;
-    case "ge3":
+    }
+
+    case "ge3": {
       return credit >= 3 - 1e-6;
-    default:
+    }
+
+    default: {
       return true;
+    }
   }
 }
 
 export type SlotPreset = "all" | "am" | "pm" | "eve" | "custom";
 
 export function slotPresetOf(slot: SlotFilter | null): SlotPreset {
-  if (!slot || slot.start === 0) return "all";
-  if (slot.start === 1 && slot.end === 5) return "am";
-  if (slot.start === 6 && slot.end === 9) return "pm";
-  if (slot.start === 10 && slot.end === 13) return "eve";
+  if (!slot || slot.start === 0) {
+    return "all";
+  }
+
+  if (slot.start === 1 && slot.end === 5) {
+    return "am";
+  }
+
+  if (slot.start === 6 && slot.end === 9) {
+    return "pm";
+  }
+
+  if (slot.start === 10 && slot.end === 13) {
+    return "eve";
+  }
+
   return "custom";
 }
 
@@ -130,9 +165,11 @@ export function groupByOffer(
       sessions: SessionPart[];
     }
   >();
+
   for (const s of item.sessions) {
     const key = s.offerKey || `${s.teacher}|${s.option}`;
     const existing = map.get(key);
+
     if (existing) {
       existing.sessions.push(s);
     } else {
@@ -188,12 +225,24 @@ export function filterVisibleOfferGroups(
     hideEarlyEight,
     slotFilter,
   } = options;
+
   return allGroups.filter((g) => {
-    if (selectedKeySet.has(g.offerKey)) return true;
-    if (hideConflicts && g.conflicts.length > 0) return false;
-    if (hideEarlyEight && activeTab !== "online" && g.isEarlyEight)
+    if (selectedKeySet.has(g.offerKey)) {
+      return true;
+    }
+
+    if (hideConflicts && g.conflicts.length > 0) {
       return false;
-    if (activeTab !== "online" && g.isCrossCampus) return false;
+    }
+
+    if (hideEarlyEight && activeTab !== "online" && g.isEarlyEight) {
+      return false;
+    }
+
+    if (activeTab !== "online" && g.isCrossCampus) {
+      return false;
+    }
+
     if (
       slotFilter &&
       activeTab !== "online" &&
@@ -201,6 +250,7 @@ export function filterVisibleOfferGroups(
     ) {
       return false;
     }
+
     return true;
   });
 }
@@ -223,6 +273,7 @@ export function groupOffersByTeacher(
   for (const g of groups) {
     const key = g.option ? `${g.option}|${g.teacher}` : g.teacher;
     const existing = map.get(key);
+
     if (existing) {
       existing.offers.push(g);
     } else {
@@ -238,21 +289,30 @@ export function groupOffersByTeacher(
     .map(([bucketKey, b]) => {
       const sortedOffers = [...b.offers].sort((a, c) => {
         const ov = Number(a.isOverflow) - Number(c.isOverflow);
-        if (ov !== 0) return ov;
+
+        if (ov !== 0) {
+          return ov;
+        }
+
         const as = a.sessions[0];
         const cs = c.sessions[0];
+
         return (
           (as?.weekday || 9) - (cs?.weekday || 9) ||
           (as?.start || 99) - (cs?.start || 99)
         );
       });
+
       const pickedOffer =
         sortedOffers.find((o) => selectedKeySet.has(o.offerKey)) ?? null;
+
       const freeCount = sortedOffers.filter(
         (o) => o.conflicts.length === 0 && !o.partnerConflicts?.length
       ).length;
+
       const allOverflow =
         sortedOffers.length > 0 && sortedOffers.every((o) => o.isOverflow);
+
       return {
         bucketKey,
         teacher: b.teacher,
@@ -277,21 +337,30 @@ export function groupOffersByTeacher(
 export function sharedTimeLabelOf(
   groups: readonly GroupedOfferRow[]
 ): string | null {
-  if (groups.length < 2) return null;
+  if (groups.length < 2) {
+    return null;
+  }
+
   const first = groups[0].sessions.some((s) => s.weekday > 0)
     ? compactPeriodText(groups[0].sessions)
     : "";
-  if (!first) return null;
+
+  if (!first) {
+    return null;
+  }
+
   const allSame = groups.every(
     (g) =>
       g.sessions.some((s) => s.weekday > 0) &&
       compactPeriodText(g.sessions) === first
   );
+
   return allSame ? first : null;
 }
 
 export function shortPlace(sessions: readonly SessionPart[]): string {
   const first = sessions[0]?.place || "";
+
   return first
     .replace(/^[^·]+·\s*/, "")
     .replace(/\(\d+\)$/, "")
@@ -306,6 +375,7 @@ export function renderExamTag(exam: string) {
       </span>
     );
   }
+
   if (exam === "考查") {
     return (
       <span className="bg-brand-soft text-brand shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold">
@@ -313,5 +383,6 @@ export function renderExamTag(exam: string) {
       </span>
     );
   }
+
   return null;
 }

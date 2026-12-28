@@ -1,5 +1,6 @@
 import { AlertTriangle, Check, Copy, RefreshCw, RotateCcw } from "lucide-react";
-import { Component, type ErrorInfo, type PropsWithChildren } from "react";
+import { Component } from "react";
+import type { ErrorInfo, PropsWithChildren } from "react";
 
 import { STORAGE_KEY } from "@/domain/constants";
 import { extractEmergencySelectionText } from "@/services/emergencySelection";
@@ -51,9 +52,10 @@ export class AppErrorBoundary extends Component<
     }
   }
 
-  private handleCopy = async () => {
+  private readonly handleCopy = async () => {
     const text = this.readRescueText();
     let ok = false;
+
     if (navigator.clipboard?.writeText) {
       try {
         await navigator.clipboard.writeText(text);
@@ -62,6 +64,7 @@ export class AppErrorBoundary extends Component<
         // Fallback below
       }
     }
+
     if (!ok) {
       try {
         const ta = document.createElement("textarea");
@@ -69,30 +72,34 @@ export class AppErrorBoundary extends Component<
         ta.setAttribute("readonly", "");
         ta.style.position = "fixed";
         ta.style.opacity = "0";
-        document.body.appendChild(ta);
+        document.body.append(ta);
         ta.select();
         ok = document.execCommand("copy");
-        document.body.removeChild(ta);
+        ta.remove();
       } catch {
         ok = false;
       }
     }
+
     if (ok) {
       this.setState({ copied: true });
       window.setTimeout(() => this.setState({ copied: false }), 2000);
     }
   };
 
-  private handleResetAndReload = () => {
+  private readonly handleResetAndReload = () => {
     if (!this.state.confirmReset) {
       this.setState({ confirmReset: true });
+
       return;
     }
+
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
       // Ignore storage errors
     }
+
     window.location.reload();
   };
 

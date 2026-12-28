@@ -1,6 +1,7 @@
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 
-import { directSelectCandidate, type WorkflowTab } from "@/domain/candidates";
+import { directSelectCandidate } from "@/domain/candidates";
+import type { WorkflowTab } from "@/domain/candidates";
 import {
   dimensionShortLabel,
   examLabel,
@@ -20,15 +21,17 @@ import type { CandidateItem } from "@/domain/types";
 
 import { QuickTip } from "../ui/tooltip";
 import {
-  type BackupPickingContext,
   compactPeriodText,
-  type GroupedOfferRow,
   groupOffersByTeacher,
   ROW_ACTION_BTN,
   renderExamTag,
   sharedTimeLabelOf,
   TABLE_GRID_COLS,
-  type TimetablePreview,
+} from "./catalogHelpers";
+import type {
+  BackupPickingContext,
+  GroupedOfferRow,
+  TimetablePreview,
 } from "./catalogHelpers";
 import { ExpandedClassPicker } from "./ExpandedClassPicker";
 import type { useCardMarks } from "./useCardMarks";
@@ -103,14 +106,19 @@ export function CourseRow({
   const isExt = isExternalOnlineCode(item.code);
   const isMooc = isSchoolMoocCode(item.code);
   const isFreshmanGuoan = isFreshmanNationalSecurityCode(item.code);
+
   const isOfflineExamRisk =
     isMooc && item.credit >= SCHOOL_MOOC_OFFLINE_EXAM_CREDIT;
+
   const extPlatform = externalPlatformOf(item.code, item.name);
+
   const displayName =
     activeTab === "online" && extPlatform
       ? stripOnlinePlatformSuffix(item.name)
       : item.name;
+
   const moduleShort = dimensionShortLabel(item.block);
+
   const offlineExamBadge = isOfflineExamRisk ? (
     <QuickTip
       content={`${SCHOOL_MOOC_OFFLINE_EXAM_CREDIT} 学分及以上校级慕课通常需线下期末考`}
@@ -135,12 +143,16 @@ export function CourseRow({
 
   const pickedGroup = visibleGroups.find((g) => selectedKeySet.has(g.offerKey));
   const isDirectSelected = isDirect && selectedKeySet.has(item.key);
+
   const isGeneralAdded =
     item.kind === "general" && selectedMoocSet.has(item.key);
+
   const alreadySelected = Boolean(
     pickedGroup || isDirectSelected || isGeneralAdded
   );
+
   const exceedsCap = !alreadySelected && item.credit > remainingCredits;
+
   const overCapBadge = exceedsCap ? (
     <QuickTip content="选修此课将超过本学期可修学分上限">
       <span className="text-danger text-[11px] font-medium whitespace-nowrap">
@@ -151,15 +163,19 @@ export function CourseRow({
 
   if (item.kind === "general" || isDirect || visibleGroups.length <= 1) {
     const single = visibleGroups[0];
+
     const hasConflict = Boolean(
       single && !alreadySelected && single.conflicts.length > 0
     );
+
     const isLocked = Boolean(single && lockedSet.has(single.offerKey));
+
     const teacherText = single
       ? single.option
         ? `${single.teacher} · ${single.option}`
         : single.teacher
       : item.teacher;
+
     const timeText =
       single && single.sessions.some((s) => s.weekday > 0)
         ? compactPeriodText(single.sessions)
@@ -168,11 +184,13 @@ export function CourseRow({
           : isMooc
             ? "校级慕课"
             : "线上";
+
     const placeTooltip = single
       ? [...new Set(single.sessions.map((s) => s.place).filter(Boolean))].join(
           "；"
         )
       : "";
+
     const shortPlace = single
       ? [
           ...new Set(
@@ -187,10 +205,13 @@ export function CourseRow({
       item.kind === "general"
         ? { kind: "general" as const, key: item.key }
         : { kind: "course" as const, key: single?.offerKey ?? item.key };
+
     const singleTargetId = backupPrimaryId(singleTarget.kind, singleTarget.key);
+
     const isBackupPrimarySelf = Boolean(
       backupMode && singleTargetId === backupMode.primaryId
     );
+
     const isBackedUp = Boolean(
       backupMode && backupMode.existingBackupKeys.has(singleTargetId)
     );
@@ -388,20 +409,29 @@ export function CourseRow({
               onClick={() => {
                 onHoverPreview(null);
                 const canCross = allowCross || Boolean(single?.isOverflow);
+
                 if (item.kind === "general") {
-                  if (isGeneralAdded) onRemoveMooc(item.key);
-                  else onAddMooc(item.key);
+                  if (isGeneralAdded) {
+                    onRemoveMooc(item.key);
+                  } else {
+                    onAddMooc(item.key);
+                  }
                 } else if (isDirect) {
-                  if (isDirectSelected) onRemoveKey(item.key);
-                  else onAddKey(item.key, canCross);
+                  if (isDirectSelected) {
+                    onRemoveKey(item.key);
+                  } else {
+                    onAddKey(item.key, canCross);
+                  }
                 } else if (single) {
-                  if (alreadySelected) onRemoveKey(single.offerKey);
-                  else
+                  if (alreadySelected) {
+                    onRemoveKey(single.offerKey);
+                  } else {
                     onSelectKey(
                       single.offerKey,
                       single.sessions[0]?.rowId,
                       canCross
                     );
+                  }
                 }
               }}
               className={`${ROW_ACTION_BTN} cursor-pointer ${
@@ -433,10 +463,13 @@ export function CourseRow({
   }
 
   const teacherBuckets = groupOffersByTeacher(visibleGroups, selectedKeySet);
+
   const freeCount = visibleGroups.filter(
     (g) => g.conflicts.length === 0
   ).length;
+
   const sharedTime = sharedTimeLabelOf(visibleGroups);
+
   const backedUpGroupCount = backupMode
     ? visibleGroups.filter((g) =>
         backupMode.existingBackupKeys.has(backupPrimaryId("course", g.offerKey))

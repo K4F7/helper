@@ -10,18 +10,25 @@ export interface DatasetBucketObject {
 }
 
 export interface DatasetR2Bucket {
-  head(key: string): Promise<DatasetBucketObject | null>;
-  get(key: string): Promise<DatasetBucketObject | null>;
+  head: (key: string) => Promise<DatasetBucketObject | null>;
+  get: (key: string) => Promise<DatasetBucketObject | null>;
 }
 
 export interface StaticAssetsFetcher {
-  fetch(input: Request): Promise<Response>;
+  fetch: (input: Request) => Promise<Response>;
 }
 
 function etagMatches(ifNoneMatch: string | null, httpEtag: string): boolean {
-  if (!ifNoneMatch) return false;
+  if (!ifNoneMatch) {
+    return false;
+  }
+
   const trimmed = ifNoneMatch.trim();
-  if (trimmed === "*") return true;
+
+  if (trimmed === "*") {
+    return true;
+  }
+
   return trimmed
     .split(",")
     .map((part) => part.trim())
@@ -33,9 +40,17 @@ function etagMatches(ifNoneMatch: string | null, httpEtag: string): boolean {
 
 export function matchDatasetKey(pathname: string): string | null {
   const match = DATASET_PATH_RE.exec(pathname);
-  if (!match) return null;
+
+  if (!match) {
+    return null;
+  }
+
   const key = match[1];
-  if (key.includes("..")) return null;
+
+  if (key.includes("..")) {
+    return null;
+  }
+
   return key;
 }
 
@@ -46,6 +61,7 @@ export async function handleDatasetRequest(
 ): Promise<Response> {
   const url = new URL(request.url);
   const key = matchDatasetKey(url.pathname);
+
   if (!key) {
     return jsonResponse({ ok: false, error: "not_found" }, 404);
   }
@@ -62,14 +78,17 @@ export async function handleDatasetRequest(
   // Check metadata first on HEAD or conditional GET to avoid opening an unused R2 body stream
   if (isHead || ifNoneMatch) {
     const meta = await bucket.head(key);
+
     if (meta) {
       const revalidateHeaders: Record<string, string> = {
         "Cache-Control": DATASET_CACHE_CONTROL,
         ETag: meta.httpEtag,
       };
+
       if (etagMatches(ifNoneMatch, meta.httpEtag)) {
         return new Response(null, { status: 304, headers: revalidateHeaders });
       }
+
       if (isHead) {
         return new Response(null, {
           status: 200,
@@ -82,15 +101,18 @@ export async function handleDatasetRequest(
       }
     } else if (assets) {
       const fallback = await assets.fetch(request);
+
       const contentType = (
         fallback.headers.get("content-type") || ""
       ).toLowerCase();
+
       if (
         (fallback.ok || fallback.status === 304) &&
         !contentType.includes("text/html")
       ) {
         return fallback;
       }
+
       return jsonResponse({ ok: false, error: "not_found" }, 404);
     } else {
       return jsonResponse({ ok: false, error: "not_found" }, 404);
@@ -98,12 +120,15 @@ export async function handleDatasetRequest(
   }
 
   const obj = await bucket.get(key);
+
   if (!obj) {
     if (assets) {
       const fallback = await assets.fetch(request);
+
       const contentType = (
         fallback.headers.get("content-type") || ""
       ).toLowerCase();
+
       if (
         (fallback.ok || fallback.status === 304) &&
         !contentType.includes("text/html")
@@ -111,11 +136,13 @@ export async function handleDatasetRequest(
         return fallback;
       }
     }
+
     return jsonResponse({ ok: false, error: "not_found" }, 404);
   }
 
   if (etagMatches(ifNoneMatch, obj.httpEtag)) {
     await obj.body?.cancel();
+
     return new Response(null, {
       status: 304,
       headers: {

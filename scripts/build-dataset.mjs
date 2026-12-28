@@ -2,14 +2,11 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { createServer } from "vite";
 
-const ROOT_DIR = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  ".."
-);
+const ROOT_DIR = path.resolve(import.meta.dirname, "..");
+
 const DEFAULT_OUT_PATH = path.join(ROOT_DIR, "public/courses-262.json");
 
 function printUsage() {
@@ -33,28 +30,34 @@ function parseArgs(argv) {
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
+
     if (arg === "--help" || arg === "-h") {
       printUsage();
       process.exit(0);
     }
+
     if (arg === "--dry-run") {
       dryRun = true;
       continue;
     }
+
     if (arg === "--skip-audit") {
       skipAudit = true;
       continue;
     }
+
     if (arg === "--out") {
       outPath = path.resolve(argv[i + 1] || "");
       i += 1;
       continue;
     }
+
     if (arg === "--label") {
       label = (argv[i + 1] || "").trim();
       i += 1;
       continue;
     }
+
     if (!arg.startsWith("-") && !inputPath) {
       inputPath = path.resolve(arg);
     }
@@ -65,8 +68,9 @@ function parseArgs(argv) {
 
 async function readExistingDatasetIfPresent(outPath, CourseDatasetSchema) {
   try {
-    const raw = await fs.readFile(outPath, "utf8");
+    const raw = await fs.readFile(outPath, "utf-8");
     const parsed = CourseDatasetSchema.safeParse(JSON.parse(raw));
+
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
@@ -77,6 +81,7 @@ async function main() {
   const { inputPath, outPath, label, dryRun, skipAudit } = parseArgs(
     process.argv.slice(2)
   );
+
   if (!inputPath) {
     printUsage();
     process.exit(1);
@@ -100,18 +105,22 @@ async function main() {
   });
 
   let cleanPayload;
+
   try {
     const { compactDataset, parseUploadedFile } = await vite.ssrLoadModule(
       "/src/services/excelParser.ts"
     );
+
     const { diffCourseDatasets, formatDatasetDiffReport } =
       await vite.ssrLoadModule("/src/services/datasetDiff.ts");
+
     const { CourseDatasetSchema } = await vite.ssrLoadModule(
       "/src/domain/types.ts"
     );
 
     const inputFile = new File([fileBytes], fileName);
     const parsedResult = await parseUploadedFile(inputFile);
+
     if (!parsedResult.ok) {
       console.error(`解析失败: ${parsedResult.error.message}`);
       process.exit(1);
@@ -135,6 +144,7 @@ async function main() {
       outPath,
       CourseDatasetSchema
     );
+
     if (existing) {
       const diff = diffCourseDatasets(existing, cleanPayload);
       console.log(formatDatasetDiffReport(diff));
@@ -149,12 +159,13 @@ async function main() {
 
   if (dryRun) {
     console.log("\n[--dry-run] 未写入输出文件。");
+
     return;
   }
 
   await fs.mkdir(path.dirname(outPath), { recursive: true });
   const tmpPath = `${outPath}.tmp-${process.pid}`;
-  await fs.writeFile(tmpPath, JSON.stringify(cleanPayload), "utf8");
+  await fs.writeFile(tmpPath, JSON.stringify(cleanPayload), "utf-8");
   await fs.rename(tmpPath, outPath);
   const stat = await fs.stat(outPath);
   console.log(
@@ -163,6 +174,7 @@ async function main() {
 
   if (!skipAudit) {
     console.log("\n正在执行全校课表不变量审计测试...");
+
     const res = spawnSync(
       "pnpm",
       [
@@ -175,6 +187,7 @@ async function main() {
       ],
       { cwd: ROOT_DIR, stdio: "inherit" }
     );
+
     if (res.status !== 0) {
       console.error(
         "\n课表不变量审计未通过！请检查上述报错后再执行 pnpm run dataset:upload。"
@@ -184,7 +197,7 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
+main().catch((error) => {
+  console.error(error);
   process.exit(1);
 });

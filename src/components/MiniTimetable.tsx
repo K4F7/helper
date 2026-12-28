@@ -22,8 +22,8 @@ import {
 import {
   buildSelectionSummary,
   formatCourseCode,
-  type SelfPickedEntry,
 } from "@/domain/selectionSummary";
+import type { SelfPickedEntry } from "@/domain/selectionSummary";
 import {
   findSessionConflicts,
   isSameExclusiveCourse,
@@ -40,11 +40,8 @@ import type {
 } from "@/domain/types";
 import { trackFeatureUsed } from "@/services/telemetry";
 
-import {
-  formatPeriodRangeLabel,
-  type SlotFilter,
-  type TimetablePreview,
-} from "./catalog/catalogHelpers";
+import { formatPeriodRangeLabel } from "./catalog/catalogHelpers";
+import type { SlotFilter, TimetablePreview } from "./catalog/catalogHelpers";
 import { CopyCodeChip } from "./CopyCodeChip";
 import { QuickTip } from "./ui/tooltip";
 
@@ -66,26 +63,33 @@ function roundBadgeMeta(item: SelfPickedEntry): RoundBadgeMeta | null {
       className: "border-orange-300/90 bg-orange-100/90 text-orange-800",
     };
   }
+
   switch (item.roundTag) {
-    case "大一":
+    case "大一": {
       return {
         label: "大一",
         tip: `大一专属选课：${SEMESTER_CONFIG.schedule.freshman} 在教务系统二选一`,
         className: "border-brand-border bg-brand-soft text-brand",
       };
-    case "一轮":
+    }
+
+    case "一轮": {
       return {
         label: "一轮",
         tip: "第一轮直接对本班开放：进「选课(按开课计划)」选定",
         className: "border-brand-border bg-brand-soft text-brand",
       };
-    case "辅修":
+    }
+
+    case "辅修": {
       return {
         label: "辅修",
         tip: "辅修专班：第一轮进「选课(按开课计划)」切「辅修」范围选定",
         className: "border-violet-200 bg-violet-50 text-violet-700",
       };
-    case "网课":
+    }
+
+    case "网课": {
       return {
         label: "网课",
         tip: item.isCrossScope
@@ -93,7 +97,9 @@ function roundBadgeMeta(item: SelfPickedEntry): RoundBadgeMeta | null {
           : "网络课程：第二轮进「选课(外年级/专业)」输课程代码选定",
         className: "border-line-strong/80 bg-subtle text-stone-700",
       };
-    case "二轮":
+    }
+
+    case "二轮": {
       return {
         label: "二轮",
         tip: item.isCrossScope
@@ -101,10 +107,15 @@ function roundBadgeMeta(item: SelfPickedEntry): RoundBadgeMeta | null {
           : "第二轮通识选修：进「选课(外年级/专业)」搜代码选（勿选年级/专业下拉框）",
         className: "border-orange-300/90 bg-orange-100/90 text-orange-800",
       };
-    case undefined:
+    }
+
+    case undefined: {
       return null;
-    default:
+    }
+
+    default: {
       return null;
+    }
   }
 }
 
@@ -144,52 +155,73 @@ export function MiniTimetable({
   onHoverPreview,
 }: MiniTimetableProps) {
   const [shareOpen, setShareOpen] = useState(false);
+
   const lockedSet = useMemo(
     () => new Set(state.lockedKeys),
     [state.lockedKeys]
   );
+
   const allSelectedRows = useMemo(
     () => selectedRows(dataset, state),
     [dataset, state.selectedKeys, state.selectedRowIds]
   );
+
   const currentWeekRows = useMemo(
     () => allSelectedRows.filter((r) => weekOK(r, state.week)),
     [allSelectedRows, state.week]
   );
+
   const conflictKeys = useMemo(
     () => currentConflictKeys(currentWeekRows),
     [currentWeekRows]
   );
+
   const allConflictKeys = useMemo(
     () => currentConflictKeys(allSelectedRows),
     [allSelectedRows]
   );
+
   const conflicts = useMemo(
     () => conflictWarnings(allSelectedRows, state.week),
     [allSelectedRows, state.week]
   );
+
   const cross = useMemo(
     () => crossCampusWarnings(allSelectedRows),
     [allSelectedRows]
   );
+
   const hasSat = useMemo(
     () =>
       allSelectedRows.some((r) => r.weekday === 6 && r.start > 0 && r.end > 0),
     [allSelectedRows]
   );
+
   const hasSun = useMemo(
     () =>
       allSelectedRows.some((r) => r.weekday === 7 && r.start > 0 && r.end > 0),
     [allSelectedRows]
   );
+
   const weekdays = useMemo(() => {
     const days = [1, 2, 3, 4, 5];
-    if (hasSat) days.push(6);
-    if (hasSun) days.push(7);
+
+    if (hasSat) {
+      days.push(6);
+    }
+
+    if (hasSun) {
+      days.push(7);
+    }
+
     return days;
   }, [hasSat, hasSun]);
+
   const previewHiddenWeekendLabels = useMemo(() => {
-    if (!preview) return [];
+    if (!preview) {
+      return [];
+    }
+
     return [
       ...new Set(
         preview.sessions
@@ -203,6 +235,7 @@ export function MiniTimetable({
       ),
     ];
   }, [preview, weekdays]);
+
   const stats = useMemo(
     () => selectedStats(dataset, state),
     [
@@ -214,6 +247,7 @@ export function MiniTimetable({
       state.selectedMooc,
     ]
   );
+
   const overLimit = state.creditLimit > 0 && stats.credits > state.creditLimit;
 
   const blocks = useMemo(() => {
@@ -225,10 +259,12 @@ export function MiniTimetable({
       string,
       GridScheduleRow & { _inCurrentWeek: boolean }
     >();
+
     for (const r of raw) {
       const key = `${r.offerKey}|${r.weekday}|${r.start}|${r.end}`;
       const inCurrent = weekOK(r, state.week);
       const existing = byKey.get(key);
+
       if (existing) {
         if (inCurrent && !existing._inCurrentWeek) {
           byKey.set(key, { ...r, _pending: false, _inCurrentWeek: true });
@@ -237,13 +273,16 @@ export function MiniTimetable({
         byKey.set(key, { ...r, _pending: false, _inCurrentWeek: inCurrent });
       }
     }
-    return assignBlockStacks([...byKey.values()]) as Array<
-      GridScheduleRow & { _inCurrentWeek: boolean }
-    >;
+
+    return assignBlockStacks([...byKey.values()]) as (GridScheduleRow & {
+      _inCurrentWeek: boolean;
+    })[];
   }, [allSelectedRows, state.week, weekdays]);
 
   const previewBlocks = useMemo(() => {
-    if (!preview) return [];
+    if (!preview) {
+      return [];
+    }
 
     // Check against all selected rows across all weeks, ignoring unlocked mutually-exclusive siblings
     const previewTarget = {
@@ -264,16 +303,27 @@ export function MiniTimetable({
     >();
 
     for (const s of preview.sessions) {
-      if (!weekdays.includes(s.weekday) || !s.start || !s.end) continue;
+      if (!weekdays.includes(s.weekday) || !s.start || !s.end) {
+        continue;
+      }
+
       const key = `${s.weekday}-${s.start}-${s.end}`;
 
       let collides = false;
+
       const excluded = preview.excludeOfferKeys
         ? new Set(preview.excludeOfferKeys)
         : null;
+
       for (const r of allSelectedRows) {
-        if (!r.weekday || !r.start || !r.end) continue;
-        if (excluded?.has(r.offerKey)) continue;
+        if (!r.weekday || !r.start || !r.end) {
+          continue;
+        }
+
+        if (excluded?.has(r.offerKey)) {
+          continue;
+        }
+
         if (
           !preview.strictConflict &&
           !lockedSet.has(r.offerKey) &&
@@ -281,20 +331,32 @@ export function MiniTimetable({
         ) {
           continue;
         }
-        if (r.weekday !== s.weekday) continue;
-        if (Math.max(s.start, r.start) > Math.min(s.end, r.end)) continue;
+
+        if (r.weekday !== s.weekday) {
+          continue;
+        }
+
+        if (Math.max(s.start, r.start) > Math.min(s.end, r.end)) {
+          continue;
+        }
+
         const weeksOverlap =
           !s.weekNumbers.length ||
           !r.weeks.length ||
           s.weekNumbers.some((w) => r.weeks.includes(w));
+
         if (weeksOverlap) {
           collides = true;
           break;
         }
       }
+
       const existing = bySlot.get(key);
+
       if (existing) {
-        if (collides) existing.collides = true;
+        if (collides) {
+          existing.collides = true;
+        }
       } else {
         bySlot.set(key, {
           weekday: s.weekday,
@@ -305,6 +367,7 @@ export function MiniTimetable({
         });
       }
     }
+
     return [...bySlot.values()];
   }, [allSelectedRows, lockedSet, preview, weekdays]);
 
@@ -451,6 +514,7 @@ export function MiniTimetable({
 
           {periods.map((period) => {
             const sep = period === 5 || period === 9;
+
             return (
               <div
                 key={`mp-${period}`}
@@ -468,6 +532,7 @@ export function MiniTimetable({
 
           {periods.flatMap((period) => {
             const sep = period === 5 || period === 9;
+
             return weekdays.map((day, idx) => {
               const isSlotActive =
                 slotFilter !== null &&
@@ -476,11 +541,13 @@ export function MiniTimetable({
                 slotFilter.end > 0 &&
                 period >= slotFilter.start &&
                 period <= slotFilter.end;
+
               const isExactClicked =
                 slotFilter !== null &&
                 slotFilter.weekday === day &&
                 slotFilter.start === period &&
                 slotFilter.end === period;
+
               return (
                 <button
                   key={`mc-${day}-${period}`}
@@ -510,8 +577,10 @@ export function MiniTimetable({
           {blocks.map((row) => {
             const isLocked = lockedSet.has(row.offerKey);
             const isCurrentWeek = row._inCurrentWeek;
+
             const isCurrentConflict =
               isCurrentWeek && conflictKeys.has(row.offerKey);
+
             const isAnyConflict = allConflictKeys.has(row.offerKey);
             const isOtherWeekConflict = !isCurrentConflict && isAnyConflict;
             const opt = rowOptionLabel(row);
@@ -519,6 +588,7 @@ export function MiniTimetable({
 
             const total = Math.min(row._stackTotal || 1, 4);
             const idx = Math.min(row._stack || 0, total - 1);
+
             const stackStyle =
               total > 1
                 ? {
@@ -711,7 +781,9 @@ export function MiniTimetable({
                   item.oldCode,
                   item.oldClassCode
                 );
+
                 const newCodeStr = formatCourseCode(item.code, item.classCode);
+
                 return (
                   <div key={`swap-${item.key}`} className="px-3 py-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
@@ -786,9 +858,11 @@ export function MiniTimetable({
                   const isPickingThis = backupTargetPrimary === item.primaryId;
                   const backupCount = item.backups.length;
                   const roundBadge = roundBadgeMeta(item);
+
                   const isRound2Card = Boolean(
                     item.isOverflow || item.roundTag === "二轮"
                   );
+
                   return (
                     <div
                       key={`${item.kind}-${item.key}`}
@@ -897,10 +971,12 @@ export function MiniTimetable({
                               b.code,
                               b.classCode
                             );
+
                             const bOffer =
                               b.kind === "course"
                                 ? dataset.offerMap.get(b.key)
                                 : undefined;
+
                             const bSessions = bOffer
                               ? bOffer.rows.map((r) => ({
                                   rowId: r.id,
@@ -917,6 +993,7 @@ export function MiniTimetable({
                                   end: r.end,
                                 }))
                               : [];
+
                             const bConflicts =
                               bOffer && bSessions.length > 0
                                 ? findSessionConflicts(

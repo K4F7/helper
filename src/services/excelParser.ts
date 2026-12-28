@@ -8,14 +8,11 @@ import { collectPhantomClassMap } from "@/domain/classMatch";
 import { DEFAULT_BLOCKS } from "@/domain/constants";
 import { norm } from "@/domain/format";
 import { SEMESTER_CONFIG } from "@/domain/semesterConfig";
-import {
-  type ClassEntry,
-  type CourseDataset,
-  CourseDatasetSchema,
-  type ScheduleRow,
-} from "@/domain/types";
+import { CourseDatasetSchema } from "@/domain/types";
+import type { ClassEntry, CourseDataset, ScheduleRow } from "@/domain/types";
 
-import { type ExcelParseError, err, ok, type Result } from "./errors";
+import { err, ok } from "./errors";
+import type { ExcelParseError, Result } from "./errors";
 
 const WEEKDAY_MAP: Record<string, number> = {
   一: 1,
@@ -62,12 +59,14 @@ function cellStr(value: unknown): string {
 
 function normalizeCampus(raw: string, code: string): string {
   const trimmedCode = code.trim();
+
   if (
     isExternalOnlineCode(trimmedCode) ||
     trimmedCode === SEMESTER_CONFIG.freshman.nationalSecurityOnlineCode
   ) {
     return "";
   }
+
   return raw.trim().replace(/(蛟桥|麦庐|枫林)园校区$/, "$1校区");
 }
 
@@ -77,12 +76,14 @@ function parseCourseCell(
 ): { code: string; name: string } {
   const trimmed = rawCourse.trim();
   const match = trimmed.match(/^\[([^\]]+)\]\s*(.+)$/);
+
   if (match) {
     return {
       code: explicitCode || match[1].trim(),
       name: match[2].trim(),
     };
   }
+
   return {
     code: explicitCode,
     name: trimmed,
@@ -90,23 +91,28 @@ function parseCourseCell(
 }
 
 export function expandWeeks(raw: string): number[] {
-  const cleaned = raw.replace(/周/g, "").trim();
-  if (!cleaned) return [];
+  const cleaned = raw.replaceAll("周", "").trim();
+
+  if (!cleaned) {
+    return [];
+  }
 
   const parts = cleaned.split(/[,，、;；]+/).filter(Boolean);
+
   const partParities = parts.map((p) =>
     p.includes("单") ? "odd" : p.includes("双") ? "even" : null
   );
+
   // Only inherit trailing parity across all-single lists (e.g. "1,2,3,4(单)"), never across mixed ranges like "2,3-9(单)"
   const allSingle = parts.every((p) =>
-    /^\d+$/.test(p.replace(/[()（）单双]/g, "").trim())
+    /^\d+$/.test(p.replaceAll(/[()（）单双]/g, "").trim())
   );
+
   const distinctParities = new Set(partParities.filter(Boolean));
+
   const trailingParity =
-    allSingle &&
-    distinctParities.size === 1 &&
-    partParities[partParities.length - 1] !== null
-      ? partParities[partParities.length - 1]
+    allSingle && distinctParities.size === 1 && partParities.at(-1) !== null
+      ? partParities.at(-1)
       : null;
 
   const weeks = new Set<number>();
@@ -114,26 +120,41 @@ export function expandWeeks(raw: string): number[] {
   for (let i = 0; i < parts.length; i += 1) {
     const part = parts[i];
     const localParity = partParities[i] ?? trailingParity;
-    const stripped = part.replace(/[()（）单双]/g, "").trim();
+    const stripped = part.replaceAll(/[()（）单双]/g, "").trim();
     const rangeMatch = stripped.match(/^(\d+)\s*[-~—至]\s*(\d+)$/);
 
     if (rangeMatch) {
       const start = Number(rangeMatch[1]);
       const end = Number(rangeMatch[2]);
+
       if (start > 0 && end >= start && end <= 30) {
         for (let w = start; w <= end; w += 1) {
-          if (localParity === "odd" && w % 2 === 0) continue;
-          if (localParity === "even" && w % 2 === 1) continue;
+          if (localParity === "odd" && w % 2 === 0) {
+            continue;
+          }
+
+          if (localParity === "even" && w % 2 === 1) {
+            continue;
+          }
+
           weeks.add(w);
         }
       }
+
       continue;
     }
 
     const single = Number(stripped);
+
     if (Number.isInteger(single) && single > 0 && single <= 30) {
-      if (localParity === "odd" && single % 2 === 0) continue;
-      if (localParity === "even" && single % 2 === 1) continue;
+      if (localParity === "odd" && single % 2 === 0) {
+        continue;
+      }
+
+      if (localParity === "even" && single % 2 === 1) {
+        continue;
+      }
+
       weeks.add(single);
     }
   }
@@ -159,15 +180,19 @@ export interface ParsedSession {
  * - 单双周：`1-16(单)周 二[1-2] 麦三教3201(60)`
  */
 export function parseTimePlaceSessions(rawText: string): ParsedSession[] {
-  const normalized = rawText.replace(/\r?\n/g, ",").trim();
-  if (!normalized) return [];
+  const normalized = rawText.replaceAll(/\r?\n/g, ",").trim();
+
+  if (!normalized) {
+    return [];
+  }
 
   const sessionRegex =
     /((?:\d+(?:\s*[-~—至]\s*\d+)?(?:\([单双]\)|[单双])?(?:\s*,\s*\d+(?:\s*[-~—至]\s*\d+)?(?:\([单双]\)|[单双])?)*)\s*(?:\([单双]\)|[单双])?\s*周?(?:\([单双]\)|[单双])?)\s+([一二三四五六日天])\s*\[(\d+)(?:\s*[-~—至]\s*(\d+))?节?\]\s*([^,，;；]*)/g;
 
   const sessions: ParsedSession[] = [];
+
   for (const match of normalized.matchAll(sessionRegex)) {
-    const weeksRaw = match[1].replace(/\s+/g, "").replace(/周/g, "");
+    const weeksRaw = match[1].replaceAll(/\s+/g, "").replaceAll("周", "");
     const dayChar = match[2];
     const start = Number(match[3]);
     const end = match[4] ? Number(match[4]) : start;
@@ -186,12 +211,18 @@ export function parseTimePlaceSessions(rawText: string): ParsedSession[] {
     });
   }
 
-  if (sessions.length > 0) return sessions;
+  if (sessions.length > 0) {
+    return sessions;
+  }
 
   // Handle week-only / untimed entries such as "2-9周 []" or "1-8周 [ ]"
   const untimedMatch = normalized.match(/^(.+?)\s*周?\s*\[\s*\]\s*(.*)$/);
+
   if (untimedMatch) {
-    const weeksRaw = untimedMatch[1].replace(/\s+/g, "").replace(/周/g, "");
+    const weeksRaw = untimedMatch[1]
+      .replaceAll(/\s+/g, "")
+      .replaceAll("周", "");
+
     return [
       {
         weeksRaw,
@@ -217,19 +248,24 @@ function findHeaderRowAndMap(matrix: unknown[][]): {
 
   for (let rowIdx = 0; rowIdx < maxScan; rowIdx += 1) {
     const row = matrix[rowIdx];
-    if (!Array.isArray(row)) continue;
 
-    const headers = row.map((cell) => cellStr(cell).replace(/\s+/g, ""));
+    if (!Array.isArray(row)) {
+      continue;
+    }
+
+    const headers = row.map((cell) => cellStr(cell).replaceAll(/\s+/g, ""));
     const colMap: Partial<Record<HeaderField, number>> = {};
     const usedCols = new Set<number>();
 
     // Pass 1: Exact header matches first so specific columns (e.g. 任课教师 vs 任课教师部门, 合班信息 vs 上课班级名称) never collide
     for (const field of fields) {
       const aliases = HEADER_ALIASES[field] as readonly string[];
+
       const exactIdx = headers.findIndex(
         (header, idx) =>
           header && !usedCols.has(idx) && aliases.includes(header)
       );
+
       if (exactIdx !== -1) {
         colMap[field] = exactIdx;
         usedCols.add(exactIdx);
@@ -238,8 +274,12 @@ function findHeaderRowAndMap(matrix: unknown[][]): {
 
     // Pass 2: Substring fallback only for unmatched fields on unclaimed columns
     for (const field of fields) {
-      if (colMap[field] !== undefined) continue;
+      if (colMap[field] !== undefined) {
+        continue;
+      }
+
       const aliases = HEADER_ALIASES[field] as readonly string[];
+
       const fuzzyIdx = headers.findIndex(
         (header, idx) =>
           header &&
@@ -250,6 +290,7 @@ function findHeaderRowAndMap(matrix: unknown[][]): {
           !header.includes("考场") &&
           aliases.some((alias) => header.includes(alias))
       );
+
       if (fuzzyIdx !== -1) {
         colMap[field] = fuzzyIdx;
         usedCols.add(fuzzyIdx);
@@ -257,6 +298,7 @@ function findHeaderRowAndMap(matrix: unknown[][]): {
     }
 
     const hasCourse = colMap.course !== undefined || colMap.name !== undefined;
+
     const hasScheduleSignal =
       colMap.timePlace !== undefined ||
       colMap.classCode !== undefined ||
@@ -276,7 +318,11 @@ function buildClassIndex(schedule: readonly ScheduleRow[]): ClassEntry[] {
 
   for (const row of schedule) {
     const rawAdmin = String(row.adminClass || "").trim();
-    if (!rawAdmin) continue;
+
+    if (!rawAdmin) {
+      continue;
+    }
+
     const tokens = rawAdmin
       .split(/[,，;；、\s]+/)
       .map((s) => s.trim())
@@ -304,11 +350,13 @@ export function parseWorkbookToDataset(
   fileName: string
 ): CourseDataset {
   const workbook = XLSX.read(buffer, { type: "array" });
+
   if (!workbook.SheetNames.length) {
     throw new Error("Excel 文件中没有任何工作表");
   }
 
   let selectedMatrix: unknown[][] | null = null;
+
   let detected: {
     headerRowIndex: number;
     colMap: Partial<Record<HeaderField, number>>;
@@ -316,12 +364,18 @@ export function parseWorkbookToDataset(
 
   for (const sheetName of workbook.SheetNames) {
     const sheet = workbook.Sheets[sheetName];
-    if (!sheet) continue;
+
+    if (!sheet) {
+      continue;
+    }
+
     const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
       header: 1,
       defval: "",
     });
+
     const match = findHeaderRowAndMap(matrix);
+
     if (match) {
       selectedMatrix = matrix;
       detected = match;
@@ -336,8 +390,10 @@ export function parseWorkbookToDataset(
   }
 
   const { headerRowIndex, colMap } = detected;
+
   const get = (row: unknown[], field: HeaderField): string => {
     const idx = colMap[field];
+
     return idx === undefined ? "" : cellStr(row[idx]);
   };
 
@@ -346,12 +402,18 @@ export function parseWorkbookToDataset(
 
   for (let i = headerRowIndex + 1; i < selectedMatrix.length; i += 1) {
     const rawRow = selectedMatrix[i];
-    if (!Array.isArray(rawRow)) continue;
+
+    if (!Array.isArray(rawRow)) {
+      continue;
+    }
 
     const rawCourse = get(rawRow, "course") || get(rawRow, "name");
     const explicitCode = get(rawRow, "code");
     const { code, name } = parseCourseCell(rawCourse, explicitCode);
-    if (!name) continue;
+
+    if (!name) {
+      continue;
+    }
 
     const credit = Number(get(rawRow, "credit")) || 0;
     const hours = Number(get(rawRow, "hours")) || 0;
@@ -374,6 +436,7 @@ export function parseWorkbookToDataset(
 
     const offerKey = `${code || name}|${classGroup || classCode || i}|${teacher || "t"}`;
     const timePlaceRaw = get(rawRow, "timePlace");
+
     const parsedSessions = timePlaceRaw
       ? parseTimePlaceSessions(timePlaceRaw)
       : [];
@@ -402,6 +465,7 @@ export function parseWorkbookToDataset(
         unit,
         className,
       };
+
       const block = rowBlock(baseRow);
       const type = inferRowType(baseRow);
 
@@ -467,6 +531,7 @@ export function parseWorkbookToDataset(
   }
 
   const classes = buildClassIndex(schedule);
+
   const blocks = normalizeBlocks([
     ...DEFAULT_BLOCKS,
     ...schedule.map((r) => r.block),
@@ -490,7 +555,11 @@ const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
 
 function decodeCsvText(buffer: ArrayBuffer): string {
   const utf8 = new TextDecoder("utf-8").decode(buffer).replace(/^\uFEFF/, "");
-  if (!utf8.includes("\uFFFD")) return utf8;
+
+  if (!utf8.includes("\uFFFD")) {
+    return utf8;
+  }
+
   try {
     return new TextDecoder("gbk").decode(buffer).replace(/^\uFEFF/, "");
   } catch {
@@ -512,28 +581,31 @@ export async function parseUploadedFile(
 
   if (lowerName.endsWith(".json")) {
     let text: string;
+
     try {
       text = await file.text();
-    } catch (cause) {
+    } catch (error) {
       return err({
         kind: "ExcelParseError",
         message: "读取 JSON 文件失败",
-        cause,
+        cause: error,
       });
     }
 
     let rawJson: unknown;
+
     try {
       rawJson = JSON.parse(text.replace(/^\uFEFF/, "")) as unknown;
-    } catch (cause) {
+    } catch (error) {
       return err({
         kind: "ExcelParseError",
         message: "JSON 格式无效，无法解析",
-        cause,
+        cause: error,
       });
     }
 
     const parsed = CourseDatasetSchema.safeParse(rawJson);
+
     if (!parsed.success) {
       return err({
         kind: "ExcelParseError",
@@ -543,6 +615,7 @@ export async function parseUploadedFile(
     }
 
     const decoded = parsed.data;
+
     return ok({
       ...decoded,
       meta: {
@@ -560,24 +633,26 @@ export async function parseUploadedFile(
     lowerName.endsWith(".csv")
   ) {
     let buffer: ArrayBuffer;
+
     try {
       buffer = await file.arrayBuffer();
-    } catch (cause) {
+    } catch (error) {
       return err({
         kind: "ExcelParseError",
         message: "读取 Excel 文件内容失败",
-        cause,
+        cause: error,
       });
     }
 
     let XLSX: typeof import("xlsx");
+
     try {
       XLSX = await import("xlsx");
-    } catch (cause) {
+    } catch (error) {
       return err({
         kind: "ExcelParseError",
         message: "加载 Excel 解析引擎失败",
-        cause,
+        cause: error,
       });
     }
 
@@ -585,18 +660,21 @@ export async function parseUploadedFile(
       if (lowerName.endsWith(".csv")) {
         const text = decodeCsvText(buffer);
         const csvWb = XLSX.read(text, { type: "string", raw: true });
+
         const out = XLSX.write(csvWb, {
           type: "array",
           bookType: "xlsx",
         }) as ArrayBuffer;
+
         return ok(parseWorkbookToDataset(XLSX, out, file.name));
       }
+
       return ok(parseWorkbookToDataset(XLSX, buffer, file.name));
-    } catch (cause) {
+    } catch (error) {
       return err({
         kind: "ExcelParseError",
-        message: cause instanceof Error ? cause.message : "解析 Excel 课表失败",
-        cause,
+        message: error instanceof Error ? error.message : "解析 Excel 课表失败",
+        cause: error,
       });
     }
   }
@@ -622,10 +700,11 @@ export function compactDataset(dataset: CourseDataset): CourseDataset {
 }
 
 export function exportDatasetToJsonFile(dataset: CourseDataset) {
-  const safeLabel = (dataset.meta?.label || "courses-export").replace(
+  const safeLabel = (dataset.meta?.label || "courses-export").replaceAll(
     /[\\/:*?"<>|\s]+/g,
     "_"
   );
+
   const cleanPayload: CourseDataset = compactDataset({
     ...dataset,
     meta: {
@@ -639,6 +718,7 @@ export function exportDatasetToJsonFile(dataset: CourseDataset) {
   const blob = new Blob([JSON.stringify(cleanPayload)], {
     type: "application/json;charset=utf-8",
   });
+
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

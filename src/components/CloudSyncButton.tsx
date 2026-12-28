@@ -22,6 +22,7 @@ function resolveButtonView(sync: CloudSyncController, copied: boolean) {
       icon: <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />,
     };
   }
+
   if (!sync.linked) {
     return {
       label: sync.status === "syncing" ? "同步中" : "云同步",
@@ -36,6 +37,7 @@ function resolveButtonView(sync: CloudSyncController, copied: boolean) {
         ),
     };
   }
+
   if (sync.status === "syncing") {
     return {
       label: "同步中",
@@ -44,6 +46,7 @@ function resolveButtonView(sync: CloudSyncController, copied: boolean) {
       icon: <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />,
     };
   }
+
   if (sync.status === "error") {
     return {
       label: "离线",
@@ -52,6 +55,7 @@ function resolveButtonView(sync: CloudSyncController, copied: boolean) {
       icon: <CloudOff className="h-3.5 w-3.5 shrink-0" />,
     };
   }
+
   return {
     label: "已同步",
     tip: SAVE_LINK_HINT,
@@ -65,19 +69,30 @@ export function CloudSyncButton({ sync }: CloudSyncButtonProps) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    };
-  }, []);
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    },
+    []
+  );
 
   const handleClick = async () => {
     const wasLinked = sync.linked;
     const ok = await sync.copyOrEnableLink();
-    if (!ok) return;
+
+    if (!ok) {
+      return;
+    }
+
     trackFeatureUsed("cloud_sync_copy", { first_enable: !wasLinked });
     setCopied(true);
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+
     timerRef.current = window.setTimeout(() => {
       setCopied(false);
       timerRef.current = null;

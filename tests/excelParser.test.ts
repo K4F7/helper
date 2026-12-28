@@ -26,6 +26,7 @@ describe("parseTimePlaceSessions", () => {
     const multi = parseTimePlaceSessions(
       "1-8周 一[6-9] 教学楼A101，2-10(双)周 三[1-2] 实验楼B202"
     );
+
     expect(multi).toHaveLength(2);
     expect(multi[0]).toMatchObject({
       weekday: 1,
@@ -45,6 +46,7 @@ describe("parseTimePlaceSessions", () => {
     });
 
     const untimed = parseTimePlaceSessions("2-9周 [] 线上");
+
     expect(untimed).toEqual([
       {
         weeksRaw: "2-9",
@@ -87,14 +89,17 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
         "主校区",
       ],
     ]);
+
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, sheet, "课表");
+
     const biff8Buffer = XLSX.write(wb, {
       type: "array",
       bookType: "biff8",
     }) as ArrayBuffer;
 
     const dataset = parseWorkbookToDataset(XLSX, biff8Buffer, "synthetic.xls");
+
     expect(dataset.schedule).toHaveLength(1);
     expect(dataset.schedule[0]).toMatchObject({
       code: "1000000001",
@@ -116,13 +121,19 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
       "课程代码,课程,学分,上课班号,任课教师,合班信息,上课时间地点,校区",
       "001234,示例CSV课,2,001,李老师,示例251,1-8周 二[3-4] 教室202,主校区",
     ].join("\n");
+
     const csvFile = new File([`\uFEFF${csv}`], "synthetic.csv", {
       type: "text/csv",
     });
 
     const result = await parseUploadedFile(csvFile);
+
     expect(result.ok).toBe(true);
-    if (!result.ok) return;
+
+    if (!result.ok) {
+      return;
+    }
+
     expect(result.data.schedule[0]?.code).toBe("001234");
     expect(result.data.schedule[0]?.classCode).toBe("001");
     expect(result.data.schedule[0]?.weeks).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
@@ -135,16 +146,24 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
       schedule: [],
       generalCourses: [],
     });
+
     const jsonFile = new File([`\uFEFF${payload}`], "synthetic.json", {
       type: "application/json",
     });
+
     const okResult = await parseUploadedFile(jsonFile);
+
     expect(okResult.ok).toBe(true);
 
     const oversized = { name: "huge.xlsx", size: 31 * 1024 * 1024 } as File;
     const errResult = await parseUploadedFile(oversized);
+
     expect(errResult.ok).toBe(false);
-    if (errResult.ok) return;
+
+    if (errResult.ok) {
+      return;
+    }
+
     expect(errResult.error.kind).toBe("ExcelParseError");
   });
 
@@ -181,8 +200,10 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
         "1-16周 二[3-4] 教室102",
       ],
     ]);
+
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, sheet, "课表");
+
     const buf = XLSX.write(wb, {
       type: "array",
       bookType: "xlsx",
@@ -190,6 +211,7 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
 
     const dataset = parseWorkbookToDataset(XLSX, buf, "phantom-dash-zero.xlsx");
     const names = dataset.classes.map((c) => c.name);
+
     expect(names).toContain("会计学(国际会计)241");
     expect(names).not.toContain("会计学(国际会计)241-0");
     expect(names).toContain("网络空间安全231-1");
@@ -254,14 +276,17 @@ describe("SheetJS 0.20.x BIFF8 .xls & Zod schema validation", () => {
         "蛟桥园校区",
       ],
     ]);
+
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, sheet, "Sheet1");
+
     const buf = XLSX.write(wb, {
       type: "array",
       bookType: "xlsx",
     }) as ArrayBuffer;
 
     const dataset = parseWorkbookToDataset(XLSX, buf, "262学期课表v4.xls");
+
     expect(dataset.schedule).toHaveLength(3);
     expect(dataset.schedule[0]).toMatchObject({
       code: "1006001621",

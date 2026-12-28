@@ -61,5 +61,5 @@ export const SEMESTER_CONFIG = {
       FRESHMAN_CONFIG.nationalSecurityOfflineCode,
       FRESHMAN_CONFIG.nationalSecurityOnlineCode,
     ], // 大一二选一：国家安全教育（线下） ↔ 当代大学生国家安全教育（线上）
-  ] as ReadonlyArray<readonly [string, string]>,
+  ] as readonly (readonly [string, string])[],
 } as const;

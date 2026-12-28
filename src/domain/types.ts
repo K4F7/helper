@@ -74,9 +74,13 @@ export const CourseDatasetSchema = z.object({
 });
 
 export type ScheduleRow = z.infer<typeof ScheduleRowSchema>;
+
 export type GeneralCourse = z.infer<typeof GeneralCourseSchema>;
+
 export type ClassEntry = z.infer<typeof ClassEntrySchema>;
+
 export type DatasetMeta = z.infer<typeof DatasetMetaSchema>;
+
 export type CourseDataset = z.infer<typeof CourseDatasetSchema>;
 
 export interface DoneCourse {

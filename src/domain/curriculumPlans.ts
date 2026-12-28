@@ -30,10 +30,21 @@ export function resolveCurriculumPlan(
   currentClass: string
 ): CurriculumPlanPreset | null {
   const trimmed = currentClass.trim();
-  if (!trimmed) return null;
-  if (getCohortPolicy(trimmed).kind !== "regular_undergrad") return null;
+
+  if (!trimmed) {
+    return null;
+  }
+
+  if (getCohortPolicy(trimmed).kind !== "regular_undergrad") {
+    return null;
+  }
+
   const meta = parseClassMeta(trimmed);
   const exactMajor = meta.major.trim();
-  if (!meta.grade || !exactMajor) return null;
+
+  if (!meta.grade || !exactMajor) {
+    return null;
+  }
+
   return BUILT_IN_CURRICULUM_PLANS[`${meta.grade}|${exactMajor}`] ?? null;
 }

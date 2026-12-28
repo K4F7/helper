@@ -6,8 +6,10 @@ import { fmtCredit } from "@/domain/format";
 import {
   buildSelectionSummary,
   formatCourseCode,
-  type SelfPickedEntry,
-  type SwappedAdminEntry,
+} from "@/domain/selectionSummary";
+import type {
+  SelfPickedEntry,
+  SwappedAdminEntry,
 } from "@/domain/selectionSummary";
 import {
   isFreshmanRegularUndergradClass,
@@ -48,18 +50,29 @@ function truncateText(
   text: string,
   maxWidth: number
 ): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  const chars = Array.from(text);
+  if (ctx.measureText(text).width <= maxWidth) {
+    return text;
+  }
+
+  const chars: string[] = [];
+
+  for (const ch of text) {
+    chars.push(ch);
+  }
+
   let lo = 0;
   let hi = chars.length;
+
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
+
     if (ctx.measureText(`${chars.slice(0, mid).join("")}…`).width <= maxWidth) {
       lo = mid;
     } else {
       hi = mid - 1;
     }
   }
+
   return `${chars.slice(0, lo).join("")}…`;
 }
 
@@ -79,6 +92,7 @@ function drawRoundPill(
   ctx.fill();
   ctx.fillStyle = fg;
   ctx.fillText(labelText, x + 6, y + 13);
+
   return pillW + 6;
 }
 
@@ -110,12 +124,14 @@ function renderShareCanvas(
     swappedAdmin.length > 0
       ? sectionHeaderH + swappedAdmin.length * swapItemHeight + 14
       : 0;
+
   const selfSectionH =
     selfPicked.length > 0
       ? sectionHeaderH +
         selfPicked.reduce((sum, item) => sum + selfCardHeight(item), 0) +
         14
       : 0;
+
   const height = Math.max(
     220,
     headerH + swapSectionH + selfSectionH + footerH + 24
@@ -125,7 +141,10 @@ function renderShareCanvas(
   canvas.width = width * scale;
   canvas.height = height * scale;
   const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
+
+  if (!ctx) {
+    return null;
+  }
 
   ctx.scale(scale, scale);
 
@@ -148,6 +167,7 @@ function renderShareCanvas(
 
   const fontStack =
     '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+
   const monoStack =
     "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
 
@@ -156,20 +176,24 @@ function renderShareCanvas(
   ctx.fillStyle = "#1c1917";
   ctx.font = `700 19px ${fontStack}`;
   const isFreshman = isFreshmanRegularUndergradClass(state.currentClass);
+
   const headerTitle = state.currentClass
     ? isFreshman
       ? `选课清单 · ${state.currentClass}（大一 ${SEMESTER_CONFIG.schedule.freshman}）`
       : `选课清单 · ${state.currentClass}`
     : "选课清单";
+
   ctx.fillText(truncateText(ctx, headerTitle, maxHeaderTextW), padX + 14, 45);
 
   // Credit summary (red highlight when exceeding cap)
   const overCap = state.creditLimit > 0 && stats.credits > state.creditLimit;
   ctx.fillStyle = overCap ? "#be123c" : "#57534e";
   ctx.font = `${overCap ? "700" : "500"} 12px ${fontStack}`;
+
   const overText = overCap
     ? `（超上限 ${fmtCredit(stats.credits - state.creditLimit)} 分）`
     : "";
+
   const creditSummary = `总学分 ${fmtCredit(stats.credits)} / ${state.creditLimit} 分${overText}  ·  预选 ${fmtCredit(stats.lockedCredits)} 分 + 自选 ${fmtCredit(stats.electiveCredits)} 分`;
   ctx.fillText(truncateText(ctx, creditSummary, maxHeaderTextW), padX + 14, 66);
 
@@ -215,26 +239,31 @@ function renderShareCanvas(
       // Drop old row
       const oldCodeStr = formatCourseCode(item.oldCode, item.oldClassCode);
       let oldCodeW = 0;
+
       if (oldCodeStr) {
         ctx.fillStyle = "#a8a29e";
         ctx.font = `500 12.5px ${monoStack}`;
         oldCodeW = ctx.measureText(oldCodeStr).width;
         ctx.fillText(oldCodeStr, width - padX - cardPad + 4 - oldCodeW, y + 45);
       }
+
       ctx.fillStyle = "#be123c";
       ctx.font = `700 12px ${fontStack}`;
       ctx.fillText("退", padX + cardPad - 4, y + 45);
       ctx.fillStyle = "#78716c";
       ctx.font = `500 12px ${fontStack}`;
+
       const oldMeta = [item.oldTeacher, item.oldTime]
         .filter(Boolean)
         .join("  ·  ");
+
       const maxOldW =
         width -
         padX * 2 -
         (cardPad - 4) * 2 -
         26 -
         (oldCodeW > 0 ? oldCodeW + 14 : 0);
+
       ctx.fillText(
         truncateText(ctx, oldMeta, maxOldW),
         padX + cardPad + 20,
@@ -244,24 +273,28 @@ function renderShareCanvas(
       // Pick new row
       const newCodeStr = formatCourseCode(item.code, item.classCode);
       let newCodeW = 0;
+
       if (newCodeStr) {
         ctx.fillStyle = "#1d4ed8";
         ctx.font = `700 13.5px ${monoStack}`;
         newCodeW = ctx.measureText(newCodeStr).width;
         ctx.fillText(newCodeStr, width - padX - cardPad + 4 - newCodeW, y + 68);
       }
+
       ctx.fillStyle = "#1d4ed8";
       ctx.font = `700 12px ${fontStack}`;
       ctx.fillText("选", padX + cardPad - 4, y + 68);
       ctx.fillStyle = "#1c1917";
       ctx.font = `600 12px ${fontStack}`;
       const newMeta = [item.teacher, item.time].filter(Boolean).join("  ·  ");
+
       const maxNewW =
         width -
         padX * 2 -
         (cardPad - 4) * 2 -
         26 -
         (newCodeW > 0 ? newCodeW + 14 : 0);
+
       ctx.fillText(
         truncateText(ctx, newMeta, maxNewW),
         padX + cardPad + 20,
@@ -286,6 +319,7 @@ function renderShareCanvas(
       roundRect(ctx, padX, y, width - padX * 2, cardTotalH - 8, 10);
       ctx.fillStyle = isRound2Card ? "#fff7ed" : "#f5f4f0";
       ctx.fill();
+
       if (isRound2Card) {
         ctx.strokeStyle = "#fdba74";
         ctx.lineWidth = 1;
@@ -300,6 +334,7 @@ function renderShareCanvas(
 
       let titleX = padX + cardPad - 4;
       let prefixBadgesW = 0;
+
       if (item.isOverflow) {
         const step = drawRoundPill(
           ctx,
@@ -310,6 +345,7 @@ function renderShareCanvas(
           "#ffedd5",
           "#9a3412"
         );
+
         titleX += step;
         prefixBadgesW += step;
       } else if (item.roundTag) {
@@ -321,6 +357,7 @@ function renderShareCanvas(
               : item.roundTag === "二轮"
                 ? { bg: "#ffedd5", fg: "#9a3412" }
                 : { bg: "#e7e5e4", fg: "#44403c" };
+
         const step = drawRoundPill(
           ctx,
           fontStack,
@@ -330,9 +367,11 @@ function renderShareCanvas(
           tagPalette.bg,
           tagPalette.fg
         );
+
         titleX += step;
         prefixBadgesW += step;
       }
+
       if (item.dupEquivalent) {
         const step = drawRoundPill(
           ctx,
@@ -343,6 +382,7 @@ function renderShareCanvas(
           "#fff1f2",
           "#be123c"
         );
+
         titleX += step;
         prefixBadgesW += step;
       }
@@ -350,12 +390,15 @@ function renderShareCanvas(
       const title = item.option ? `${item.name}（${item.option}）` : item.name;
       ctx.fillStyle = "#1c1917";
       ctx.font = `700 14px ${fontStack}`;
+
       const maxTitleW =
         width - padX * 2 - (cardPad - 4) * 2 - creditW - 14 - prefixBadgesW;
+
       ctx.fillText(truncateText(ctx, title, maxTitleW), titleX, y + 23);
 
       const codeStr = formatCourseCode(item.code, item.classCode);
       let codeW = 0;
+
       if (codeStr) {
         ctx.fillStyle = "#1d4ed8";
         ctx.font = `700 13px ${monoStack}`;
@@ -366,8 +409,10 @@ function renderShareCanvas(
       ctx.fillStyle = "#57534e";
       ctx.font = `500 12px ${fontStack}`;
       const meta = [item.teacher, item.time].filter(Boolean).join("  ·  ");
+
       const maxMetaW =
         width - padX * 2 - (cardPad - 4) * 2 - (codeW > 0 ? codeW + 14 : 0);
+
       ctx.fillText(
         truncateText(ctx, meta, maxMetaW),
         padX + cardPad - 4,
@@ -396,6 +441,7 @@ function renderShareCanvas(
 
           const bCodeStr = formatCourseCode(b.code, b.classCode);
           let bCodeW = 0;
+
           if (bCodeStr) {
             ctx.fillStyle = "#2563eb";
             ctx.font = `600 12px ${monoStack}`;
@@ -408,12 +454,14 @@ function renderShareCanvas(
           const bMeta = [bTitle, b.teacher, b.time].filter(Boolean).join(" · ");
           ctx.fillStyle = "#57534e";
           ctx.font = `500 11.5px ${fontStack}`;
+
           const maxBackupW =
             width -
             padX * 2 -
             (cardPad - 4) * 2 -
             34 -
             (bCodeW > 0 ? bCodeW + 14 : 0);
+
           ctx.fillText(
             truncateText(ctx, bMeta, maxBackupW),
             padX + cardPad + 28,
@@ -449,19 +497,24 @@ export function ShareDialog({
   const copyTimerRef = useRef<number | null>(null);
   const saveTimerRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null)
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
-      if (saveTimerRef.current !== null)
+      }
+
+      if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
-    };
-  }, []);
+      }
+    },
+    []
+  );
 
   const stats = useMemo(
     () => (open ? selectedStats(dataset, state) : null),
     [dataset, open, state]
   );
+
   const { selfPicked, swappedAdmin } = useMemo(
     () =>
       open
@@ -469,23 +522,37 @@ export function ShareDialog({
         : { selfPicked: [], swappedAdmin: [] },
     [dataset, open, state]
   );
+
   const hasItems = selfPicked.length > 0 || swappedAdmin.length > 0;
 
   const previewUrl = useMemo(() => {
-    if (!open || !hasItems || !stats) return "";
+    if (!open || !hasItems || !stats) {
+      return "";
+    }
+
     const canvas = renderShareCanvas(state, stats, selfPicked, swappedAdmin);
+
     return canvas ? canvas.toDataURL("image/png") : "";
   }, [hasItems, open, selfPicked, state, stats, swappedAdmin]);
 
   const handleCopyImage = async () => {
-    if (!stats) return;
-    setCopyError(null);
-    const canvas = renderShareCanvas(state, stats, selfPicked, swappedAdmin);
-    if (!canvas) return;
-    if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
-      setCopyError("当前浏览器不支持直接复制图片，请点击「下载图片」");
+    if (!stats) {
       return;
     }
+
+    setCopyError(null);
+    const canvas = renderShareCanvas(state, stats, selfPicked, swappedAdmin);
+
+    if (!canvas) {
+      return;
+    }
+
+    if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
+      setCopyError("当前浏览器不支持直接复制图片，请点击「下载图片」");
+
+      return;
+    }
+
     try {
       const blobPromise = new Promise<Blob>((resolve, reject) => {
         canvas.toBlob((b) => {
@@ -496,13 +563,17 @@ export function ShareDialog({
           }
         }, "image/png");
       });
+
       await navigator.clipboard.write([
         new ClipboardItem({ "image/png": blobPromise }),
       ]);
       setCopiedImage(true);
       toast.success("已复制选课清单图片");
-      if (copyTimerRef.current !== null)
+
+      if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
+      }
+
       copyTimerRef.current = window.setTimeout(
         () => setCopiedImage(false),
         2000
@@ -514,25 +585,37 @@ export function ShareDialog({
   };
 
   const handleDownloadImage = () => {
-    if (!stats) return;
+    if (!stats) {
+      return;
+    }
+
     const url =
       previewUrl ||
       renderShareCanvas(state, stats, selfPicked, swappedAdmin)?.toDataURL(
         "image/png"
       );
-    if (!url) return;
+
+    if (!url) {
+      return;
+    }
+
     const link = document.createElement("a");
     link.href = url;
-    const safeClass = (state.currentClass || "课表").replace(
+
+    const safeClass = (state.currentClass || "课表").replaceAll(
       /[\\/:*?"<>|\s]+/g,
       "_"
     );
+
     link.download = `选课清单-${safeClass}.png`;
     link.click();
     setSavedImage(true);
     toast.success("已下载选课清单图片");
-    if (saveTimerRef.current !== null)
+
+    if (saveTimerRef.current !== null) {
       window.clearTimeout(saveTimerRef.current);
+    }
+
     saveTimerRef.current = window.setTimeout(() => setSavedImage(false), 2000);
   };
 
