@@ -21,7 +21,7 @@ export default {
           "^src/(components|store|services|lib)/",
           "^src/(App|main)\\.tsx$",
           "^worker/",
-          "^node_modules/(react|react-dom|zustand|xlsx|posthog-js|sonner|@radix-ui)/",
+          "(?:^|/)node_modules/(react|react-dom|zustand|xlsx|posthog-js|sonner|@radix-ui)/",
         ],
       },
     },
@@ -80,7 +80,7 @@ export default {
         path: [
           "^src/(components|store|lib)/",
           "^src/(App|main)\\.tsx$",
-          "^node_modules/(react|react-dom|zustand|xlsx|posthog-js|sonner|@radix-ui)/",
+          "(?:^|/)node_modules/(react|react-dom|zustand|xlsx|posthog-js|sonner|@radix-ui)/",
         ],
       },
     },
@@ -132,9 +132,87 @@ export default {
       },
     },
     {
+      name: "src-no-node-builtins",
+      severity: "error",
+      comment:
+        "src/ 运行在浏览器端，禁止导入 Node 内置模块（tsconfig.app.json 为 tests 开启了 types: node）。",
+      from: {
+        path: "^src/",
+      },
+      to: {
+        dependencyTypes: ["core"],
+      },
+    },
+    {
+      name: "xlsx-only-in-excel-parser",
+      severity: "error",
+      comment: "xlsx 仅允许在 src/services/excel* 解析模块中使用。",
+      from: {
+        path: "^(src|worker|scripts)/",
+        pathNot: "^src/services/excel",
+      },
+      to: {
+        path: "(?:^|/)node_modules/xlsx/",
+      },
+    },
+    {
+      name: "xlsx-dynamic-import-only",
+      severity: "error",
+      comment: "xlsx 必须保持动态懒加载（非类型静态导入禁止），确保留在独立异步 chunk。",
+      from: {
+        pathNot: "^tests/",
+      },
+      to: {
+        path: "(?:^|/)node_modules/xlsx/",
+        dynamic: false,
+        preCompilationOnly: false,
+      },
+    },
+    {
+      name: "posthog-only-in-telemetry",
+      severity: "error",
+      comment: "posthog-js 仅允许在 src/services/telemetry* 模块中使用。",
+      from: {
+        path: "^(src|worker|scripts)/",
+        pathNot: "^src/services/telemetry",
+      },
+      to: {
+        path: "(?:^|/)node_modules/posthog-js/",
+      },
+    },
+    {
+      name: "posthog-dynamic-import-only",
+      severity: "error",
+      comment: "posthog-js 必须保持动态懒加载（非类型静态导入禁止）。",
+      from: {
+        pathNot: "^tests/",
+      },
+      to: {
+        path: "(?:^|/)node_modules/posthog-js/",
+        dynamic: false,
+        preCompilationOnly: false,
+      },
+    },
+    {
+      name: "ui-primitives-must-be-dumb",
+      severity: "error",
+      comment: "src/components/ui 为纯基础 UI 原语层，禁止依赖业务层、非 ui 组件、入口或 Worker。",
+      from: {
+        path: "^src/components/ui/",
+      },
+      to: {
+        path: [
+          "^src/(domain|services|store)/",
+          "^src/components/(?!ui/)",
+          "^src/(App|main)\\.tsx$",
+          "^worker/",
+        ],
+      },
+    },
+    {
       name: "no-orphans",
-      severity: "warn",
-      comment: "疑似孤立模块（未被任何入口或测试引用）。",
+      severity: "error",
+      comment: "禁止遗留孤立模块（未被任何入口或测试引用）。",
       from: {
         orphan: true,
         path: "^(src|worker)/",
@@ -152,7 +230,7 @@ export default {
     doNotFollow: {
       path: "node_modules",
     },
-    tsPreCompilationDeps: true,
+    tsPreCompilationDeps: "specify",
     tsConfig: {
       fileName: "tsconfig.app.json",
     },

@@ -134,6 +134,7 @@ export default defineConfig({
       ...deferredLegacyRules,
       "anti-slop/require-readable-spacing": "off",
       "landmines/colocated-tests": "off",
+      "landmines/max-file-lines": "error",
       "landmines/no-comments": ["error", { allow: ["WARNING", "SAFETY", "RULE"] }],
       "landmines/no-conditional-expect": "off",
       "landmines/no-explicit-return-types": "off",

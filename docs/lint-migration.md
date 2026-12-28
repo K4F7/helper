@@ -11,8 +11,9 @@
 
 ## 架构边界（`pnpm run deps:check`）
 
-配置文件：`.dependency-cruiser.mjs`，已接入 CI 与 `AGENTS.md` 验证门禁（覆盖 `src` / `worker` / `scripts` / `tests`）。当前 **100 个模块 / 445 条依赖，0 违例**。
+配置文件：`.dependency-cruiser.mjs`（`tsPreCompilationDeps: "specify"`，`node_modules` 正则兼容 pnpm `.pnpm` 路径），已接入 CI 与 `AGENTS.md` 验证门禁（覆盖 `src` / `worker` / `scripts` / `tests`）。
 
+- 已开启的关键防线：`no-circular`、`no-orphans`（`error`）、`domain-must-be-pure`、`services-no-ui-or-worker`、`lib-must-be-leaf`、`store-no-components-or-worker`、`src-no-worker`、`src-no-node-builtins`、`worker-isolation`、`no-worker-to-client-services`、`xlsx-only-in-excel-parser` + `xlsx-dynamic-import-only`、`posthog-only-in-telemetry` + `posthog-dynamic-import-only`、`ui-primitives-must-be-dumb`、`not-to-test`、`not-to-dev-dep`、`not-to-unresolvable`。
 - 已解决：`src/services/cloudSync.ts → src/store/useCourseStore.ts`（将 `useCloudSync` 拆到 `src/store/useCloudSync.ts`，`src/services/cloudSync.ts` 保持纯协议/存储/网络层，零 React / `sonner` / Store 依赖）。
 
 ## 已清零并重新启用的规则（125 条）
@@ -44,7 +45,7 @@
 
 ### 参数调整与预设默认保留
 - `landmines/no-comments: ["error", { allow: ["WARNING", "SAFETY", "RULE"] }]`：继续禁止废话/复述 diff 的注释，新增 `RULE` 前缀用于标记不可被 AI 简化的校园选课规则锚点（指向 `docs/rules-262.md`）。
-- `landmines/max-file-lines`：维持预设默认 `"off"`，待下一轮拆分 8 个 1,000~2,900 行大文件后再评估开启约 500 行上限。
+- `landmines/max-file-lines: "error"`（默认 500 行上限，零白名单）：已将全部 16 个超 500 行源码文件及 `tests/domain.test.ts` 按单一职责拆分完毕。
 
 ### 永久策略关闭（已移入 `vite.config.ts`，非技术债，6 条）
 - `unicorn/no-array-sort` (39)：保持 `[...arr].sort(...)` 与 `lib: ["ES2022"]`，避免微信及旧版移动端 WebView 缺少 `.toSorted()` 报错。

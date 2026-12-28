@@ -1,0 +1,198 @@
+import { backupPrimaryId } from "@/domain/selector";
+import type { BackupTarget } from "@/domain/types";
+
+import { QuickTip } from "../../ui/tooltip";
+import { TABLE_GRID_COLS } from "../catalogHelpers";
+import {
+  buildPlaceInfo,
+  getSingleRowBgClass,
+  getSingleTeacherText,
+  getSingleTimeText,
+} from "./courseRowHelpers";
+import type { CourseRowProps, SharedRowMeta } from "./courseRowHelpers";
+import {
+  CourseBadges,
+  DupBadge,
+  OverCapBadge,
+  SingleActionButton,
+  SingleTimeCell,
+} from "./CourseRowShared";
+
+interface SingleCourseRowProps {
+  props: CourseRowProps;
+  meta: SharedRowMeta;
+}
+
+export const SingleCourseRow = ({ props, meta }: SingleCourseRowProps) => {
+  const {
+    item,
+    visibleGroups,
+    activeTab,
+    lockedSet,
+    dupEquivalent,
+    isDupOnlineName,
+    backupMode,
+    onSelectKey,
+    onAddKey,
+    onRemoveKey,
+    onAddMooc,
+    onRemoveMooc,
+    onHoverPreview,
+  } = props;
+
+  const [single] = visibleGroups;
+
+  const hasConflict = single !== undefined && !meta.alreadySelected && single.conflicts.length > 0;
+
+  const isLocked = single !== undefined && lockedSet.has(single.offerKey);
+  const teacherText = getSingleTeacherText(single, item.teacher);
+  const timeText = getSingleTimeText(single, meta.isExt, meta.isMooc);
+  const { placeTooltip, shortPlace } = buildPlaceInfo(single);
+
+  const singleTarget: BackupTarget =
+    item.kind === "general"
+      ? { kind: "general", key: item.key }
+      : { kind: "course", key: single?.offerKey ?? item.key };
+
+  const singleTargetId = backupPrimaryId(singleTarget.kind, singleTarget.key);
+
+  const isBackupPrimarySelf = backupMode !== null && singleTargetId === backupMode.primaryId;
+
+  const isBackedUp = backupMode !== null && backupMode.existingBackupKeys.has(singleTargetId);
+
+  const handleSelectClick = () => {
+    onHoverPreview(null);
+    const canCross = meta.allowCross || (single?.isOverflow ?? false);
+
+    if (item.kind === "general") {
+      if (meta.isGeneralAdded) {
+        onRemoveMooc(item.key);
+      } else {
+        onAddMooc(item.key);
+      }
+
+      return;
+    }
+
+    if (meta.isDirect) {
+      if (meta.isDirectSelected) {
+        onRemoveKey(item.key);
+      } else {
+        onAddKey(item.key, canCross);
+      }
+
+      return;
+    }
+
+    if (single !== undefined) {
+      if (meta.alreadySelected) {
+        onRemoveKey(single.offerKey);
+      } else {
+        onSelectKey(single.offerKey, single.sessions.at(0)?.rowId, canCross);
+      }
+    }
+  };
+
+  return (
+    <div
+      title={placeTooltip === "" ? undefined : placeTooltip}
+      onMouseEnter={() => {
+        if (single !== undefined && single.sessions.some((s) => s.weekday > 0)) {
+          onHoverPreview({
+            code: item.code,
+            courseName: item.name,
+            block: item.block,
+            name: single.option === "" ? item.name : `${item.name} · ${single.option}`,
+            teacher: single.teacher,
+            sessions: single.sessions,
+            excludeOfferKeys:
+              backupMode !== null && backupMode.primaryOfferKey !== null
+                ? [backupMode.primaryOfferKey]
+                : undefined,
+            strictConflict: backupMode !== null,
+          });
+        }
+      }}
+      onMouseLeave={() => {
+        onHoverPreview(null);
+      }}
+      className={`grid min-h-[48px] ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-xs transition ${getSingleRowBgClass(
+        isBackedUp,
+        meta.alreadySelected,
+        dupEquivalent,
+        hasConflict
+      )}`}
+    >
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+        <CourseBadges
+          item={item}
+          displayName={meta.displayName}
+          moduleShort={meta.moduleShort}
+          isOfflineExamRisk={meta.isOfflineExamRisk}
+          exam={meta.exam}
+          isMooc={meta.isMooc}
+          isExt={meta.isExt}
+          extPlatform={meta.extPlatform}
+          showOnlineOriginBadge={activeTab !== "online"}
+        />
+      </div>
+
+      <div
+        className="text-ink truncate font-medium"
+        title={item.code === "" ? undefined : item.code}
+      >
+        {activeTab === "online" && isDupOnlineName && item.code !== "" ? (
+          <span>
+            {teacherText}
+            <span className="text-muted ml-1 font-mono text-[10px] font-normal">
+              {item.code.slice(-4)}
+            </span>
+          </span>
+        ) : (
+          teacherText
+        )}
+      </div>
+
+      <div className="truncate tabular-nums">
+        <SingleTimeCell
+          activeTab={activeTab}
+          extPlatform={meta.extPlatform}
+          isExt={meta.isExt}
+          isMooc={meta.isMooc}
+          shortPlace={shortPlace}
+          placeTooltip={placeTooltip}
+          timeText={timeText}
+        />
+      </div>
+
+      <div className="flex shrink-0 items-center justify-end gap-2">
+        <DupBadge dupEquivalent={dupEquivalent} isFreshmanGuoan={meta.isFreshmanGuoan} />
+        {(single?.isCrossCampus ?? false) && activeTab !== "online" ? (
+          <span className="text-warn text-[11px] font-medium">跨校区</span>
+        ) : null}
+        {hasConflict ? (
+          <QuickTip content={`与《${single?.conflicts.join("》《")}》时间冲突`}>
+            <span className="text-danger text-[11px] font-semibold">撞课</span>
+          </QuickTip>
+        ) : null}
+        <OverCapBadge exceedsCap={meta.exceedsCap} />
+        <SingleActionButton
+          isLocked={isLocked}
+          backupMode={backupMode}
+          isBackupPrimarySelf={isBackupPrimarySelf}
+          isBackedUp={isBackedUp}
+          alreadySelected={meta.alreadySelected}
+          hasConflict={hasConflict}
+          dupEquivalent={dupEquivalent}
+          single={single}
+          onSelect={handleSelectClick}
+          onToggleBackup={() => {
+            onHoverPreview(null);
+            backupMode?.onToggleBackup(singleTarget);
+          }}
+        />
+      </div>
+    </div>
+  );
+};
