@@ -31,7 +31,11 @@ import {
   resolveSlotPreset,
 } from "./catalogFilterHelpers";
 import type { OnlineFilter, VisibleCatalogEntry } from "./catalogTypes";
+import { collectCrossTabSearchHints } from "./crossTabSearchHelpers";
+import type { CrossTabSearchHint } from "./crossTabSearchHelpers";
 import { useCatalogBackupContext, useCatalogTabStats } from "./useCatalogContextHooks";
+
+const EMPTY_CROSS_TAB_HINTS: readonly CrossTabSearchHint[] = [];
 
 interface CatalogDerivedInput {
   readonly dataset: IndexedDataset;
@@ -41,7 +45,6 @@ interface CatalogDerivedInput {
   readonly slotFilter: SlotFilter | null;
   readonly backupTargetPrimary: string | null;
   readonly includeOverflow: boolean;
-  readonly hideConflicts: boolean;
   readonly hideEarlyEight: boolean;
   readonly onlineFilter: OnlineFilter;
   readonly moduleFilter: string;
@@ -61,7 +64,6 @@ export const useCatalogDerived = (input: CatalogDerivedInput) => {
     slotFilter,
     backupTargetPrimary,
     includeOverflow,
-    hideConflicts,
     hideEarlyEight,
     onlineFilter,
     moduleFilter,
@@ -235,7 +237,6 @@ export const useCatalogDerived = (input: CatalogDerivedInput) => {
   );
 
   const hasSubFilters = computeHasSubFilters({
-    hideConflicts,
     hideEarlyEight,
     creditFilter,
     effectiveExamFilter,
@@ -262,7 +263,6 @@ export const useCatalogDerived = (input: CatalogDerivedInput) => {
       const visibleGroups = filterVisibleOfferGroups(allGroups, {
         activeTab,
         selectedKeySet,
-        hideConflicts,
         hideEarlyEight,
         slotFilter: activeSlotFilter,
       });
@@ -281,11 +281,47 @@ export const useCatalogDerived = (input: CatalogDerivedInput) => {
     backupContext,
     candidates,
     effectivePickedRows,
-    hideConflicts,
     hideEarlyEight,
     lockedSet,
     mainCampus,
     selectedKeySet,
+  ]);
+
+  const crossTabHints = useMemo(() => {
+    if (activeTab === "locked" || visibleEntries.length > 0 || searchQuery.trim() === "") {
+      return EMPTY_CROSS_TAB_HINTS;
+    }
+
+    return collectCrossTabSearchHints({
+      dataset,
+      state,
+      activeTab,
+      searchQuery,
+      allowOverflow: cohortPolicy.allowOverflow,
+      includeOverflow,
+      allowRound2: cohortPolicy.allowRound2,
+      allowOnline: cohortPolicy.allowOnline,
+      isFreshman,
+      pickedRows: effectivePickedRows,
+      mainCampus,
+      lockedSet,
+      selectedKeySet,
+    });
+  }, [
+    activeTab,
+    cohortPolicy.allowOnline,
+    cohortPolicy.allowOverflow,
+    cohortPolicy.allowRound2,
+    dataset,
+    effectivePickedRows,
+    includeOverflow,
+    isFreshman,
+    lockedSet,
+    mainCampus,
+    searchQuery,
+    selectedKeySet,
+    state,
+    visibleEntries.length,
   ]);
 
   const dupOnlineNames = useMemo(
@@ -322,6 +358,7 @@ export const useCatalogDerived = (input: CatalogDerivedInput) => {
     hasSubFilters,
     hasActiveFilters,
     visibleEntries,
+    crossTabHints,
     dupOnlineNames,
   };
 };

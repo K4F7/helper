@@ -87,7 +87,7 @@ export const ExpandedClassPicker = ({
   if (teacherBuckets.length === 0) {
     return (
       <div className="border-line/60 bg-subtle/45 text-muted border-t px-4 py-3 text-xs">
-        当前筛选条件下无可选同类班（可取消勾选“只看无冲突”或“不看早八”查看全部）
+        当前筛选条件下无可选同类班（可取消勾选“不看早八”查看全部）
       </div>
     );
   }

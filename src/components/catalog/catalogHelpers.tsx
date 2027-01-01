@@ -136,7 +136,8 @@ export const slotPresetOf = (slot: SlotFilter | null) => {
 export const formatPeriodRangeLabel = (start: number, end: number) =>
   start === end ? `第${start}节` : `第${start}-${end}节`;
 
-export const TABLE_GRID_COLS = "grid-cols-[minmax(210px,1.75fr)_112px_minmax(108px,0.75fr)_232px]";
+export const TABLE_GRID_COLS =
+  "grid-cols-[minmax(0,1.6fr)_minmax(52px,0.65fr)_minmax(56px,0.75fr)_auto] @[600px]:grid-cols-[minmax(160px,1.8fr)_88px_minmax(88px,0.8fr)_184px] @[860px]:grid-cols-[minmax(210px,1.75fr)_112px_minmax(108px,0.75fr)_232px]";
 
 export const ROW_ACTION_BTN =
   "inline-flex h-7 w-[64px] shrink-0 items-center justify-center rounded-lg border text-xs font-semibold transition";
@@ -205,20 +206,15 @@ export const filterVisibleOfferGroups = (
   options: {
     activeTab: string;
     selectedKeySet: ReadonlySet<string>;
-    hideConflicts: boolean;
     hideEarlyEight: boolean;
     slotFilter: SlotFilter | null;
   }
 ) => {
-  const { activeTab, selectedKeySet, hideConflicts, hideEarlyEight, slotFilter } = options;
+  const { activeTab, selectedKeySet, hideEarlyEight, slotFilter } = options;
 
   return allGroups.filter((g) => {
     if (selectedKeySet.has(g.offerKey)) {
       return true;
-    }
-
-    if (hideConflicts && g.conflicts.length > 0) {
-      return false;
     }
 
     if (hideEarlyEight && activeTab !== "online" && g.isEarlyEight) {

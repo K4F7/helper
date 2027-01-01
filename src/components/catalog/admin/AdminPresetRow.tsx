@@ -24,47 +24,32 @@ interface AdminRowTitleProps {
   onToggle: () => void;
 }
 
+const renderTitleLeadingIcon = (canSwap: boolean, isExpanded: boolean) => {
+  if (!canSwap) {
+    return <span aria-hidden="true" className="hidden h-3.5 w-3.5 shrink-0 @[600px]:block" />;
+  }
+
+  return isExpanded ? (
+    <ChevronDown className="text-muted h-3.5 w-3.5 shrink-0" />
+  ) : (
+    <ChevronRight className="text-muted h-3.5 w-3.5 shrink-0" />
+  );
+};
+
 const AdminRowTitle = ({
   name,
   credit,
   exam,
   canSwap,
   isExpanded,
-  onToggle,
-}: AdminRowTitleProps) => {
-  const label = (
-    <>
-      <span className="text-ink truncate text-[13px] font-semibold">{name}</span>
-      <span className="text-muted shrink-0 text-[11px] tabular-nums">{fmtCredit(credit)}分</span>
-      {renderExamTag(exam)}
-    </>
-  );
-
-  if (canSwap) {
-    return (
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={isExpanded}
-        className="flex min-w-0 cursor-pointer items-center gap-1.5 text-left"
-      >
-        {isExpanded ? (
-          <ChevronDown className="text-muted h-3.5 w-3.5 shrink-0" />
-        ) : (
-          <ChevronRight className="text-muted h-3.5 w-3.5 shrink-0" />
-        )}
-        {label}
-      </button>
-    );
-  }
-
-  return (
-    <div className="flex min-w-0 items-center gap-1.5">
-      <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-      {label}
-    </div>
-  );
-};
+}: Omit<AdminRowTitleProps, "onToggle">) => (
+  <div className="pointer-events-none relative z-10 flex min-w-0 items-center gap-1.5">
+    {renderTitleLeadingIcon(canSwap, isExpanded)}
+    <span className="text-ink truncate text-[13px] font-semibold">{name}</span>
+    <span className="text-muted shrink-0 text-[11px] tabular-nums">{fmtCredit(credit)}分</span>
+    {renderExamTag(exam)}
+  </div>
+);
 
 interface AdminRowActionsProps {
   hasCurrentOffer: boolean;
@@ -118,7 +103,7 @@ const AdminRowActions = ({
   ) : null;
 
   return (
-    <div className="flex shrink-0 items-center justify-end gap-1.5">
+    <div className="pointer-events-auto relative z-10 flex shrink-0 items-center justify-end gap-1.5">
       {isSwapped ? (
         <span className="bg-brand-soft text-brand shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold">
           已换班
@@ -232,7 +217,6 @@ export const AdminPresetRow = ({
   mainCampus,
   lockedSet,
   selectedKeySet,
-  hideConflicts,
   hideEarlyEight,
   expandedKey,
   focusedTeacherKey,
@@ -248,6 +232,7 @@ export const AdminPresetRow = ({
   onSelectAdminPartner,
   onRestoreAdminPreset,
   onHoverPreview,
+  onOpenDrawer,
 }: AdminPresetRowProps) => {
   const {
     adminRowKey,
@@ -268,7 +253,6 @@ export const AdminPresetRow = ({
     mainCampus,
     lockedSet,
     selectedKeySet,
-    hideConflicts,
     hideEarlyEight,
     compactPeriodTextFn: compactPeriodText,
   });
@@ -281,6 +265,14 @@ export const AdminPresetRow = ({
     onToggleExpand(adminRowKey);
   };
 
+  const handleOpenDetail = () => {
+    onHoverPreview(null);
+    onOpenDrawer({
+      kind: "offer",
+      offerKey: (currentOffer ?? offering).offerKey,
+    });
+  };
+
   const handleRestore = () => {
     onRestoreAdminPreset(offering.offerKey);
   };
@@ -288,18 +280,34 @@ export const AdminPresetRow = ({
   return (
     <div className={`scroll-mt-16 ${isSwapped ? "bg-brand-soft/30" : ""}`}>
       <div
-        className={`grid min-h-[48px] ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-xs`}
+        className={`relative grid min-h-[48px] ${TABLE_GRID_COLS} hover:bg-subtle/60 items-center gap-2 px-3 py-2.5 text-xs transition @[600px]:gap-3 @[600px]:px-4`}
       >
+        {canSwap ? (
+          <button
+            type="button"
+            aria-expanded={isExpanded}
+            aria-label={`${isExpanded ? "收起" : "展开"} ${offering.name} 换班`}
+            onClick={handleToggle}
+            className="focus-visible:ring-brand/50 absolute inset-0 cursor-pointer focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+          />
+        ) : (
+          <button
+            type="button"
+            aria-label={`查看 ${offering.name} 详情`}
+            onClick={handleOpenDetail}
+            className="focus-visible:ring-brand/50 absolute inset-0 cursor-pointer focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+          />
+        )}
+
         <AdminRowTitle
           name={offering.name}
           credit={offering.credit}
           exam={exam}
           canSwap={canSwap}
           isExpanded={isExpanded}
-          onToggle={handleToggle}
         />
 
-        <div className="text-ink truncate font-medium">
+        <div className="text-ink pointer-events-none relative z-10 truncate font-medium">
           {currentOffer === null ? (
             <span className="text-muted">已退选</span>
           ) : (
@@ -307,7 +315,7 @@ export const AdminPresetRow = ({
           )}
         </div>
 
-        <div className="truncate tabular-nums">
+        <div className="pointer-events-none relative z-10 truncate tabular-nums">
           <span className={currentOffer === null ? "text-muted" : "text-brand"}>{timeStr}</span>
         </div>
 

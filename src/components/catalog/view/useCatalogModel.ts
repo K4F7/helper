@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { WorkflowTab } from "@/domain/candidates";
+import { trackFeatureUsed } from "@/services/telemetry";
 
 import type { CreditFilter, ExamFilter } from "../catalogHelpers";
 import { useCardMarks } from "../useCardMarks";
@@ -35,7 +36,6 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
     onHoverPreview,
   } = props;
 
-  const [hideConflicts, setHideConflicts] = useState(false);
   const [hideEarlyEight, setHideEarlyEight] = useState(false);
   const [overflowDialogOpen, setOverflowDialogOpen] = useState(false);
   const [onlineFilter, setOnlineFilter] = useState<OnlineFilter>("all");
@@ -66,7 +66,6 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
     slotFilter,
     backupTargetPrimary,
     includeOverflow,
-    hideConflicts,
     hideEarlyEight,
     onlineFilter,
     moduleFilter,
@@ -78,7 +77,6 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
   });
 
   const handleResetFilters = () => {
-    setHideConflicts(false);
     setHideEarlyEight(false);
     setCreditFilter("all");
     setExamFilter("all");
@@ -97,13 +95,20 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
     }
   };
 
+  const handleSetHideEarlyEight = (checked: boolean) => {
+    setHideEarlyEight(checked);
+
+    if (checked) {
+      trackFeatureUsed("hide_early_eight");
+    }
+  };
+
   const filterScrollKey = buildFilterScrollKey({
     activeTab,
     onlineFilter,
     effectiveModuleFilter: derived.effectiveModuleFilter,
     creditFilter,
     effectiveExamFilter: derived.effectiveExamFilter,
-    hideConflicts,
     hideEarlyEight,
     activeSlotFilter: derived.activeSlotFilter,
     searchQuery,
@@ -135,7 +140,29 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
     setTeacherDayFilter(0);
   };
 
+  const handleJumpToTabWithSearch = (tabId: Exclude<WorkflowTab, "locked">) => {
+    setExpandedKey(null);
+    setFocusedTeacherKey(null);
+    setSportFilter("");
+    setModuleFilter("");
+    setTeacherDayFilter(0);
+    setOnlineFilter("all");
+    setCreditFilter("all");
+    setExamFilter("all");
+    setHideEarlyEight(false);
+    setListLimit(150);
+    onHoverPreview(null);
+
+    if (derived.activeSlotFilter) {
+      onSlotFilterChange(null);
+    }
+
+    onTabChange(tabId);
+  };
+
   const handleSelectTab = (tabId: WorkflowTab) => {
+    const keepSearch =
+      tabId !== "locked" && derived.visibleEntries.length === 0 && searchQuery.trim() !== "";
     setExpandedKey(null);
     setFocusedTeacherKey(null);
     setSportFilter("");
@@ -144,7 +171,7 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
     setListLimit(150);
     onHoverPreview(null);
 
-    if (searchQuery) {
+    if (searchQuery && !keepSearch) {
       onSearchChange("");
     }
 
@@ -175,7 +202,6 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
   );
 
   return {
-    hideConflicts,
     hideEarlyEight,
     overflowDialogOpen,
     onlineFilter,
@@ -212,12 +238,13 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
     dimensionBarOptions: derived.dimensionBarOptions,
     hasExamData: derived.hasExamData,
     effectiveExamFilter: derived.effectiveExamFilter,
+    hasSubFilters: derived.hasSubFilters,
     hasActiveFilters: derived.hasActiveFilters,
     visibleEntries: derived.visibleEntries,
+    crossTabHints: derived.crossTabHints,
     dupOnlineNames: derived.dupOnlineNames,
     tabs,
-    handleSetHideConflicts: setHideConflicts,
-    handleSetHideEarlyEight: setHideEarlyEight,
+    handleSetHideEarlyEight,
     handleSetOverflowDialogOpen: setOverflowDialogOpen,
     handleSetOnlineFilter: setOnlineFilter,
     handleSetModuleFilter: setModuleFilter,
@@ -228,6 +255,7 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
     handleSetTeacherDayFilter: setTeacherDayFilter,
     handleSetListLimit: setListLimit,
     handleResetFilters,
+    handleJumpToTabWithSearch,
     handleToggleExpand,
     handleSelectTab,
     handleDisableOverflow,

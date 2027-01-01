@@ -246,7 +246,6 @@ export const collectBaseTabList = (
 };
 
 export const computeHasSubFilters = (options: {
-  readonly hideConflicts: boolean;
   readonly hideEarlyEight: boolean;
   readonly creditFilter: CreditFilter;
   readonly effectiveExamFilter: ExamFilter;
@@ -254,7 +253,6 @@ export const computeHasSubFilters = (options: {
   readonly activeTab: WorkflowTab;
   readonly onlineFilter: OnlineFilter;
 }) =>
-  options.hideConflicts ||
   options.hideEarlyEight ||
   options.creditFilter !== "all" ||
   options.effectiveExamFilter !== "all" ||
@@ -267,7 +265,6 @@ export const buildFilterScrollKey = (options: {
   readonly effectiveModuleFilter: string;
   readonly creditFilter: CreditFilter;
   readonly effectiveExamFilter: ExamFilter;
-  readonly hideConflicts: boolean;
   readonly hideEarlyEight: boolean;
   readonly activeSlotFilter: SlotFilter | null;
   readonly searchQuery: string;
@@ -278,7 +275,6 @@ export const buildFilterScrollKey = (options: {
     options.effectiveModuleFilter,
     options.creditFilter,
     options.effectiveExamFilter,
-    options.hideConflicts ? "1" : "0",
     options.hideEarlyEight ? "1" : "0",
     options.activeSlotFilter === null
       ? ""

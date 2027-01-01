@@ -24,6 +24,7 @@ export type TelemetryFeatureName =
   | "backup_mode"
   | "prior_progress"
   | "include_overflow"
+  | "hide_early_eight"
   | "admin_partner_swap"
   | "cloud_sync_copy"
   | "share_dialog"
@@ -196,8 +197,89 @@ const loadAndInitPosthog = async (apiKey: string) => {
   }
 };
 
+const ALLOWED_IMPORT_EXTS = new Set(["xls", "xlsx", "csv", "json"]);
+
+export const isAutomatedTelemetryEnvironment = (
+  nav?: { readonly webdriver?: boolean },
+  win?: { readonly innerWidth?: number; readonly innerHeight?: number }
+) => {
+  if (nav?.webdriver === true) {
+    return true;
+  }
+
+  if (win !== undefined) {
+    const width = win.innerWidth ?? 1;
+    const height = win.innerHeight ?? 1;
+
+    if (width <= 0 || height <= 0) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+export const extractFileExtForTelemetry = (fileName: string) => {
+  const trimmed = fileName.trim().toLowerCase();
+  const dotIdx = trimmed.lastIndexOf(".");
+
+  if (dotIdx <= 0 || dotIdx === trimmed.length - 1) {
+    return "none";
+  }
+
+  const ext = trimmed.slice(dotIdx + 1);
+
+  return ALLOWED_IMPORT_EXTS.has(ext) ? ext : "other";
+};
+
+export const classifyImportErrorForTelemetry = (message: string | null = "") => {
+  const text = message ?? "";
+
+  if (text.includes("超过 30 MB")) {
+    return "too_large";
+  }
+
+  if (text.includes("仅支持导入")) {
+    return "unsupported_ext";
+  }
+
+  if (text.includes("表头")) {
+    return "header_mismatch";
+  }
+
+  if (text.includes("没有任何工作表")) {
+    return "empty_workbook";
+  }
+
+  if (text.includes("未解析出任何有效的排课记录")) {
+    return "empty_schedule";
+  }
+
+  if (text.includes("JSON 格式无效")) {
+    return "invalid_json";
+  }
+
+  if (text.includes("Schema")) {
+    return "schema_invalid";
+  }
+
+  if (text.includes("IndexedDB") || text.includes("本地")) {
+    return "storage_error";
+  }
+
+  if (text.includes("云端") || text.includes("HTTP") || text.includes("HTML")) {
+    return "remote_fetch_error";
+  }
+
+  return "parse_error";
+};
+
 export const initTelemetry = () => {
   if (initStarted || typeof window === "undefined") {
+    return;
+  }
+
+  if (isAutomatedTelemetryEnvironment(window.navigator, window)) {
     return;
   }
 
@@ -216,6 +298,10 @@ export const initTelemetry = () => {
 
 export const trackEvent = (event: TelemetryEventName, properties?: TelemetryProperties) => {
   if (typeof window === "undefined") {
+    return;
+  }
+
+  if (isAutomatedTelemetryEnvironment(window.navigator, window)) {
     return;
   }
 

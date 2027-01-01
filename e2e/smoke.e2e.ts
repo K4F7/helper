@@ -79,6 +79,13 @@ test("loads workspace and opens lazy SetupDialog without runtime errors", async 
 
   const classSwitchButton = page.getByRole("button", { name: /计科241/u }).first();
   await expect(classSwitchButton).toBeVisible();
+
+  await page.getByRole("button", { name: /行政预选/u }).click();
+  await page.getByRole("button", { name: /查看 数据结构 详情/u }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByText("1001001")).toBeVisible();
+  await page.keyboard.press("Escape");
+
   await classSwitchButton.click();
 
   await expect(page.getByRole("button", { name: "切换年级/班级" })).toBeVisible();

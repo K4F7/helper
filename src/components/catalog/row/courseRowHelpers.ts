@@ -3,6 +3,7 @@ import type { externalPlatformOf } from "@/domain/classification";
 import { MAX_BACKUPS_PER_COURSE } from "@/domain/constants";
 import type { CandidateItem } from "@/domain/types";
 
+import type { DetailDrawerState } from "../../DetailSheet";
 import { compactPeriodText } from "../catalogHelpers";
 import type { BackupPickingContext, GroupedOfferRow, TimetablePreview } from "../catalogHelpers";
 import type { useCardMarks } from "../useCardMarks";
@@ -35,6 +36,7 @@ export interface CourseRowProps {
   onRemoveMooc: (gid: string) => void;
   onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
+  onOpenDrawer: (drawer: DetailDrawerState) => void;
 }
 
 export interface SharedRowMeta {

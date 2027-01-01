@@ -38,6 +38,7 @@ export const SingleCourseRow = ({ props, meta }: SingleCourseRowProps) => {
     onAddMooc,
     onRemoveMooc,
     onHoverPreview,
+    onOpenDrawer,
   } = props;
 
   const [single] = visibleGroups;
@@ -93,6 +94,22 @@ export const SingleCourseRow = ({ props, meta }: SingleCourseRowProps) => {
     }
   };
 
+  const handleOpenDetail = () => {
+    onHoverPreview(null);
+
+    if (item.kind === "general") {
+      onOpenDrawer({ kind: "general", key: item.key });
+
+      return;
+    }
+
+    onOpenDrawer({
+      kind: "offer",
+      offerKey: single?.offerKey ?? item.key,
+      allowCrossScope: meta.allowCross || (single?.isOverflow ?? false),
+    });
+  };
+
   return (
     <div
       title={placeTooltip === "" ? undefined : placeTooltip}
@@ -116,15 +133,22 @@ export const SingleCourseRow = ({ props, meta }: SingleCourseRowProps) => {
       onMouseLeave={() => {
         onHoverPreview(null);
       }}
-      className={`grid min-h-[48px] ${TABLE_GRID_COLS} items-center gap-3 px-4 py-2.5 text-xs transition ${getSingleRowBgClass(
+      className={`relative grid min-h-[48px] ${TABLE_GRID_COLS} items-center gap-2 px-3 py-2.5 text-xs transition @[600px]:gap-3 @[600px]:px-4 ${getSingleRowBgClass(
         isBackedUp,
         meta.alreadySelected,
         dupEquivalent,
         hasConflict
       )}`}
     >
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+      <button
+        type="button"
+        aria-label={`查看 ${item.name} 详情`}
+        onClick={handleOpenDetail}
+        className="focus-visible:ring-brand/50 absolute inset-0 cursor-pointer focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+      />
+
+      <div className="pointer-events-none relative z-10 flex min-w-0 items-center gap-1.5">
+        <span aria-hidden="true" className="hidden h-3.5 w-3.5 shrink-0 @[600px]:block" />
         <CourseBadges
           item={item}
           displayName={meta.displayName}
@@ -139,7 +163,7 @@ export const SingleCourseRow = ({ props, meta }: SingleCourseRowProps) => {
       </div>
 
       <div
-        className="text-ink truncate font-medium"
+        className="text-ink pointer-events-none relative z-10 truncate font-medium"
         title={item.code === "" ? undefined : item.code}
       >
         {activeTab === "online" && isDupOnlineName && item.code !== "" ? (
@@ -154,7 +178,7 @@ export const SingleCourseRow = ({ props, meta }: SingleCourseRowProps) => {
         )}
       </div>
 
-      <div className="truncate tabular-nums">
+      <div className="pointer-events-none relative z-10 truncate tabular-nums">
         <SingleTimeCell
           activeTab={activeTab}
           extPlatform={meta.extPlatform}
@@ -166,32 +190,36 @@ export const SingleCourseRow = ({ props, meta }: SingleCourseRowProps) => {
         />
       </div>
 
-      <div className="flex shrink-0 items-center justify-end gap-2">
-        <DupBadge dupEquivalent={dupEquivalent} isFreshmanGuoan={meta.isFreshmanGuoan} />
-        {(single?.isCrossCampus ?? false) && activeTab !== "online" ? (
-          <span className="text-warn text-[11px] font-medium">跨校区</span>
-        ) : null}
-        {hasConflict ? (
-          <QuickTip content={`与《${single?.conflicts.join("》《")}》时间冲突`}>
-            <span className="text-danger text-[11px] font-semibold">撞课</span>
-          </QuickTip>
-        ) : null}
-        <OverCapBadge exceedsCap={meta.exceedsCap} />
-        <SingleActionButton
-          isLocked={isLocked}
-          backupMode={backupMode}
-          isBackupPrimarySelf={isBackupPrimarySelf}
-          isBackedUp={isBackedUp}
-          alreadySelected={meta.alreadySelected}
-          hasConflict={hasConflict}
-          dupEquivalent={dupEquivalent}
-          single={single}
-          onSelect={handleSelectClick}
-          onToggleBackup={() => {
-            onHoverPreview(null);
-            backupMode?.onToggleBackup(singleTarget);
-          }}
-        />
+      <div className="pointer-events-none relative z-10 flex shrink-0 items-center justify-end gap-1.5 @[600px]:gap-2">
+        <div className="pointer-events-auto flex items-center gap-1.5 empty:hidden @[600px]:gap-2">
+          <DupBadge dupEquivalent={dupEquivalent} isFreshmanGuoan={meta.isFreshmanGuoan} />
+          {(single?.isCrossCampus ?? false) && activeTab !== "online" ? (
+            <span className="text-warn text-[11px] font-medium">跨校区</span>
+          ) : null}
+          {hasConflict ? (
+            <QuickTip content={`与《${single?.conflicts.join("》《")}》时间冲突`}>
+              <span className="text-danger text-[11px] font-semibold">撞课</span>
+            </QuickTip>
+          ) : null}
+          <OverCapBadge exceedsCap={meta.exceedsCap} />
+        </div>
+        <div className="pointer-events-auto">
+          <SingleActionButton
+            isLocked={isLocked}
+            backupMode={backupMode}
+            isBackupPrimarySelf={isBackupPrimarySelf}
+            isBackedUp={isBackedUp}
+            alreadySelected={meta.alreadySelected}
+            hasConflict={hasConflict}
+            dupEquivalent={dupEquivalent}
+            single={single}
+            onSelect={handleSelectClick}
+            onToggleBackup={() => {
+              onHoverPreview(null);
+              backupMode?.onToggleBackup(singleTarget);
+            }}
+          />
+        </div>
       </div>
     </div>
   );

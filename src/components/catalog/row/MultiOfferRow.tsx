@@ -181,7 +181,7 @@ export const MultiOfferRow = ({ props, meta, rowIdKey, pickedGroup }: MultiOffer
           onToggleExpand(rowIdKey);
         }}
         aria-expanded={isExpanded}
-        className={`grid min-h-[48px] w-full ${TABLE_GRID_COLS} hover:bg-subtle/60 cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-xs transition`}
+        className={`grid min-h-[48px] w-full ${TABLE_GRID_COLS} hover:bg-subtle/60 cursor-pointer items-center gap-2 px-3 py-2.5 text-left text-xs transition @[600px]:gap-3 @[600px]:px-4`}
       >
         <div className="flex min-w-0 items-center gap-1.5">
           {isExpanded ? (

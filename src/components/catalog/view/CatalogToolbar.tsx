@@ -122,7 +122,6 @@ interface CourseCatalogToolbarProps {
     readonly onlineErya: number;
     readonly onlineZhs: number;
   };
-  readonly hideConflicts: boolean;
   readonly hideEarlyEight: boolean;
   readonly includeOverflow: boolean;
   readonly priorProgressControl: (showOnlineQuotas: boolean) => React.ReactNode;
@@ -131,7 +130,6 @@ interface CourseCatalogToolbarProps {
   readonly onCreditFilterChange: (val: CreditFilter) => void;
   readonly onExamFilterChange: (val: ExamFilter) => void;
   readonly onOnlineFilterChange: (val: OnlineFilter) => void;
-  readonly onHideConflictsChange: (checked: boolean) => void;
   readonly onHideEarlyEightChange: (checked: boolean) => void;
   readonly onOpenOverflowDialog: () => void;
   readonly onDisableOverflow: () => void;
@@ -150,7 +148,6 @@ export const CourseCatalogToolbar = ({
   effectiveExamFilter,
   onlineFilter,
   tabCounts,
-  hideConflicts,
   hideEarlyEight,
   includeOverflow,
   priorProgressControl,
@@ -159,24 +156,12 @@ export const CourseCatalogToolbar = ({
   onCreditFilterChange,
   onExamFilterChange,
   onOnlineFilterChange,
-  onHideConflictsChange,
   onHideEarlyEightChange,
   onOpenOverflowDialog,
   onDisableOverflow,
 }: CourseCatalogToolbarProps) => {
   const toggleCheckboxes = (
     <>
-      <label className="text-ink inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap select-none @[960px]:gap-1.5">
-        <input
-          type="checkbox"
-          checked={hideConflicts}
-          onChange={(e) => {
-            onHideConflictsChange(e.target.checked);
-          }}
-          className="accent-brand"
-        />
-        只看无冲突
-      </label>
       <label className="text-ink inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap select-none @[960px]:gap-1.5">
         <input
           type="checkbox"

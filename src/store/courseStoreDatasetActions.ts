@@ -19,6 +19,11 @@ import {
   runSaveLocalDataset,
   shouldRefreshRemoteDataset,
 } from "@/services/runtime";
+import {
+  classifyImportErrorForTelemetry,
+  extractFileExtForTelemetry,
+  trackEvent,
+} from "@/services/telemetry";
 
 import {
   nextMutationStamp,
@@ -207,13 +212,23 @@ export const createDatasetActions = (set: CourseStoreSet, get: CourseStoreGet) =
 
     importFile: async (file) => {
       set({ importing: true, importError: null });
+      const entry = get().state.currentClass ? "setup" : "onboarding";
+      const fileExt = extractFileExtForTelemetry(file.name);
 
       try {
         const result = await runImportAndSaveFile(file);
 
         if (!result.ok) {
+          const msg = result.error.message || "导入失败，请检查文件格式";
           set({
-            importError: result.error.message || "导入失败，请检查文件格式",
+            importError: msg,
+          });
+          trackEvent("dataset_import_result", {
+            source: "excel_upload",
+            entry,
+            success: false,
+            file_ext: fileExt,
+            error_code: classifyImportErrorForTelemetry(msg),
           });
 
           return false;
@@ -228,6 +243,12 @@ export const createDatasetActions = (set: CourseStoreSet, get: CourseStoreGet) =
             store._localMutationSeq
           )
         );
+        trackEvent("dataset_import_result", {
+          source: "excel_upload",
+          entry,
+          success: true,
+          file_ext: fileExt,
+        });
         const isExcel = EXCEL_EXT_RE.test(file.name);
         toast.success(
           `已导入 ${file.name}（${result.data.schedule.length} 条排课）`,
@@ -250,12 +271,20 @@ export const createDatasetActions = (set: CourseStoreSet, get: CourseStoreGet) =
       }
 
       set({ importing: true, importError: null });
+      const entry = get().state.currentClass ? "setup" : "onboarding";
 
       try {
         const result = await runLoadRemoteDataset(url);
 
         if (!result.ok) {
-          set({ importError: result.error.message || "拉取云端课表失败" });
+          const msg = result.error.message || "拉取云端课表失败";
+          set({ importError: msg });
+          trackEvent("dataset_import_result", {
+            source: "remote",
+            entry,
+            success: false,
+            error_code: classifyImportErrorForTelemetry(msg),
+          });
 
           return false;
         }
@@ -269,6 +298,11 @@ export const createDatasetActions = (set: CourseStoreSet, get: CourseStoreGet) =
             store._localMutationSeq
           )
         );
+        trackEvent("dataset_import_result", {
+          source: "remote",
+          entry,
+          success: true,
+        });
         toast.success(`已加载内置预排课表（${result.data.schedule.length} 条排课）`);
 
         return true;

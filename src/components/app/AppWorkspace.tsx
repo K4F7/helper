@@ -8,6 +8,8 @@ import type { IndexedDataset, PriorProgressPatch, UserState } from "@/domain/typ
 import type { useCloudSync } from "@/store/useCloudSync";
 import type { useCourseStore } from "@/store/useCourseStore";
 
+import { MobileTimetableBar } from "./MobileTimetableBar";
+
 interface AppWorkspaceProps {
   dataset: IndexedDataset;
   state: UserState;
@@ -91,7 +93,7 @@ export const AppWorkspace = ({
   onHoverPreview,
   onOpenDrawer,
 }: AppWorkspaceProps) => (
-  <div className="bg-canvas text-ink min-h-screen min-[1180px]:flex min-[1180px]:h-dvh min-[1180px]:flex-col min-[1180px]:overflow-hidden">
+  <div className="bg-canvas text-ink min-h-screen lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden">
     {mobileGate}
     <TopBar
       dataset={dataset}
@@ -105,7 +107,7 @@ export const AppWorkspace = ({
       onSetCreditLimit={onSetCreditLimit}
     />
 
-    <main className="mx-auto grid w-full max-w-[1680px] grid-cols-1 gap-3 px-4 py-3 min-[1180px]:min-h-0 min-[1180px]:flex-1 min-[1180px]:grid-cols-[minmax(0,1fr)_356px] xl:grid-cols-[minmax(0,1fr)_380px]">
+    <main className="mx-auto grid w-full max-w-[1680px] grid-cols-1 gap-3 px-4 py-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
       <CourseCatalog
         key={state.currentClass}
         dataset={dataset}
@@ -133,6 +135,7 @@ export const AppWorkspace = ({
         onClearMajorOverflow={onClearMajorOverflow}
         onUndo={onUiUndo}
         onHoverPreview={onHoverPreview}
+        onOpenDrawer={onOpenDrawer}
       />
 
       <MiniTimetable
@@ -155,6 +158,8 @@ export const AppWorkspace = ({
         onHoverPreview={onHoverPreview}
       />
     </main>
+
+    <MobileTimetableBar dataset={dataset} state={state} />
 
     {detailSheet}
 

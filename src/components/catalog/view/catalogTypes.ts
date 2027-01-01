@@ -1,6 +1,7 @@
 import type { workflowCandidates, WorkflowTab } from "@/domain/candidates";
 import type { BackupTarget, IndexedDataset, PriorProgressPatch, UserState } from "@/domain/types";
 
+import type { DetailDrawerState } from "../../DetailSheet";
 import type {
   BackupPickingContext,
   groupByOffer,
@@ -59,6 +60,7 @@ export interface CourseCatalogProps {
   };
   onUndo: () => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
+  onOpenDrawer: (drawer: DetailDrawerState) => void;
 }
 
 export const resolveOverflowClearMessage = (primary: number, backups: number) => {

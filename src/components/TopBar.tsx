@@ -217,11 +217,11 @@ export const TopBar = memo(
 
     return (
       <header className="no-print border-line bg-surface/95 sticky top-0 z-30 border-b backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3 px-4 py-2">
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-x-2 gap-y-2 px-3 py-2 sm:gap-3 sm:px-4">
           <button
             type="button"
             onClick={onOpenSetup}
-            className="border-line bg-subtle text-ink hover:border-brand inline-flex h-8 max-w-[260px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition"
+            className="border-line bg-subtle text-ink hover:border-brand inline-flex h-8 max-w-[180px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-xs font-semibold transition sm:max-w-[260px] sm:px-2.5"
           >
             {classMeta.grade ? (
               <span className="bg-brand-soft text-brand shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold">
@@ -232,7 +232,7 @@ export const TopBar = memo(
             <ChevronDown className="text-muted h-3.5 w-3.5 shrink-0" />
           </button>
 
-          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 text-xs">
+          <div className="border-line/60 order-3 flex w-full basis-full flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 border-t pt-1.5 text-xs lg:order-none lg:w-auto lg:min-w-0 lg:flex-1 lg:basis-auto lg:justify-center lg:border-t-0 lg:pt-0">
             <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 whitespace-nowrap tabular-nums">
               <span className="text-muted">
                 预选 <strong className="text-ink">{fmtCredit(stats.lockedCredits)}</strong>

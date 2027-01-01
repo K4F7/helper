@@ -3,6 +3,8 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod/mini";
 
+import { collectCrossTabSearchHints } from "@/components/catalog/view/crossTabSearchHelpers";
+import { applyLoadClass, buildIndexedDataset, createDefaultState } from "@/domain/selector";
 import {
   FEEDBACK_MAX_BYTES,
   FeedbackCategorySchema,
@@ -11,6 +13,9 @@ import {
 import type { StoredFeedbackRecord } from "@/services/feedbackSchema";
 import {
   checkCourseQuickRevert,
+  classifyImportErrorForTelemetry,
+  extractFileExtForTelemetry,
+  isAutomatedTelemetryEnvironment,
   maskSensitiveInput,
   noteCourseSelection,
   QUICK_REVERT_WINDOW_MS,
@@ -542,5 +547,145 @@ describe("Frontend telemetry privacy guards & quick-revert friction detector", (
         now: 10_000 + QUICK_REVERT_WINDOW_MS + 1,
       })
     ).toBeFalsy();
+  });
+
+  it("extracts privacy-safe file extensions and classifies import error codes", () => {
+    expect(extractFileExtForTelemetry("262学期预排课表.XLS")).toBe("xls");
+    expect(extractFileExtForTelemetry("export.xlsx")).toBe("xlsx");
+    expect(extractFileExtForTelemetry("data.csv")).toBe("csv");
+    expect(extractFileExtForTelemetry("backup.json")).toBe("json");
+    expect(extractFileExtForTelemetry("我的课表.pdf")).toBe("other");
+    expect(extractFileExtForTelemetry("noext")).toBe("none");
+
+    expect(classifyImportErrorForTelemetry("文件超过 30 MB 上限")).toBe("too_large");
+    expect(classifyImportErrorForTelemetry("仅支持导入 .xls / .xlsx")).toBe("unsupported_ext");
+    expect(classifyImportErrorForTelemetry("未识别到有效的排课表表头")).toBe("header_mismatch");
+    expect(classifyImportErrorForTelemetry("Excel 文件中没有任何工作表")).toBe("empty_workbook");
+    expect(classifyImportErrorForTelemetry("未解析出任何有效的排课记录")).toBe("empty_schedule");
+    expect(classifyImportErrorForTelemetry("JSON 格式无效，无法解析")).toBe("invalid_json");
+    expect(classifyImportErrorForTelemetry("JSON 数据结构不符合课表 Schema 要求")).toBe(
+      "schema_invalid"
+    );
+    expect(classifyImportErrorForTelemetry("保存课表到本地 IndexedDB 失败")).toBe("storage_error");
+    expect(classifyImportErrorForTelemetry("云端课表不可用（HTTP 404）")).toBe(
+      "remote_fetch_error"
+    );
+    expect(classifyImportErrorForTelemetry("未知错误")).toBe("parse_error");
+  });
+
+  it("detects automated webdriver and zero-dimension viewport environments", () => {
+    expect(
+      isAutomatedTelemetryEnvironment({ webdriver: true }, { innerWidth: 1440, innerHeight: 900 })
+    ).toBeTruthy();
+    expect(
+      isAutomatedTelemetryEnvironment({ webdriver: false }, { innerWidth: 0, innerHeight: 0 })
+    ).toBeTruthy();
+    expect(
+      isAutomatedTelemetryEnvironment({ webdriver: false }, { innerWidth: 1280, innerHeight: 0 })
+    ).toBeTruthy();
+    expect(
+      isAutomatedTelemetryEnvironment({ webdriver: false }, { innerWidth: 390, innerHeight: 844 })
+    ).toBeFalsy();
+    expect(
+      isAutomatedTelemetryEnvironment({ webdriver: false }, { innerWidth: 1440, innerHeight: 900 })
+    ).toBeFalsy();
+  });
+
+  it("suggests cross-tab hits when a search has zero matches on the current tab", () => {
+    const dataset = buildIndexedDataset({
+      blocks: ["必修课", "专业方向选修"],
+      classes: [
+        { name: "网络空间安全241", count: 1 },
+        { name: "计算机科学与技术241", count: 1 },
+      ],
+      schedule: [
+        {
+          id: 1,
+          offerKey: "1001|001|张老师",
+          code: "1001",
+          name: "密码学",
+          credit: 3,
+          teacher: "张老师",
+          category: "2024专业教育课/专业方向课/必修课",
+          block: "必修课",
+          type: "major",
+          adminClass: "网络空间安全241",
+          weeksRaw: "1-16",
+          weeks: [1, 2, 3, 4],
+          periodRaw: "一[1-2节]",
+          weekday: 1,
+          start: 1,
+          end: 2,
+          place: "麦一教101",
+          campus: "麦庐校区",
+        },
+        {
+          id: 2,
+          offerKey: "1002|001|黄玉坤",
+          code: "1002",
+          name: "大数据管理技术",
+          credit: 2,
+          teacher: "黄玉坤",
+          category: "2024专业教育课/专业方向课/选修课",
+          block: "专业方向选修",
+          type: "elective",
+          adminClass: "计算机科学与技术241",
+          weeksRaw: "1-16",
+          weeks: [1, 2, 3, 4],
+          periodRaw: "二[3-4节]",
+          weekday: 2,
+          start: 3,
+          end: 4,
+          place: "麦一教202",
+          campus: "麦庐校区",
+        },
+      ],
+      generalCourses: [],
+    });
+
+    const state = applyLoadClass(dataset, createDefaultState(), "网络空间安全241", false);
+
+    const emptyHints = collectCrossTabSearchHints({
+      dataset,
+      state,
+      activeTab: "round1",
+      searchQuery: "   ",
+      allowOverflow: true,
+      includeOverflow: false,
+      allowRound2: true,
+      allowOnline: true,
+      isFreshman: false,
+      pickedRows: [],
+      mainCampus: "麦庐校区",
+      lockedSet: new Set(state.lockedKeys),
+      selectedKeySet: new Set(state.selectedKeys),
+    });
+
+    expect(emptyHints).toStrictEqual([]);
+
+    const hints = collectCrossTabSearchHints({
+      dataset,
+      state,
+      activeTab: "round1",
+      searchQuery: "黄玉",
+      allowOverflow: true,
+      includeOverflow: false,
+      allowRound2: true,
+      allowOnline: true,
+      isFreshman: false,
+      pickedRows: [],
+      mainCampus: "麦庐校区",
+      lockedSet: new Set(state.lockedKeys),
+      selectedKeySet: new Set(state.selectedKeys),
+    });
+
+    expect(hints).toStrictEqual([
+      {
+        kind: "tab",
+        tab: "retake",
+        label: "重修 / 跨专业 / 辅修",
+        count: 1,
+      },
+    ]);
   });
 });

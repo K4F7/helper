@@ -50,6 +50,10 @@ export const App = () => {
             app.handleOpenDrawer({ kind: "closed" });
           }}
           onRemoveSelectedRow={app.handleRemoveSelectedRow}
+          onSelectKey={app.handleSelectKey}
+          onRemoveKey={app.handleRemoveKey}
+          onAddMooc={app.handleAddMooc}
+          onRemoveMooc={app.handleRemoveMooc}
         />
       </Suspense>
     );

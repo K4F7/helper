@@ -18,6 +18,7 @@ import {
 import { CourseCatalogTabs } from "./catalog/view/CatalogTabBar";
 import { CourseCatalogToolbar } from "./catalog/view/CatalogToolbar";
 import type { CourseCatalogProps, VisibleCatalogEntry } from "./catalog/view/catalogTypes";
+import type { CrossTabSearchHint } from "./catalog/view/crossTabSearchHelpers";
 import { useCatalogModel } from "./catalog/view/useCatalogModel";
 
 const CourseCatalogBody = ({
@@ -27,9 +28,14 @@ const CourseCatalogBody = ({
   listLimit,
   searchQuery,
   hasActiveFilters,
+  hasSubFilters,
+  hasSlotFilter,
+  crossTabHints,
   renderCourseItem,
   onLoadMore,
   onResetFilters,
+  onJumpToTabWithSearch,
+  onOpenOverflowDialog,
 }: {
   readonly activeTab: WorkflowTab;
   readonly adminPresetList: ReactElement;
@@ -37,9 +43,14 @@ const CourseCatalogBody = ({
   readonly listLimit: number;
   readonly searchQuery: string;
   readonly hasActiveFilters: boolean;
+  readonly hasSubFilters: boolean;
+  readonly hasSlotFilter: boolean;
+  readonly crossTabHints: readonly CrossTabSearchHint[];
   readonly renderCourseItem: (entry: VisibleCatalogEntry) => ReactElement;
   readonly onLoadMore: () => void;
   readonly onResetFilters: () => void;
+  readonly onJumpToTabWithSearch: (tabId: Exclude<WorkflowTab, "locked">) => void;
+  readonly onOpenOverflowDialog: () => void;
 }) => {
   if (activeTab === "locked") {
     return adminPresetList;
@@ -64,7 +75,9 @@ const CourseCatalogBody = ({
     );
   }
 
-  if (activeTab === "retake" && searchQuery.trim() === "") {
+  const trimmedQuery = searchQuery.trim();
+
+  if (activeTab === "retake" && trimmedQuery === "") {
     return (
       <div className="text-muted py-12 text-center text-xs">
         输入课程名、代码或「辅修」搜索全校重修 / 外专业 / 辅修课程
@@ -73,15 +86,46 @@ const CourseCatalogBody = ({
   }
 
   if (hasActiveFilters) {
+    const onlySearchActive = trimmedQuery !== "" && !hasSubFilters && !hasSlotFilter;
+    const emptyMessage = onlySearchActive ? "无匹配课程" : "当前筛选条件下无匹配课程";
+    const resetLabel = onlySearchActive ? "清空搜索" : "重置筛选条件";
+
     return (
-      <div className="text-muted flex flex-col items-center justify-center gap-2.5 py-12 text-center text-xs">
-        <span>当前筛选条件下无匹配课程</span>
+      <div className="text-muted flex flex-col items-center justify-center gap-3 px-4 py-12 text-center text-xs">
+        <span>{emptyMessage}</span>
+        {crossTabHints.length > 0 ? (
+          <div className="flex max-w-lg flex-wrap items-center justify-center gap-2">
+            {crossTabHints.map((hint) =>
+              hint.kind === "overflow" ? (
+                <button
+                  key="overflow-hint"
+                  type="button"
+                  onClick={onOpenOverflowDialog}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-orange-300 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-800 transition hover:border-orange-500 hover:bg-orange-100"
+                >
+                  同专业捡漏（{hint.count}） →
+                </button>
+              ) : (
+                <button
+                  key={hint.tab}
+                  type="button"
+                  onClick={() => {
+                    onJumpToTabWithSearch(hint.tab);
+                  }}
+                  className="border-brand-border bg-brand-soft/60 text-brand hover:bg-brand inline-flex cursor-pointer items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold transition hover:text-white"
+                >
+                  {hint.label}（{hint.count}） →
+                </button>
+              )
+            )}
+          </div>
+        ) : null}
         <button
           type="button"
           onClick={onResetFilters}
           className="border-line bg-surface text-ink hover:border-brand hover:text-brand cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition"
         >
-          重置筛选条件
+          {resetLabel}
         </button>
       </div>
     );
@@ -111,6 +155,7 @@ export const CourseCatalog = memo((props: CourseCatalogProps) => {
     onSelectAdminPartner,
     onRestoreAdminPreset,
     onHoverPreview,
+    onOpenDrawer,
   } = props;
 
   const model = useCatalogModel(props);
@@ -152,6 +197,7 @@ export const CourseCatalog = memo((props: CourseCatalogProps) => {
         onRemoveMooc={onRemoveMooc}
         onSelectAdminPartner={onSelectAdminPartner}
         onHoverPreview={onHoverPreview}
+        onOpenDrawer={onOpenDrawer}
       />
     );
   };
@@ -172,7 +218,7 @@ export const CourseCatalog = memo((props: CourseCatalogProps) => {
   );
 
   return (
-    <section className="border-line bg-surface flex min-w-0 flex-col overflow-hidden rounded-xl border shadow-2xs min-[1180px]:h-full min-[1180px]:min-h-0">
+    <section className="border-line bg-surface @container flex min-w-0 flex-col overflow-hidden rounded-xl border shadow-2xs lg:h-full lg:min-h-0">
       <CourseCatalogTabs
         tabs={model.tabs}
         activeTab={activeTab}
@@ -203,7 +249,6 @@ export const CourseCatalog = memo((props: CourseCatalogProps) => {
         effectiveExamFilter={model.effectiveExamFilter}
         onlineFilter={model.onlineFilter}
         tabCounts={model.tabCounts}
-        hideConflicts={model.hideConflicts}
         hideEarlyEight={model.hideEarlyEight}
         includeOverflow={includeOverflow}
         priorProgressControl={priorProgressControl}
@@ -215,7 +260,6 @@ export const CourseCatalog = memo((props: CourseCatalogProps) => {
           model.handleSetOnlineFilter(val);
           model.handleSetModuleFilter("");
         }}
-        onHideConflictsChange={model.handleSetHideConflicts}
         onHideEarlyEightChange={model.handleSetHideEarlyEight}
         onOpenOverflowDialog={() => {
           model.handleSetOverflowDialogOpen(true);
@@ -244,9 +288,9 @@ export const CourseCatalog = memo((props: CourseCatalogProps) => {
       ) : null}
 
       <div
-        className={`grid ${TABLE_GRID_COLS} border-line bg-subtle/40 text-muted items-center gap-3 border-b px-4 py-1.5 text-[11px] font-medium`}
+        className={`grid ${TABLE_GRID_COLS} border-line bg-subtle/40 text-muted items-center gap-2 border-b px-3 py-1.5 text-[11px] font-medium @[600px]:gap-3 @[600px]:px-4`}
       >
-        <span className="pl-5">课程</span>
+        <span className="@[600px]:pl-5">课程</span>
         <span>教师</span>
         <span>{activeTab === "online" ? "类型" : "时间"}</span>
         <span className="text-right">状态</span>
@@ -264,7 +308,6 @@ export const CourseCatalog = memo((props: CourseCatalogProps) => {
               mainCampus={model.mainCampus}
               lockedSet={model.lockedSet}
               selectedKeySet={model.selectedKeySet}
-              hideConflicts={model.hideConflicts}
               hideEarlyEight={model.hideEarlyEight}
               expandedKey={model.expandedKey}
               focusedTeacherKey={model.focusedTeacherKey}
@@ -280,17 +323,25 @@ export const CourseCatalog = memo((props: CourseCatalogProps) => {
               onSelectAdminPartner={onSelectAdminPartner}
               onRestoreAdminPreset={onRestoreAdminPreset}
               onHoverPreview={onHoverPreview}
+              onOpenDrawer={onOpenDrawer}
             />
           }
           visibleEntries={model.visibleEntries}
           listLimit={model.listLimit}
           searchQuery={searchQuery}
           hasActiveFilters={model.hasActiveFilters}
+          hasSubFilters={model.hasSubFilters}
+          hasSlotFilter={model.activeSlotFilter !== null}
+          crossTabHints={model.crossTabHints}
           renderCourseItem={renderCourseItem}
           onLoadMore={() => {
             model.handleSetListLimit((n) => n + 100);
           }}
           onResetFilters={model.handleResetFilters}
+          onJumpToTabWithSearch={model.handleJumpToTabWithSearch}
+          onOpenOverflowDialog={() => {
+            model.handleSetOverflowDialogOpen(true);
+          }}
         />
       </div>
 

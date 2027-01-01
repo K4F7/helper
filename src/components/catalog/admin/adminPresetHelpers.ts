@@ -5,6 +5,7 @@ import { findMatchingPartnerOffering, findPairedAdminCourse } from "@/domain/pai
 import { findSessionConflicts } from "@/domain/selector";
 import type { CourseOffering, IndexedDataset, IndexedScheduleRow, UserState } from "@/domain/types";
 
+import type { DetailDrawerState } from "../../DetailSheet";
 import { groupByOffer } from "../catalogHelpers";
 import type { GroupedOfferRow, TimetablePreview } from "../catalogHelpers";
 import type { useCardMarks } from "../useCardMarks";
@@ -17,7 +18,6 @@ export interface AdminPresetListProps {
   mainCampus: string;
   lockedSet: ReadonlySet<string>;
   selectedKeySet: ReadonlySet<string>;
-  hideConflicts: boolean;
   hideEarlyEight: boolean;
   expandedKey: string | null;
   focusedTeacherKey: string | null;
@@ -33,6 +33,7 @@ export interface AdminPresetListProps {
   onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   onRestoreAdminPreset: (presetOfferKey: string) => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
+  onOpenDrawer: (drawer: DetailDrawerState) => void;
 }
 
 const formatOfferPeriod = (rows: readonly IndexedScheduleRow[], online: boolean) => {
@@ -220,17 +221,10 @@ const enrichGroupWithPartner = (
 const matchesSiblingFilter = (
   group: GroupedOfferRow,
   selectedKeySet: ReadonlySet<string>,
-  hideConflicts: boolean,
   hideEarlyEight: boolean
 ) => {
   if (selectedKeySet.has(group.offerKey)) {
     return true;
-  }
-
-  const hasAnyConflict = group.conflicts.length > 0 || (group.partnerConflicts?.length ?? 0) > 0;
-
-  if (hideConflicts && hasAnyConflict) {
-    return false;
   }
 
   if (hideEarlyEight && group.isEarlyEight) {
@@ -248,7 +242,6 @@ export const computeAdminRowModel = (params: {
   mainCampus: string;
   lockedSet: ReadonlySet<string>;
   selectedKeySet: ReadonlySet<string>;
-  hideConflicts: boolean;
   hideEarlyEight: boolean;
   compactPeriodTextFn: (sessions: GroupedOfferRow["sessions"]) => string;
 }) => {
@@ -260,7 +253,6 @@ export const computeAdminRowModel = (params: {
     mainCampus,
     lockedSet,
     selectedKeySet,
-    hideConflicts,
     hideEarlyEight,
     compactPeriodTextFn,
   } = params;
@@ -306,7 +298,7 @@ export const computeAdminRowModel = (params: {
         );
 
   const siblingGroups = enrichedSiblingGroups.filter((g) =>
-    matchesSiblingFilter(g, selectedKeySet, hideConflicts, hideEarlyEight)
+    matchesSiblingFilter(g, selectedKeySet, hideEarlyEight)
   );
 
   const displayOffer = currentOffer ?? offering;

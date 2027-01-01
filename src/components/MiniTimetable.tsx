@@ -163,7 +163,10 @@ export const MiniTimetable = ({
   const periods = Array.from({ length: 13 }, (_, idx) => idx + 1);
 
   return (
-    <aside className="flex flex-col gap-2.5 min-[1180px]:h-full min-[1180px]:min-h-0 min-[1180px]:overflow-y-auto">
+    <aside
+      id="workspace-timetable"
+      className="flex scroll-mt-3 flex-col gap-2.5 lg:h-full lg:min-h-0 lg:overflow-y-auto"
+    >
       <TimetableAlerts
         overLimit={overLimit}
         overCredits={stats.credits - state.creditLimit}

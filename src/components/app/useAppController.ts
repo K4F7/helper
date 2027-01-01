@@ -5,7 +5,12 @@ import type { DetailDrawerState } from "@/components/DetailSheet";
 import type { WorkflowTab } from "@/domain/candidates";
 import { getCohortPolicy } from "@/domain/cohortPolicy";
 import { backupPrimaryId, parseBackupPrimaryId } from "@/domain/selector";
-import { checkCourseQuickRevert, trackEvent, trackFeatureUsed } from "@/services/telemetry";
+import {
+  checkCourseQuickRevert,
+  isAutomatedTelemetryEnvironment,
+  trackEvent,
+  trackFeatureUsed,
+} from "@/services/telemetry";
 import { useAppUpdate } from "@/services/useAppUpdate";
 import { useCloudSync } from "@/store/useCloudSync";
 import { useCourseStore } from "@/store/useCourseStore";
@@ -141,7 +146,12 @@ export const useAppController = () => {
       return;
     }
 
-    if (typeof window !== "undefined" && window.innerWidth < 768) {
+    if (
+      typeof window !== "undefined" &&
+      !isAutomatedTelemetryEnvironment(window.navigator, window) &&
+      window.innerWidth > 0 &&
+      window.innerWidth < 768
+    ) {
       mobileGateTrackedRef.current = true;
       trackEvent("mobile_gate_shown", {
         viewport_w: window.innerWidth,
