@@ -12,7 +12,7 @@ export const MobileGateNotice = ({ onBypass }: MobileGateNoticeProps) => (
       <Monitor className="h-6 w-6" />
     </div>
     <div className="space-y-1.5">
-      <h1 className="text-ink text-base font-semibold">本工具仅推荐在电脑打开</h1>
+      <h2 className="text-ink text-base font-semibold">本工具仅推荐在电脑打开</h2>
       <p className="text-muted text-xs">请使用电脑浏览器访问以获得完整排课体验</p>
     </div>
     <button

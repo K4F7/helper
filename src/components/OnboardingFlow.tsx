@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { parseClassMeta } from "@/domain/classMatch";
 import { classHits } from "@/domain/selector";
+import { SEMESTER_CONFIG } from "@/domain/semesterConfig";
 import type { IndexedDataset } from "@/domain/types";
 import { trackEvent } from "@/services/telemetry";
 
@@ -168,8 +169,16 @@ export const OnboardingFlow = ({
   };
 
   return (
-    <div className="bg-canvas flex min-h-screen items-center justify-center px-4 py-10">
+    <main className="bg-canvas flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-[560px] space-y-5">
+        <header className="space-y-1 text-center">
+          <h1 className="text-ink text-xl font-bold tracking-tight">江西财经大学选课排表助手</h1>
+          <p className="text-muted text-xs leading-relaxed">
+            {SEMESTER_CONFIG.termLabel}（{SEMESTER_CONFIG.term}） · 自动匹配本班开放范围 ·
+            冲突检测与一键复制抢课代码
+          </p>
+        </header>
+
         <div className="flex items-center justify-center gap-3 text-xs">
           <div
             className={`inline-flex items-center gap-1.5 font-medium ${hasDataset ? "text-brand" : "text-ink"}`}
@@ -231,7 +240,12 @@ export const OnboardingFlow = ({
             />
           )}
         </div>
+
+        <footer className="text-muted text-center text-[11px] leading-relaxed">
+          非学校官方工具 · 排课仅供参考，最终选课以教务系统{" "}
+          <span className="font-mono">{SEMESTER_CONFIG.portalUrl}</span> 为准
+        </footer>
       </div>
-    </div>
+    </main>
   );
 };

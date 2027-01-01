@@ -58,11 +58,11 @@ export const OnboardingClassPicker = ({
               <ArrowLeft className="h-4 w-4" />
             </Button>
           ) : null}
-          <h1 className="text-ink text-base font-semibold">
+          <h2 className="text-ink text-base font-semibold">
             {activeMajorGroup
               ? `${effectiveGrade}级 · ${activeMajorGroup.major}`
               : "选择年级与专业"}
-          </h1>
+          </h2>
         </div>
 
         <button

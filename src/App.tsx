@@ -24,7 +24,11 @@ export const App = () => {
   const app = useAppController();
 
   if (app.datasetLoading) {
-    return <div className="bg-canvas min-h-screen" />;
+    return (
+      <main className="bg-canvas min-h-screen" aria-busy="true">
+        <span className="sr-only">正在加载江西财经大学选课排表助手</span>
+      </main>
+    );
   }
 
   const mobileGate = app.bypassMobileNotice ? null : (

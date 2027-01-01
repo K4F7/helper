@@ -28,7 +28,7 @@ export const OnboardingImportCard = ({
   onLoadRemote,
 }: OnboardingImportCardProps) => (
   <div className="space-y-4 p-6">
-    <h1 className="text-ink text-center text-base font-semibold">导入预排课表</h1>
+    <h2 className="text-ink text-center text-base font-semibold">导入预排课表</h2>
 
     <input
       ref={inputRef}

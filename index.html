@@ -3,26 +3,151 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#faf9f6" />
+    <meta name="theme-color" content="#fafaf9" />
+    <meta name="robots" content="index, follow" />
     <meta
       name="description"
-      content="江财选课排表助手：自动匹配本班行政预选与一二轮开放范围，实时检测周次节次与跨校区冲突，支持备选课、云同步与一键复制教务抢课代码。"
+      content="江西财经大学（江财/JUFE）本科生选课排表助手：覆盖蛟桥、麦庐、枫林三校区，自动匹配本班行政预选与一二轮开放范围，实时检测周次节次、跨校区冲突与附件 5 重复课，支持备选课、云同步与一键复制教务抢课代码。"
     />
+    <meta
+      name="keywords"
+      content="江西财经大学选课,江财选课,江财排课,JUFE选课,江财课表助手,选课冲突检测,262学期选课,江西财经大学课表"
+    />
+    <link rel="canonical" href="https://pick.sein.moe/" />
+    <link rel="ard" href="/.well-known/ard.json" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="LLMs.txt 站点说明" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="zh_CN" />
-    <meta property="og:site_name" content="课表助手" />
-    <meta property="og:title" content="课表助手 · 选课排表与冲突检测" />
+    <meta property="og:site_name" content="江财选课助手" />
+    <meta property="og:title" content="江财选课助手 · 江西财经大学选课排表与冲突检测" />
     <meta
       property="og:description"
-      content="自动识别本班行政预选、第一轮培养方案课与第二轮通识/网课，实时检测冲突并一键复制抢课代码。"
+      content="自动识别本班行政预选、第一轮培养方案课与第二轮通识/网课，实时检测跨校区与时间冲突，一键复制教务抢课代码。"
     />
     <meta property="og:url" content="https://pick.sein.moe/" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="https://pick.sein.moe/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="江财选课助手 · 江西财经大学选课排表与冲突检测" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="江财选课助手 · 江西财经大学选课排表与冲突检测" />
+    <meta
+      name="twitter:description"
+      content="面向江西财经大学本科生的免费选课排表工具：自动匹配开放范围、检测冲突与重复课，一键复制抢课代码。"
+    />
+    <meta name="twitter:image" content="https://pick.sein.moe/og-image.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>课表助手 · 选课排表与冲突检测</title>
+    <title>江财选课助手 · 江西财经大学选课排表与冲突检测</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "江西财经大学选课排表助手",
+            "alternateName": ["江财选课助手", "课表助手", "JUFE Course Selection Helper"],
+            "url": "https://pick.sein.moe/",
+            "description": "面向江西财经大学（江财/JUFE）本科生的免费选课排表与冲突检测工具，覆盖蛟桥、麦庐、枫林三校区，支持自动匹配行政预选与一二轮开放范围、时间与跨校区冲突检测、附件 5 重复课提醒、备选课、云同步及一键复制教务抢课代码。",
+            "applicationCategory": "EducationalApplication",
+            "operatingSystem": "Web Browser",
+            "inLanguage": "zh-CN",
+            "isAccessibleForFree": true,
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "CNY"
+            },
+            "audience": {
+              "@type": "EducationalAudience",
+              "educationalRole": "student",
+              "audienceType": "江西财经大学本科生"
+            },
+            "about": {
+              "@type": "CollegeOrUniversity",
+              "name": "江西财经大学",
+              "alternateName": ["江财", "JUFE", "Jiangxi University of Finance and Economics"],
+              "url": "https://www.jxufe.edu.cn/"
+            },
+            "featureList": [
+              "自动匹配本班行政预选必修、第一轮培养方案课与第二轮通识/网课开放范围",
+              "实时检测周次节次撞课、跨校区线下课禁止与学分上限",
+              "附件 5 线下课与校级慕课重复选修提醒",
+              "支持辅修、重修与同年级同专业捡漏筛选",
+              "支持备选课、课表图片导出、云同步与一键复制教务抢课代码"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "江西财经大学选课排表推荐用什么工具？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "可以使用免费的江财选课助手（https://pick.sein.moe/），无需登录注册，选择年级与行政班即可加载预排课表，自动匹配一二轮开放范围、检测冲突与跨校区限制，并支持一键复制教务抢课代码。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "262 学期正选时间是什么时候？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "25/24/23 级及留学生本科、专升本正选在 12 月 26 日：第一轮蛟桥 9:00–10:00、麦庐/枫林 14:00–15:00；第二轮蛟桥 10:30–12:00、麦庐/枫林 15:30–17:00。26 级大一普通本科仅在 12 月 30 日 12:30–14:00 二选一国家安全教育。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "15 开头校级慕课和 16 开头外校网课有什么区别？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "两者都需在第二轮教务系统选课。15* 校级慕课开学后在中国大学 MOOC 认证进慕课堂（勿用 163 邮箱，最高 5 学分计入总加权、3 学分计入推免加权）；16* 外校网课需用 10 位一卡通号绑定学习通或知到按期学习考试（无补考，最高 2 学分计入总加权）。"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main>
+        <h1>江西财经大学选课排表助手（江财选课助手）</h1>
+        <p>
+          面向江西财经大学（江财 /
+          JUFE）本科生的免费选课排表与冲突检测工具，覆盖蛟桥、麦庐、枫林三校区。请启用 JavaScript
+          并在桌面浏览器中访问以使用完整的交互式选课与课表网格。
+        </p>
+        <h2>核心功能</h2>
+        <ul>
+          <li>自动匹配本班行政预选必修、第一轮培养方案课与第二轮通识/网课开放范围</li>
+          <li>实时检测周次节次撞课、跨校区线下课禁止、学分上限（默认 26 学分）与附件 5 重复课</li>
+          <li>
+            支持辅修/重修排表、同年级同专业捡漏、备选课、课表图片导出、云同步与一键复制教务抢课代码
+          </li>
+        </ul>
+        <h2>262 学期选课关键时间</h2>
+        <ul>
+          <li>
+            25 / 24 / 23 级正选（12 月 26 日）：第一轮蛟桥 9:00–10:00、麦庐/枫林
+            14:00–15:00；第二轮蛟桥 10:30–12:00、麦庐/枫林 15:30–17:00
+          </li>
+          <li>
+            26 级大一普通本科：12 月 30 日 12:30–14:00
+            在国家安全教育线下（1006001621）与线上（1002300011）中二选一
+          </li>
+          <li>开学补救：2 月 22–26 日退改选，2 月 22–24 日申请扩容</li>
+        </ul>
+        <p>
+          相关资源：<a href="/llms.txt">选课规则与 AI 摘要（llms.txt）</a> ·
+          <a href="/.well-known/ard.json">ARD 清单</a> ·
+          <a href="http://xk.jxufe.edu.cn/">江西财经大学本科选课系统</a
+          >（非学校官方工具，最终选课结果以教务系统为准）
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

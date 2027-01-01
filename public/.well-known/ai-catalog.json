@@ -1,0 +1,76 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "江西财经大学选课排表助手",
+    "identifier": "did:web:pick.sein.moe",
+    "documentationUrl": "https://pick.sein.moe/llms.txt",
+    "logoUrl": "https://pick.sein.moe/favicon.svg"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:pick.sein.moe:app:course-schedule-helper",
+      "displayName": "江西财经大学选课排表助手",
+      "type": "text/html",
+      "url": "https://pick.sein.moe/",
+      "version": "1.0.0",
+      "updatedAt": "2027-01-01T14:20:00Z",
+      "description": "面向江西财经大学（江财/JUFE）本科生的免费选课排表工具，覆盖蛟桥、麦庐、枫林三校区，自动匹配行政预选与一二轮开放范围，实时检测周次节次与跨校区冲突及附件 5 重复课，支持备选课、云同步与一键复制教务抢课代码。",
+      "capabilities": [
+        "course-planning",
+        "conflict-detection",
+        "campus-check",
+        "backup-courses",
+        "copy-enroll-code",
+        "cloud-sync"
+      ],
+      "tags": [
+        "jufe",
+        "jiangxi-university-of-finance-and-economics",
+        "course-selection",
+        "timetable",
+        "江财",
+        "江西财经大学",
+        "选课",
+        "排表"
+      ],
+      "representativeQueries": [
+        "江西财经大学选课排表工具推荐",
+        "江财选课怎么检测课程时间冲突和跨校区冲突",
+        "江财第一轮第二轮选课怎么看本班能选哪些课",
+        "JUFE course selection timetable planner"
+      ]
+    },
+    {
+      "identifier": "urn:air:pick.sein.moe:docs:llms-txt",
+      "displayName": "江财选课助手与 262 学期选课规则摘要（llms.txt）",
+      "type": "text/markdown",
+      "url": "https://pick.sein.moe/llms.txt",
+      "version": "1.0.0",
+      "updatedAt": "2027-01-01T14:20:00Z",
+      "description": "面向大语言模型与 AI 智能体的 Markdown 站点摘要，汇总 pick.sein.moe 功能及江西财经大学 2026-2027 第二学期（262）正选时间、学分上限、校区规则、网课注意事项与附件 5 等价互斥课程说明。",
+      "tags": ["llms-txt", "jufe", "262", "rules", "江财", "选课规则"],
+      "representativeQueries": [
+        "江西财经大学 262 学期选课时间安排",
+        "江财 15 校级慕课和 16 外校网课有什么区别",
+        "江财大一国家安全教育什么时候选课",
+        "江西财经大学学分上限和辅修重修怎么选"
+      ]
+    },
+    {
+      "identifier": "urn:air:pick.sein.moe:dataset:courses-262",
+      "displayName": "江西财经大学 262 学期预排课表数据（JSON）",
+      "type": "application/json",
+      "url": "https://pick.sein.moe/courses-262.json",
+      "version": "1.0.0",
+      "updatedAt": "2026-12-26T06:30:47Z",
+      "description": "江西财经大学 2026-2027 第二学期（262）预排课表结构化 JSON 数据集，包含全校行政班与排课记录（课程代码、班号、教师、周次、节次、教室、校区与合班信息），支持 ETag/304 缓存验证。",
+      "capabilities": ["schedule-query", "class-filter", "course-lookup"],
+      "tags": ["jufe", "262", "dataset", "json", "江西财经大学", "预排课表"],
+      "representativeQueries": [
+        "获取江西财经大学 262 学期全校预排课表 JSON",
+        "查询江财某个行政班或课程代码的上课时间和校区",
+        "JUFE 262 semester course schedule JSON"
+      ]
+    }
+  ]
+}

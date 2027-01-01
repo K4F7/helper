@@ -111,7 +111,7 @@ const AppErrorFallback = ({ errorMessage }: AppErrorFallbackProps) => {
   };
 
   return (
-    <div className="bg-canvas text-ink flex min-h-screen items-center justify-center px-4 py-6">
+    <main className="bg-canvas text-ink flex min-h-screen items-center justify-center px-4 py-6">
       <div className="border-line bg-surface w-full max-w-[540px] space-y-3.5 rounded-2xl border p-5 shadow-sm">
         <div className="flex items-start gap-3">
           <div className="bg-warn-soft text-warn grid h-10 w-10 shrink-0 place-items-center rounded-xl">
@@ -187,7 +187,7 @@ const AppErrorFallback = ({ errorMessage }: AppErrorFallbackProps) => {
           </button>
         </div>
       </div>
-    </div>
+    </main>
   );
 };
 
