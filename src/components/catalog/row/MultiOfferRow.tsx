@@ -2,6 +2,7 @@ import { Check, ChevronDown, ChevronRight } from "lucide-react";
 
 import { backupPrimaryId } from "@/domain/selector";
 
+import type { DetailDrawerState } from "../../DetailSheet";
 import {
   compactPeriodText,
   groupOffersByTeacher,
@@ -9,28 +10,51 @@ import {
   sharedTimeLabelOf,
   TABLE_GRID_COLS,
 } from "../catalogHelpers";
-import type { GroupedOfferRow } from "../catalogHelpers";
+import type { GroupedOfferRow, TimetablePreview } from "../catalogHelpers";
 import { ExpandedClassPicker } from "../ExpandedClassPicker";
+import { CardInfoButton } from "../picker/ClassPickerControls";
 import type { CourseRowProps, SharedRowMeta } from "./courseRowHelpers";
 import { CourseBadges, DupBadge, OverCapBadge } from "./CourseRowShared";
 
 interface MultiTeacherCellProps {
+  courseName: string;
+  allowCross: boolean;
   pickedGroup: GroupedOfferRow | undefined;
   teacherBuckets: ReturnType<typeof groupOffersByTeacher>;
   visibleGroups: GroupedOfferRow[];
+  onHoverPreview: (preview: TimetablePreview | null) => void;
+  onOpenDrawer: (drawer: DetailDrawerState) => void;
 }
 
 const MultiTeacherCell = ({
+  courseName,
+  allowCross,
   pickedGroup,
   teacherBuckets,
   visibleGroups,
+  onHoverPreview,
+  onOpenDrawer,
 }: MultiTeacherCellProps) => {
   if (pickedGroup !== undefined) {
+    const label =
+      pickedGroup.option === ""
+        ? pickedGroup.teacher
+        : `${pickedGroup.teacher}·${pickedGroup.option}`;
+
     return (
-      <span className="text-brand font-semibold">
-        {pickedGroup.option === ""
-          ? pickedGroup.teacher
-          : `${pickedGroup.teacher}·${pickedGroup.option}`}
+      <span className="text-brand flex min-w-0 items-center gap-1 font-semibold">
+        <span className="truncate">{label}</span>
+        <CardInfoButton
+          detailAriaLabel={`查看 ${courseName} ${pickedGroup.teacher} 详情与风评`}
+          onOpenDetail={() => {
+            onHoverPreview(null);
+            onOpenDrawer({
+              kind: "offer",
+              offerKey: pickedGroup.offerKey,
+              allowCrossScope: allowCross || pickedGroup.isOverflow,
+            });
+          }}
+        />
       </span>
     );
   }
@@ -38,18 +62,33 @@ const MultiTeacherCell = ({
   const [singleBucket] = teacherBuckets;
 
   if (teacherBuckets.length === 1 && singleBucket !== undefined) {
+    const label =
+      singleBucket.option === ""
+        ? singleBucket.teacher
+        : `${singleBucket.teacher} · ${singleBucket.option}`;
+
     return (
-      <span className="text-ink font-medium">
-        {singleBucket.option === ""
-          ? singleBucket.teacher
-          : `${singleBucket.teacher} · ${singleBucket.option}`}
-        <span className="text-muted ml-1 font-normal">({visibleGroups.length}班)</span>
+      <span className="text-ink flex min-w-0 items-center gap-1 font-medium">
+        <span className="truncate">
+          {label}
+          <span className="text-muted ml-1 font-normal">({visibleGroups.length}班)</span>
+        </span>
+        <CardInfoButton
+          detailAriaLabel={`查看 ${courseName} ${singleBucket.teacher} 详情与风评`}
+          onOpenDetail={() => {
+            onHoverPreview(null);
+            onOpenDrawer({
+              kind: "offers",
+              offerKeys: singleBucket.offers.map((o) => o.offerKey),
+            });
+          }}
+        />
       </span>
     );
   }
 
   return (
-    <span className="text-muted">
+    <span className="text-muted truncate">
       {teacherBuckets.length} 位老师
       {visibleGroups.length > teacherBuckets.length ? ` (${visibleGroups.length}班)` : ""}
       {visibleGroups.every((g) => g.isMinor) ? " · 辅修班" : ""}
@@ -177,15 +216,20 @@ export const MultiOfferRow = ({ props, meta, rowIdKey, pickedGroup }: MultiOffer
 
   return (
     <div className={meta.alreadySelected ? "bg-brand-soft/35" : ""}>
-      <button
-        type="button"
-        onClick={() => {
-          onToggleExpand(rowIdKey);
-        }}
-        aria-expanded={isExpanded}
-        className={`grid min-h-[48px] w-full ${TABLE_GRID_COLS} hover:bg-subtle/60 cursor-pointer items-center gap-2 px-3 py-2.5 text-left text-xs transition @[600px]:gap-3 @[600px]:px-4`}
+      <div
+        className={`relative grid min-h-[48px] w-full ${TABLE_GRID_COLS} hover:bg-subtle/60 items-center gap-2 px-3 py-2.5 text-left text-xs transition @[600px]:gap-3 @[600px]:px-4`}
       >
-        <div className="flex min-w-0 items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            onToggleExpand(rowIdKey);
+          }}
+          aria-expanded={isExpanded}
+          aria-label={`${isExpanded ? "收起" : "展开"} ${item.name}`}
+          className="focus-visible:ring-brand/50 absolute inset-0 cursor-pointer focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+        />
+
+        <div className="pointer-events-none relative z-10 flex min-w-0 items-center gap-1.5">
           {isExpanded ? (
             <ChevronDown className="text-muted h-3.5 w-3.5 shrink-0" />
           ) : (
@@ -204,19 +248,23 @@ export const MultiOfferRow = ({ props, meta, rowIdKey, pickedGroup }: MultiOffer
           />
         </div>
 
-        <div className="text-ink truncate">
+        <div className="text-ink pointer-events-none relative z-10 min-w-0">
           <MultiTeacherCell
+            courseName={item.name}
+            allowCross={meta.allowCross}
             pickedGroup={pickedGroup}
             teacherBuckets={teacherBuckets}
             visibleGroups={visibleGroups}
+            onHoverPreview={onHoverPreview}
+            onOpenDrawer={onOpenDrawer}
           />
         </div>
 
-        <div className="truncate tabular-nums">
+        <div className="pointer-events-none relative z-10 truncate tabular-nums">
           <MultiTimeCell pickedGroup={pickedGroup} sharedTime={sharedTime} freeCount={freeCount} />
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-2">
+        <div className="pointer-events-none relative z-10 flex shrink-0 items-center justify-end gap-2">
           <DupBadge dupEquivalent={dupEquivalent} isFreshmanGuoan={meta.isFreshmanGuoan} />
           <OverCapBadge exceedsCap={meta.exceedsCap} />
           <MultiStatusBadge
@@ -225,7 +273,7 @@ export const MultiOfferRow = ({ props, meta, rowIdKey, pickedGroup }: MultiOffer
             hasOverflowGroup={visibleGroups.some((g) => g.isOverflow)}
           />
         </div>
-      </button>
+      </div>
 
       {isExpanded ? (
         <ExpandedClassPicker

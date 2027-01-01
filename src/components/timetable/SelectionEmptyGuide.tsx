@@ -1,3 +1,5 @@
+import { Info } from "lucide-react";
+
 import { getCohortPolicy } from "@/domain/cohortPolicy";
 import { SEMESTER_CONFIG } from "@/domain/semesterConfig";
 
@@ -48,8 +50,12 @@ export const SelectionEmptyGuide = ({ currentClass }: SelectionEmptyGuideProps) 
             在左侧《国家安全教育》<strong className="text-ink">线下</strong>与
             <strong className="text-ink">线上</strong>班次中点选 1 门即可（点另一门会自动切换）。
           </GuideStepItem>
-          <GuideStepItem index={2} title="预览占格">
-            悬停线下教学班可在上方课表预览时间（《体育2》教务已预置分班）。
+          <GuideStepItem index={2} title="预览与查详情">
+            点老师名旁{" "}
+            <span className="text-brand inline-flex items-center align-[-2px]">
+              <Info className="h-3 w-3" />
+            </span>{" "}
+            可看详情与风评；悬停线下班可在上方课表预览时间（《体育2》教务已预置分班）。
           </GuideStepItem>
           <GuideStepItem index={3} title="按时填报">
             选好后点<strong className="text-brand">蓝色代码</strong>复制，于{" "}
@@ -70,8 +76,13 @@ export const SelectionEmptyGuide = ({ currentClass }: SelectionEmptyGuideProps) 
           <strong className="text-ink">通识 / 网课</strong>（二轮）凑模块；点
           <strong className="text-ink">已修</strong>可标已修模块。
         </GuideStepItem>
-        <GuideStepItem index={2} title="预览与筛空档">
-          悬停课程可在上方课表看撞课；直接<strong className="text-ink">点上方课表空白格</strong>
+        <GuideStepItem index={2} title="看风评与筛空档">
+          点老师名旁{" "}
+          <span className="text-brand inline-flex items-center align-[-2px]">
+            <Info className="h-3 w-3" />
+          </span>{" "}
+          可看老师风评与班次详情；悬停课程看撞课，点
+          <strong className="text-ink">上方课表空白格</strong>
           可按空档反查课程。
         </GuideStepItem>
         <GuideStepItem index={3} title="备选与抢课">

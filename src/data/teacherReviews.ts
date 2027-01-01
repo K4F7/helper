@@ -12,13 +12,6 @@ interface TeacherReview {
   readonly updatedAt: string;
 }
 
-export interface TeacherReviewBadge {
-  readonly label: string;
-  readonly tone: "positive" | "negative" | "neutral";
-  readonly summary: string;
-  readonly factCount: number;
-}
-
 const DING_XIAOHUI_POST_DAILY =
   "https://pd.qq.com/g/94396271637902305/post/B_2b0c326bbcc600001441152187046044680X60";
 
@@ -171,42 +164,4 @@ export const getTeacherReview = (teacher: string) => {
   }
 
   return TEACHER_REVIEW_MAP.get(key) ?? null;
-};
-
-export const getTeacherReviewBadge = (teacher: string): TeacherReviewBadge | null => {
-  const review = getTeacherReview(teacher);
-
-  if (review === null) {
-    return null;
-  }
-
-  const tags = review.tags ?? [];
-  const positiveTag = tags.find((t) => t === "首选" || t === "推荐");
-
-  if (positiveTag !== undefined) {
-    return {
-      label: positiveTag,
-      tone: "positive",
-      summary: review.summary,
-      factCount: review.facts.length,
-    };
-  }
-
-  const negativeTag = tags.find((t) => t === "避雷" || t === "慎选");
-
-  if (negativeTag !== undefined) {
-    return {
-      label: negativeTag,
-      tone: "negative",
-      summary: review.summary,
-      factCount: review.facts.length,
-    };
-  }
-
-  return {
-    label: "风评",
-    tone: "neutral",
-    summary: review.summary,
-    factCount: review.facts.length,
-  };
 };

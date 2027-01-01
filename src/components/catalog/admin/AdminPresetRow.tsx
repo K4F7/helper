@@ -12,6 +12,7 @@ import {
 } from "../catalogHelpers";
 import type { TimetablePreview } from "../catalogHelpers";
 import { ExpandedClassPicker } from "../ExpandedClassPicker";
+import { CardInfoButton, CardInfoIndicator } from "../picker/ClassPickerControls";
 import { computeAdminRowModel } from "./adminPresetHelpers";
 import type { AdminPresetListProps } from "./adminPresetHelpers";
 
@@ -60,7 +61,6 @@ interface AdminRowActionsProps {
   isExpanded: boolean;
   onRestore: () => void;
   onToggle: () => void;
-  onOpenDetail: () => void;
 }
 
 const AdminRowActions = ({
@@ -72,7 +72,6 @@ const AdminRowActions = ({
   isExpanded,
   onRestore,
   onToggle,
-  onOpenDetail,
 }: AdminRowActionsProps) => {
   const restoreBtn = (
     <button
@@ -104,16 +103,6 @@ const AdminRowActions = ({
     </button>
   ) : null;
 
-  const detailBtn = canSwap ? (
-    <button
-      type="button"
-      onClick={onOpenDetail}
-      className="border-line bg-surface text-muted hover:border-brand hover:text-brand h-7 shrink-0 cursor-pointer rounded-lg border px-2 text-xs font-medium transition"
-    >
-      详情
-    </button>
-  ) : null;
-
   return (
     <div className="pointer-events-auto relative z-10 flex shrink-0 items-center justify-end gap-1.5">
       {isSwapped ? (
@@ -130,7 +119,6 @@ const AdminRowActions = ({
           {needsPartnerSync ? "待配对" : "配套"}
         </span>
       ) : null}
-      {detailBtn}
       {hasCurrentOffer ? (
         <>
           {isSwapped ? restoreBtn : null}
@@ -320,11 +308,21 @@ export const AdminPresetRow = ({
           isExpanded={isExpanded}
         />
 
-        <div className="text-ink pointer-events-none relative z-10 truncate font-medium">
+        <div className="text-ink pointer-events-none relative z-10 flex min-w-0 items-center gap-1 font-medium">
           {currentOffer === null ? (
             <span className="text-muted">已退选</span>
           ) : (
-            currentOffer.teacher || "—"
+            <>
+              <span className="truncate">{currentOffer.teacher || "—"}</span>
+              {canSwap ? (
+                <CardInfoButton
+                  detailAriaLabel={`查看 ${offering.name} ${currentOffer.teacher} 详情与风评`}
+                  onOpenDetail={handleOpenDetail}
+                />
+              ) : (
+                <CardInfoIndicator />
+              )}
+            </>
           )}
         </div>
 
@@ -341,7 +339,6 @@ export const AdminPresetRow = ({
           isExpanded={isExpanded}
           onRestore={handleRestore}
           onToggle={handleToggle}
-          onOpenDetail={handleOpenDetail}
         />
       </div>
 

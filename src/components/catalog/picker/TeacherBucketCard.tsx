@@ -1,6 +1,5 @@
 import { Check, ChevronDown } from "lucide-react";
 
-import { getTeacherReviewBadge } from "@/data/teacherReviews";
 import type { WorkflowTab } from "@/domain/candidates";
 import type { CandidateItem } from "@/domain/types";
 
@@ -21,7 +20,7 @@ import {
   getCardTitleRightPadClass,
 } from "./classPickerBucketHelpers";
 import type { BucketCardState, TeacherBucket } from "./classPickerBucketHelpers";
-import { CardActionButtons } from "./ClassPickerControls";
+import { CardActionButtons, CardInfoButton } from "./ClassPickerControls";
 
 const BucketCornerBadge = ({
   state,
@@ -69,6 +68,65 @@ const BucketCornerBadge = ({
   }
 
   return null;
+};
+
+const BucketTitleLead = ({
+  bucket,
+  cardState,
+  courseName,
+  onOpenSingleDetail,
+}: {
+  readonly bucket: TeacherBucket;
+  readonly cardState: BucketCardState;
+  readonly courseName: string;
+  readonly onOpenSingleDetail: () => void;
+}) => {
+  const showSingleInfo = cardState.isSingleOffer && cardState.singleOffer !== null;
+  const isInverted = cardState.isPicked || cardState.isSingleBackedUp;
+
+  if (bucket.option === "") {
+    return (
+      <div className="flex min-w-0 items-center gap-1">
+        <span className="truncate leading-tight font-bold">{bucket.teacher}</span>
+        {showSingleInfo ? (
+          <CardInfoButton
+            detailAriaLabel={`查看 ${bucket.teacher} ${courseName} 详情与风评`}
+            isInvertedTone={isInverted}
+            onOpenDetail={onOpenSingleDetail}
+          />
+        ) : null}
+        {cardState.isOverflowBucket ? (
+          <span
+            className={`shrink-0 rounded px-1 py-px text-[9px] font-semibold ${
+              isInverted ? "bg-white/20 text-white" : "bg-orange-100 text-orange-700"
+            }`}
+          >
+            捡漏
+          </span>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      <span className="truncate leading-tight font-bold">{bucket.option}</span>
+      <span
+        className={`shrink-0 text-[11px] leading-tight font-medium ${
+          cardState.isPicked ? "text-white/85" : "text-muted"
+        }`}
+      >
+        {bucket.teacher}
+      </span>
+      {showSingleInfo ? (
+        <CardInfoButton
+          detailAriaLabel={`查看 ${bucket.teacher} ${courseName} 详情与风评`}
+          isInvertedTone={isInverted}
+          onOpenDetail={onOpenSingleDetail}
+        />
+      ) : null}
+    </div>
+  );
 };
 
 interface TeacherBucketCardProps {
@@ -142,36 +200,10 @@ export const TeacherBucketCard = ({
       ? shortPlace(cardState.activeOffer.sessions)
       : "";
 
-  const reviewBadge = getTeacherReviewBadge(bucket.teacher);
-
-  const handleOpenDetail = () => {
-    onHoverPreview(null);
-
-    if (bucket.pickedOffer !== null) {
-      onOpenDrawer({
-        kind: "offer",
-        offerKey: bucket.pickedOffer.offerKey,
-        allowCrossScope: allowCross || bucket.pickedOffer.isOverflow,
-      });
-
-      return;
-    }
-
-    if (cardState.singleOffer !== null) {
-      onOpenDrawer({
-        kind: "offer",
-        offerKey: cardState.singleOffer.offerKey,
-        allowCrossScope: allowCross || cardState.singleOffer.isOverflow,
-      });
-
-      return;
-    }
-
-    onOpenDrawer({
-      kind: "offers",
-      offerKeys: bucket.offers.map((o) => o.offerKey),
-    });
-  };
+  const tooltipText =
+    cardState.activeOffer === null
+      ? `${bucket.teacher} 共 ${bucket.offers.length} 个时间段，点击筛选`
+      : buildOfferTooltipText(cardState.activeOffer);
 
   const handleClick = () => {
     if (cardState.isSingleBackupDisabled) {
@@ -213,10 +245,18 @@ export const TeacherBucketCard = ({
     onSetTeacherDayFilter(0);
   };
 
-  const tooltipText =
-    cardState.activeOffer === null
-      ? `${bucket.teacher} 共 ${bucket.offers.length} 个时间段，点击筛选`
-      : buildOfferTooltipText(cardState.activeOffer);
+  const handleOpenSingleDetail = () => {
+    if (cardState.singleOffer === null) {
+      return;
+    }
+
+    onHoverPreview(null);
+    onOpenDrawer({
+      kind: "offer",
+      offerKey: cardState.singleOffer.offerKey,
+      allowCrossScope: allowCross || cardState.singleOffer.isOverflow,
+    });
+  };
 
   return (
     <div
@@ -224,72 +264,57 @@ export const TeacherBucketCard = ({
         cardState.isDismissed ? "opacity-45 hover:opacity-80" : ""
       }`}
     >
-      <button
-        type="button"
-        disabled={cardState.isSingleBackupDisabled}
-        title={getBucketCardTitle(cardState, tooltipText)}
-        onMouseEnter={() => {
-          const previewSessions = bucket.offers.flatMap((o) => o.sessions);
-
-          if (previewSessions.some((s) => s.weekday > 0)) {
-            onHoverPreview({
-              code: item.code,
-              courseName: item.name,
-              block: item.block,
-              name: bucket.option === "" ? item.name : `${item.name} · ${bucket.option}`,
-              teacher: bucket.teacher,
-              sessions: previewSessions,
-              excludeOfferKeys,
-              strictConflict: backupMode !== null,
-            });
-          }
-        }}
-        onMouseLeave={() => {
-          onHoverPreview(null);
-        }}
-        onClick={handleClick}
-        className={`flex h-full w-full flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors duration-75 ${
-          cardState.isSingleBackupDisabled ? "cursor-default opacity-70" : "cursor-pointer"
+      <div
+        className={`relative flex h-full w-full flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors duration-75 ${
+          cardState.isSingleBackupDisabled ? "opacity-70" : ""
         } ${getBucketCardToneClass(cardState)}`}
       >
+        <button
+          type="button"
+          disabled={cardState.isSingleBackupDisabled}
+          aria-label={`${bucket.option === "" ? bucket.teacher : `${bucket.option} ${bucket.teacher}`} ${timeText}`.trim()}
+          title={getBucketCardTitle(cardState, tooltipText)}
+          onMouseEnter={() => {
+            const previewSessions = bucket.offers.flatMap((o) => o.sessions);
+
+            if (previewSessions.some((s) => s.weekday > 0)) {
+              onHoverPreview({
+                code: item.code,
+                courseName: item.name,
+                block: item.block,
+                name: bucket.option === "" ? item.name : `${item.name} · ${bucket.option}`,
+                teacher: bucket.teacher,
+                sessions: previewSessions,
+                excludeOfferKeys,
+                strictConflict: backupMode !== null,
+              });
+            }
+          }}
+          onMouseLeave={() => {
+            onHoverPreview(null);
+          }}
+          onClick={handleClick}
+          className={`focus-visible:ring-brand/50 absolute inset-0 rounded-lg focus-visible:ring-2 focus-visible:outline-none ${
+            cardState.isSingleBackupDisabled ? "cursor-default" : "cursor-pointer"
+          }`}
+        />
+
         <div
-          className={`flex items-center justify-between gap-1.5 ${getCardTitleRightPadClass(
-            cardState.showCardActions,
-            reviewBadge !== null
+          className={`pointer-events-none relative z-10 flex items-center justify-between gap-1.5 ${getCardTitleRightPadClass(
+            cardState.showCardActions
           )}`}
         >
-          {bucket.option === "" ? (
-            <div className="flex min-w-0 items-center gap-1">
-              <span className="truncate leading-tight font-bold">{bucket.teacher}</span>
-              {cardState.isOverflowBucket ? (
-                <span
-                  className={`shrink-0 rounded px-1 py-px text-[9px] font-semibold ${
-                    cardState.isPicked || cardState.isSingleBackedUp
-                      ? "bg-white/20 text-white"
-                      : "bg-orange-100 text-orange-700"
-                  }`}
-                >
-                  捡漏
-                </span>
-              ) : null}
-            </div>
-          ) : (
-            <div className="flex min-w-0 items-baseline gap-1.5">
-              <span className="truncate leading-tight font-bold">{bucket.option}</span>
-              <span
-                className={`shrink-0 text-[11px] leading-tight font-medium ${
-                  cardState.isPicked ? "text-white/85" : "text-muted"
-                }`}
-              >
-                {bucket.teacher}
-              </span>
-            </div>
-          )}
+          <BucketTitleLead
+            bucket={bucket}
+            cardState={cardState}
+            courseName={item.name}
+            onOpenSingleDetail={handleOpenSingleDetail}
+          />
           <BucketCornerBadge state={cardState} activeTab={activeTab} />
         </div>
 
         <div
-          className={`flex items-center justify-between gap-1.5 text-[11px] leading-tight tabular-nums ${getBucketTimeToneClass(
+          className={`pointer-events-none relative z-10 flex items-center justify-between gap-1.5 text-[11px] leading-tight tabular-nums ${getBucketTimeToneClass(
             cardState,
             hasTimedActive
           )}`}
@@ -305,31 +330,28 @@ export const TeacherBucketCard = ({
             </span>
           )}
         </div>
-      </button>
+      </div>
 
-      <CardActionButtons
-        isStarred={cardState.isStarred}
-        isDismissed={cardState.isDismissed}
-        showMarkButtons={cardState.showCardActions}
-        isInvertedTone={cardState.isPicked || cardState.isSingleBackedUp}
-        reviewBadge={reviewBadge}
-        detailAriaLabel={`查看 ${bucket.teacher} ${item.name} 详情与风评`}
-        topClass="top-1.5"
-        onOpenDetail={handleOpenDetail}
-        onToggleStar={() => {
-          onHoverPreview(null);
-          cardMarks.toggleStarCard(cardState.cardKey);
-        }}
-        onToggleDismiss={() => {
-          onHoverPreview(null);
+      {cardState.showCardActions ? (
+        <CardActionButtons
+          isStarred={cardState.isStarred}
+          isDismissed={cardState.isDismissed}
+          topClass="top-1.5"
+          onToggleStar={() => {
+            onHoverPreview(null);
+            cardMarks.toggleStarCard(cardState.cardKey);
+          }}
+          onToggleDismiss={() => {
+            onHoverPreview(null);
 
-          if (!cardState.isDismissed && focusedTeacherKey === bucket.bucketKey) {
-            onSetFocusedTeacherKey(null);
-          }
+            if (!cardState.isDismissed && focusedTeacherKey === bucket.bucketKey) {
+              onSetFocusedTeacherKey(null);
+            }
 
-          cardMarks.toggleDismissCard(cardState.cardKey);
-        }}
-      />
+            cardMarks.toggleDismissCard(cardState.cardKey);
+          }}
+        />
+      ) : null}
     </div>
   );
 };

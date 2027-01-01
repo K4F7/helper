@@ -219,8 +219,12 @@ export const TopBarGuidePopover = ({ isFreshman, triggerClassName }: TopBarGuide
                 {SEMESTER_CONFIG.defaultCreditLimit} 分；有扩分可在顶栏直接改上限）。点工具栏
                 <strong className="text-ink">「已修」</strong>可标记已修模块与培养方案要求。
               </GuideUsageBlock>
-              <GuideUsageBlock index={2} title="看表与快筛">
-                鼠标<strong className="text-ink">悬停</strong>
+              <GuideUsageBlock index={2} title="看风评与快筛">
+                点老师名旁{" "}
+                <span className="text-brand inline-flex items-center align-[-2px]">
+                  <Info className="h-3 w-3" />
+                </span>{" "}
+                可看老师风评与教学班详情；鼠标<strong className="text-ink">悬停</strong>
                 任意课程可在右侧小课表虚线预览占格与撞课；直接
                 <strong className="text-ink">点击小课表空白格</strong>
                 可反查该节次可选课程；按键盘{" "}

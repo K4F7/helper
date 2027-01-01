@@ -14,13 +14,8 @@ const DAY_LABELS = ["", "一", "二", "三", "四", "五", "六", "日"];
 
 export const DAY_NAMES = ["", "周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 
-export const getCardTitleRightPadClass = (showMarkButtons: boolean, hasReviewBadge: boolean) => {
-  if (showMarkButtons) {
-    return hasReviewBadge ? "pr-[68px]" : "pr-[54px]";
-  }
-
-  return hasReviewBadge ? "pr-9" : "pr-5";
-};
+export const getCardTitleRightPadClass = (showMarkButtons: boolean) =>
+  showMarkButtons ? "pr-9" : "";
 
 export const collectDistinctOptions = (groups: readonly GroupedOfferRow[]) => {
   const options = new Set<string>();

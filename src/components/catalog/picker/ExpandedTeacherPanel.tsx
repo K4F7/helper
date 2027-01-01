@@ -1,6 +1,5 @@
 import { Check } from "lucide-react";
 
-import { getTeacherReviewBadge } from "@/data/teacherReviews";
 import type { CandidateItem } from "@/domain/types";
 
 import type { DetailDrawerState } from "../../DetailSheet";
@@ -15,7 +14,7 @@ import {
   getCardTitleRightPadClass,
 } from "./classPickerBucketHelpers";
 import type { TeacherBucket } from "./classPickerBucketHelpers";
-import { CardActionButtons, TeacherReviewSummaryBar } from "./ClassPickerControls";
+import { CardActionButtons, CardInfoButton } from "./ClassPickerControls";
 import {
   computeOfferCardState,
   getOfferCardTitle,
@@ -66,7 +65,6 @@ interface ExpandedOfferCardProps {
   onRemoveKey: (offerKey: string) => void;
   onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
-  onOpenDrawer: (drawer: DetailDrawerState) => void;
 }
 
 const ExpandedOfferCard = ({
@@ -83,7 +81,6 @@ const ExpandedOfferCard = ({
   onRemoveKey,
   onSelectAdminPartner,
   onHoverPreview,
-  onOpenDrawer,
 }: ExpandedOfferCardProps) => {
   const cardState = computeOfferCardState(offer, itemId, selectedKeySet, backupMode, cardMarks);
   const showActions = !cardState.isPicked && backupMode === null;
@@ -157,8 +154,7 @@ const ExpandedOfferCard = ({
       >
         <div
           className={`flex items-center justify-between gap-1 ${getCardTitleRightPadClass(
-            showActions,
-            false
+            showActions
           )}`}
         >
           <div className="flex min-w-0 items-center gap-1">
@@ -193,30 +189,21 @@ const ExpandedOfferCard = ({
         </div>
       </button>
 
-      <CardActionButtons
-        isStarred={cardState.isStarred}
-        isDismissed={cardState.isDismissed}
-        showMarkButtons={showActions}
-        isInvertedTone={cardState.isPicked || cardState.isOfferBackedUp}
-        detailAriaLabel={`查看 ${offer.teacher} ${compactPeriodText(offer.sessions)} 班次详情`}
-        topClass="top-1"
-        onOpenDetail={() => {
-          onHoverPreview(null);
-          onOpenDrawer({
-            kind: "offer",
-            offerKey: offer.offerKey,
-            allowCrossScope: allowCross || offer.isOverflow,
-          });
-        }}
-        onToggleStar={() => {
-          onHoverPreview(null);
-          cardMarks.toggleStarCard(cardState.offerCardKey);
-        }}
-        onToggleDismiss={() => {
-          onHoverPreview(null);
-          cardMarks.toggleDismissCard(cardState.offerCardKey);
-        }}
-      />
+      {showActions ? (
+        <CardActionButtons
+          isStarred={cardState.isStarred}
+          isDismissed={cardState.isDismissed}
+          topClass="top-1"
+          onToggleStar={() => {
+            onHoverPreview(null);
+            cardMarks.toggleStarCard(cardState.offerCardKey);
+          }}
+          onToggleDismiss={() => {
+            onHoverPreview(null);
+            cardMarks.toggleDismissCard(cardState.offerCardKey);
+          }}
+        />
+      ) : null}
     </div>
   );
 };
@@ -259,7 +246,6 @@ export const ExpandedTeacherPanel = ({
   onOpenDrawer,
 }: ExpandedTeacherPanelProps) => {
   const daysInBucket = collectSortedWeekdays(bucket.offers);
-  const reviewBadge = getTeacherReviewBadge(bucket.teacher);
 
   const handleOpenTeacherDetail = () => {
     onHoverPreview(null);
@@ -309,18 +295,13 @@ export const ExpandedTeacherPanel = ({
               {bucket.option}
             </span>
           )}
+          <CardInfoButton
+            detailAriaLabel={`查看 ${bucket.teacher} ${item.name} 详情与风评`}
+            onOpenDetail={handleOpenTeacherDetail}
+          />
           <span className="text-muted font-normal tabular-nums">
             · {filteredOffers.length} 个时间段
           </span>
-          {reviewBadge === null ? (
-            <button
-              type="button"
-              onClick={handleOpenTeacherDetail}
-              className="text-muted hover:text-brand cursor-pointer text-[11px] font-medium underline-offset-2 hover:underline"
-            >
-              班次详情
-            </button>
-          ) : null}
         </div>
 
         {daysInBucket.length > 1 ? (
@@ -358,10 +339,6 @@ export const ExpandedTeacherPanel = ({
         ) : null}
       </div>
 
-      {reviewBadge === null ? null : (
-        <TeacherReviewSummaryBar badge={reviewBadge} onOpenDetail={handleOpenTeacherDetail} />
-      )}
-
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
         {filteredOffers.map((offer) => (
           <ExpandedOfferCard
@@ -379,7 +356,6 @@ export const ExpandedTeacherPanel = ({
             onRemoveKey={onRemoveKey}
             onSelectAdminPartner={onSelectAdminPartner}
             onHoverPreview={onHoverPreview}
-            onOpenDrawer={onOpenDrawer}
           />
         ))}
       </div>

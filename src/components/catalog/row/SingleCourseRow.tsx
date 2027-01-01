@@ -3,6 +3,7 @@ import type { BackupTarget } from "@/domain/types";
 
 import { QuickTip } from "../../ui/tooltip";
 import { TABLE_GRID_COLS } from "../catalogHelpers";
+import { CardInfoIndicator } from "../picker/ClassPickerControls";
 import {
   buildPlaceInfo,
   getSingleRowBgClass,
@@ -17,6 +18,35 @@ import {
   SingleActionButton,
   SingleTimeCell,
 } from "./CourseRowShared";
+
+const SingleTeacherCell = ({
+  teacherText,
+  code,
+  showCodeSuffix,
+}: {
+  readonly teacherText: string;
+  readonly code: string;
+  readonly showCodeSuffix: boolean;
+}) => (
+  <div
+    className="text-ink pointer-events-none relative z-10 flex min-w-0 items-center gap-1 font-medium"
+    title={code === "" ? undefined : code}
+  >
+    <span className="truncate">
+      {showCodeSuffix ? (
+        <span>
+          {teacherText}
+          <span className="text-muted ml-1 font-mono text-[10px] font-normal">
+            {code.slice(-4)}
+          </span>
+        </span>
+      ) : (
+        teacherText
+      )}
+    </span>
+    {teacherText !== "" && teacherText !== "—" ? <CardInfoIndicator /> : null}
+  </div>
+);
 
 interface SingleCourseRowProps {
   props: CourseRowProps;
@@ -162,21 +192,11 @@ export const SingleCourseRow = ({ props, meta }: SingleCourseRowProps) => {
         />
       </div>
 
-      <div
-        className="text-ink pointer-events-none relative z-10 truncate font-medium"
-        title={item.code === "" ? undefined : item.code}
-      >
-        {activeTab === "online" && isDupOnlineName && item.code !== "" ? (
-          <span>
-            {teacherText}
-            <span className="text-muted ml-1 font-mono text-[10px] font-normal">
-              {item.code.slice(-4)}
-            </span>
-          </span>
-        ) : (
-          teacherText
-        )}
-      </div>
+      <SingleTeacherCell
+        teacherText={teacherText}
+        code={item.code}
+        showCodeSuffix={activeTab === "online" && isDupOnlineName && item.code !== ""}
+      />
 
       <div className="pointer-events-none relative z-10 truncate tabular-nums">
         <SingleTimeCell

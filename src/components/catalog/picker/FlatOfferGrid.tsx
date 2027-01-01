@@ -1,6 +1,5 @@
 import { Check } from "lucide-react";
 
-import { getTeacherReviewBadge } from "@/data/teacherReviews";
 import type { WorkflowTab } from "@/domain/candidates";
 import type { CandidateItem } from "@/domain/types";
 
@@ -10,7 +9,7 @@ import { compactPeriodText, shortPlace } from "../catalogHelpers";
 import type { BackupPickingContext, GroupedOfferRow, TimetablePreview } from "../catalogHelpers";
 import type { useCardMarks } from "../useCardMarks";
 import { buildFullOfferPlace, getCardTitleRightPadClass } from "./classPickerBucketHelpers";
-import { CardActionButtons } from "./ClassPickerControls";
+import { CardActionButtons, CardInfoButton } from "./ClassPickerControls";
 import {
   computeOfferCardState,
   getOfferCardTitle,
@@ -63,6 +62,7 @@ const FlatOfferCornerBadge = ({
 
 interface FlatOfferCardProps {
   readonly offer: GroupedOfferRow;
+  readonly teacherOfferKeys: readonly string[] | null;
   readonly item: CandidateItem;
   readonly itemId: string;
   readonly activeTab: WorkflowTab;
@@ -85,6 +85,7 @@ interface FlatOfferCardProps {
 
 const FlatOfferCard = ({
   offer,
+  teacherOfferKeys,
   item,
   itemId,
   activeTab,
@@ -101,7 +102,6 @@ const FlatOfferCard = ({
   onOpenDrawer,
 }: FlatOfferCardProps) => {
   const cardState = computeOfferCardState(offer, itemId, selectedKeySet, backupMode, cardMarks);
-  const reviewBadge = getTeacherReviewBadge(offer.teacher);
   const placeShort = shortPlace(offer.sessions);
   const fullPlace = buildFullOfferPlace(offer);
   const timeText = offer.sessions.some((s) => s.weekday > 0)
@@ -141,45 +141,63 @@ const FlatOfferCard = ({
     onSelectKey(offer.offerKey, offer.sessions.at(0)?.rowId, allowCross || offer.isOverflow);
   };
 
+  const handleOpenOfferDetail = () => {
+    if (teacherOfferKeys === null) {
+      return;
+    }
+
+    onHoverPreview(null);
+    onOpenDrawer({
+      kind: "offers",
+      offerKeys: teacherOfferKeys,
+    });
+  };
+
   return (
     <div
       className={`relative rounded-lg transition ${
         cardState.isDismissed ? "opacity-45 hover:opacity-80" : ""
       }`}
     >
-      <button
-        type="button"
-        disabled={cardState.isOfferDisabled}
-        title={getOfferCardTitle(cardState, offer, fullPlace)}
-        onMouseEnter={() => {
-          if (offer.sessions.some((s) => s.weekday > 0)) {
-            onHoverPreview({
-              code: item.code,
-              courseName: item.name,
-              block: item.block,
-              name: offer.option === "" ? item.name : `${item.name} · ${offer.option}`,
-              teacher: offer.teacher,
-              sessions: offer.sessions,
-              excludeOfferKeys,
-              strictConflict: backupMode !== null,
-            });
-          }
-        }}
-        onMouseLeave={() => {
-          onHoverPreview(null);
-        }}
-        onClick={handleClick}
-        className={`flex h-full w-full flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors duration-75 ${
-          cardState.isOfferDisabled ? "cursor-default opacity-70" : "cursor-pointer"
+      <div
+        className={`relative flex h-full w-full flex-col justify-between gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors duration-75 ${
+          cardState.isOfferDisabled ? "opacity-70" : ""
         } ${getOfferCardToneClass(cardState, offer)}`}
       >
+        <button
+          type="button"
+          disabled={cardState.isOfferDisabled}
+          aria-label={`${offer.option === "" ? offer.teacher : `${offer.option} ${offer.teacher}`} ${timeText}`.trim()}
+          title={getOfferCardTitle(cardState, offer, fullPlace)}
+          onMouseEnter={() => {
+            if (offer.sessions.some((s) => s.weekday > 0)) {
+              onHoverPreview({
+                code: item.code,
+                courseName: item.name,
+                block: item.block,
+                name: offer.option === "" ? item.name : `${item.name} · ${offer.option}`,
+                teacher: offer.teacher,
+                sessions: offer.sessions,
+                excludeOfferKeys,
+                strictConflict: backupMode !== null,
+              });
+            }
+          }}
+          onMouseLeave={() => {
+            onHoverPreview(null);
+          }}
+          onClick={handleClick}
+          className={`focus-visible:ring-brand/50 absolute inset-0 rounded-lg focus-visible:ring-2 focus-visible:outline-none ${
+            cardState.isOfferDisabled ? "cursor-default" : "cursor-pointer"
+          }`}
+        />
+
         <div
-          className={`flex items-center justify-between gap-1.5 ${getCardTitleRightPadClass(
-            showActions,
-            reviewBadge !== null
+          className={`pointer-events-none relative z-10 flex items-center justify-between gap-1.5 ${getCardTitleRightPadClass(
+            showActions
           )}`}
         >
-          <div className="flex min-w-0 items-baseline gap-1.5">
+          <div className="flex min-w-0 items-center gap-1">
             {offer.option === "" ? (
               <span className="truncate leading-tight font-bold">{offer.teacher}</span>
             ) : (
@@ -193,6 +211,13 @@ const FlatOfferCard = ({
                   {offer.teacher}
                 </span>
               </>
+            )}
+            {teacherOfferKeys === null ? null : (
+              <CardInfoButton
+                detailAriaLabel={`查看 ${offer.teacher} ${item.name} 详情与风评`}
+                isInvertedTone={cardState.isPicked || cardState.isOfferBackedUp}
+                onOpenDetail={handleOpenOfferDetail}
+              />
             )}
             {offer.isOverflow ? (
               <span
@@ -209,7 +234,7 @@ const FlatOfferCard = ({
           <FlatOfferCornerBadge state={cardState} offer={offer} activeTab={activeTab} />
         </div>
 
-        <div className="flex items-center justify-between gap-1.5 text-[11px] leading-tight tabular-nums">
+        <div className="pointer-events-none relative z-10 flex items-center justify-between gap-1.5 text-[11px] leading-tight tabular-nums">
           <span className={`truncate font-medium ${getOfferTimeToneClass(cardState, offer)}`}>
             {timeText}
           </span>
@@ -221,33 +246,23 @@ const FlatOfferCard = ({
             {placeShort || offer.campus || "—"}
           </span>
         </div>
-      </button>
+      </div>
 
-      <CardActionButtons
-        isStarred={cardState.isStarred}
-        isDismissed={cardState.isDismissed}
-        showMarkButtons={showActions}
-        isInvertedTone={cardState.isPicked || cardState.isOfferBackedUp}
-        reviewBadge={reviewBadge}
-        detailAriaLabel={`查看 ${offer.teacher} ${item.name} 详情与风评`}
-        topClass="top-1.5"
-        onOpenDetail={() => {
-          onHoverPreview(null);
-          onOpenDrawer({
-            kind: "offer",
-            offerKey: offer.offerKey,
-            allowCrossScope: allowCross || offer.isOverflow,
-          });
-        }}
-        onToggleStar={() => {
-          onHoverPreview(null);
-          cardMarks.toggleStarCard(cardState.offerCardKey);
-        }}
-        onToggleDismiss={() => {
-          onHoverPreview(null);
-          cardMarks.toggleDismissCard(cardState.offerCardKey);
-        }}
-      />
+      {showActions ? (
+        <CardActionButtons
+          isStarred={cardState.isStarred}
+          isDismissed={cardState.isDismissed}
+          topClass="top-1.5"
+          onToggleStar={() => {
+            onHoverPreview(null);
+            cardMarks.toggleStarCard(cardState.offerCardKey);
+          }}
+          onToggleDismiss={() => {
+            onHoverPreview(null);
+            cardMarks.toggleDismissCard(cardState.offerCardKey);
+          }}
+        />
+      ) : null}
     </div>
   );
 };
@@ -304,28 +319,54 @@ export const FlatOfferGrid = ({
     return aRank - bRank;
   });
 
+  const offerKeysByTeacher = new Map<string, string[]>();
+
+  for (const offer of sortedOffers) {
+    const teacherGroupKey = `${offer.teacher}|${offer.option}`;
+    const bucket = offerKeysByTeacher.get(teacherGroupKey);
+
+    if (bucket === undefined) {
+      offerKeysByTeacher.set(teacherGroupKey, [offer.offerKey]);
+    } else {
+      bucket.push(offer.offerKey);
+    }
+  }
+
+  const seenTeachers = new Set<string>();
+
   return (
     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4">
-      {sortedOffers.map((offer) => (
-        <FlatOfferCard
-          key={offer.offerKey}
-          offer={offer}
-          item={item}
-          itemId={itemId}
-          activeTab={activeTab}
-          swapOnly={swapOnly}
-          allowCross={allowCross}
-          selectedKeySet={selectedKeySet}
-          excludeOfferKeys={excludeOfferKeys}
-          backupMode={backupMode}
-          cardMarks={cardMarks}
-          onSelectKey={onSelectKey}
-          onRemoveKey={onRemoveKey}
-          onSelectAdminPartner={onSelectAdminPartner}
-          onHoverPreview={onHoverPreview}
-          onOpenDrawer={onOpenDrawer}
-        />
-      ))}
+      {sortedOffers.map((offer) => {
+        const teacherGroupKey = `${offer.teacher}|${offer.option}`;
+        const isFirstForTeacher = !seenTeachers.has(teacherGroupKey);
+        seenTeachers.add(teacherGroupKey);
+
+        const teacherOfferKeys = isFirstForTeacher
+          ? (offerKeysByTeacher.get(teacherGroupKey) ?? null)
+          : null;
+
+        return (
+          <FlatOfferCard
+            key={offer.offerKey}
+            offer={offer}
+            teacherOfferKeys={teacherOfferKeys}
+            item={item}
+            itemId={itemId}
+            activeTab={activeTab}
+            swapOnly={swapOnly}
+            allowCross={allowCross}
+            selectedKeySet={selectedKeySet}
+            excludeOfferKeys={excludeOfferKeys}
+            backupMode={backupMode}
+            cardMarks={cardMarks}
+            onSelectKey={onSelectKey}
+            onRemoveKey={onRemoveKey}
+            onSelectAdminPartner={onSelectAdminPartner}
+            onHoverPreview={onHoverPreview}
+            onOpenDrawer={onOpenDrawer}
+          />
+        );
+      })}
     </div>
   );
 };
