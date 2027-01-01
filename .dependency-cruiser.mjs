@@ -135,7 +135,7 @@ export default {
       name: "src-no-node-builtins",
       severity: "error",
       comment:
-        "src/ 运行在浏览器端，禁止导入 Node 内置模块（tsconfig.app.json 为 tests 开启了 types: node）。",
+        "src/ 运行在浏览器端，禁止导入 Node 内置模块（config/tsconfig.app.json 为 tests 开启了 types: node）。",
       from: {
         path: "^src/",
       },
@@ -232,7 +232,7 @@ export default {
     },
     tsPreCompilationDeps: "specify",
     tsConfig: {
-      fileName: "tsconfig.app.json",
+      fileName: "config/tsconfig.app.json",
     },
     enhancedResolveOptions: {
       exportsFields: ["exports"],
