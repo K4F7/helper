@@ -23,6 +23,7 @@ import {
   classifyImportErrorForTelemetry,
   extractFileExtForTelemetry,
   trackEvent,
+  trackFeatureUsed,
 } from "@/services/telemetry";
 
 import {
@@ -323,10 +324,12 @@ export const createDatasetActions = (set: CourseStoreSet, get: CourseStoreGet) =
           store._localMutationSeq
         )
       );
+      trackFeatureUsed("dataset_cleared");
     },
 
     exportJson: () => {
       exportDatasetToJsonFile(get().dataset.raw);
+      trackFeatureUsed("dataset_json_export");
     },
   }) satisfies Pick<
     CourseStore,

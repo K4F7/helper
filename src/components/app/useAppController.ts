@@ -3,11 +3,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SlotFilter, TimetablePreview } from "@/components/catalog/catalogHelpers";
 import type { DetailDrawerState } from "@/components/DetailSheet";
 import type { WorkflowTab } from "@/domain/candidates";
+import { parseClassMeta } from "@/domain/classMatch";
 import { getCohortPolicy } from "@/domain/cohortPolicy";
-import { backupPrimaryId } from "@/domain/selector";
+import { backupPrimaryId, primaryCampusForState } from "@/domain/selector";
+import { SEMESTER_CONFIG } from "@/domain/semesterConfig";
+import type { IndexedDataset, UserState } from "@/domain/types";
 import {
   checkCourseQuickRevert,
   isAutomatedTelemetryEnvironment,
+  setTelemetryContext,
   trackEvent,
   trackFeatureUsed,
 } from "@/services/telemetry";
@@ -83,6 +87,42 @@ const useAppUndoShortcut = ({
   }, [drawerKind, historyLength, needsOnboarding, setupOpen, undo]);
 };
 
+interface SyncTelemetryContextOptions {
+  readonly dataset: IndexedDataset;
+  readonly state: UserState;
+  readonly cohortKind: string;
+  readonly activeTab: WorkflowTab;
+  readonly needsOnboarding: boolean;
+  readonly cloudSyncLinked: boolean;
+}
+
+const useSyncTelemetryContext = ({
+  dataset,
+  state,
+  cohortKind,
+  activeTab,
+  needsOnboarding,
+  cloudSyncLinked,
+}: SyncTelemetryContextOptions) => {
+  const grade = parseClassMeta(state.currentClass).grade || "unknown";
+  const campus = primaryCampusForState(dataset, state) || "unknown";
+  const datasetSource = dataset.meta.source;
+  const resolvedTab = needsOnboarding ? "onboarding" : activeTab;
+
+  useEffect(() => {
+    setTelemetryContext({
+      app_version: __APP_VERSION__,
+      semester: SEMESTER_CONFIG.term,
+      grade,
+      cohort_kind: cohortKind,
+      campus,
+      dataset_source: datasetSource,
+      active_tab: resolvedTab,
+      cloud_sync_linked: cloudSyncLinked,
+    });
+  }, [campus, cloudSyncLinked, cohortKind, datasetSource, grade, resolvedTab]);
+};
+
 export const useAppController = () => {
   const {
     dataset,
@@ -122,6 +162,7 @@ export const useAppController = () => {
   const hasUpdate = useAppUpdate();
 
   const handleReloadForUpdate = useCallback(() => {
+    trackFeatureUsed("app_update_reload");
     window.location.reload();
   }, []);
 
@@ -293,6 +334,15 @@ export const useAppController = () => {
 
   const hasDataset = dataset.schedule.length > 0;
   const needsOnboarding = !hasDataset || !state.currentClass;
+
+  useSyncTelemetryContext({
+    dataset,
+    state,
+    cohortKind: cohortPolicy.kind,
+    activeTab: effectiveActiveTab,
+    needsOnboarding,
+    cloudSyncLinked: cloudSync.linked,
+  });
 
   useAppUndoShortcut({
     drawerKind: drawer.kind,

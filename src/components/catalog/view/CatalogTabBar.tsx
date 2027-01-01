@@ -2,6 +2,7 @@ import { Info } from "lucide-react";
 
 import type { WorkflowTab } from "@/domain/candidates";
 import { SEMESTER_CONFIG } from "@/domain/semesterConfig";
+import { trackFeatureUsed } from "@/services/telemetry";
 
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
 import type { CatalogTabItem, TabInfoKey } from "./catalogTypes";
@@ -192,7 +193,13 @@ export const CourseCatalogTabs = ({
               ) : null}
             </button>
             {t.infoKey ? (
-              <Popover>
+              <Popover
+                onOpenChange={(open) => {
+                  if (open && t.infoKey) {
+                    trackFeatureUsed("tab_info_open", { info_tab: t.infoKey });
+                  }
+                }}
+              >
                 <PopoverTrigger asChild>
                   <button
                     type="button"

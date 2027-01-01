@@ -4,9 +4,19 @@ import {
   buildDetailDrawerSignature,
   resolveDetailSheetViewModel,
 } from "@/components/detailSheetHelpers";
-import { buildIndexedDataset } from "@/domain/selector";
-import { setTelemetryClientForTest, trackEvent, trackFeatureUsed } from "@/services/telemetry";
+import { backupPrimaryId, buildIndexedDataset, createDefaultState } from "@/domain/selector";
+import {
+  maskSensitiveInput,
+  noteCourseSelection,
+  resetQuickRevertStateForTest,
+  sanitizeTelemetryProperties,
+  setTelemetryClientForTest,
+  setTelemetryContext,
+  trackEvent,
+  trackFeatureUsed,
+} from "@/services/telemetry";
 import type { TelemetryProperties } from "@/services/telemetry";
+import { useCourseZustandStore } from "@/store/useCourseStore";
 
 interface CapturedCall {
   readonly event: string;
@@ -83,9 +93,21 @@ const SAMPLE_DATASET = buildIndexedDataset({
 describe("telemetry event & feature capture", () => {
   const originalWindowDescriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
   const captured: CapturedCall[] = [];
+  const registered: TelemetryProperties[] = [];
+  const initialStoreSnapshot = useCourseZustandStore.getState();
 
   beforeEach(() => {
     captured.length = 0;
+    registered.length = 0;
+    resetQuickRevertStateForTest();
+    useCourseZustandStore.setState({
+      ...initialStoreSnapshot,
+      dataset: SAMPLE_DATASET,
+      state: { ...createDefaultState(), currentClass: "软工251" },
+      includeOverflow: false,
+      localUpdatedAt: 0,
+      _localMutationSeq: 0,
+    });
     Object.defineProperty(globalThis, "window", {
       value: createWindowStub(false),
       configurable: true,
@@ -95,11 +117,16 @@ describe("telemetry event & feature capture", () => {
       capture: (event, properties) => {
         captured.push({ event, properties });
       },
+      register: (properties) => {
+        registered.push(properties);
+      },
     });
   });
 
   afterEach(() => {
     setTelemetryClientForTest(null);
+    resetQuickRevertStateForTest();
+    useCourseZustandStore.setState(initialStoreSnapshot);
 
     if (originalWindowDescriptor === undefined) {
       Reflect.deleteProperty(globalThis, "window");
@@ -213,5 +240,129 @@ describe("telemetry event & feature capture", () => {
     expect(resolveDetailSheetViewModel(offer, SAMPLE_DATASET)?.codeStr).toBe("1001-001");
     expect(resolveDetailSheetViewModel(offers, SAMPLE_DATASET)?.slotEntries).toHaveLength(2);
     expect(resolveDetailSheetViewModel(general, SAMPLE_DATASET)?.title).toBe("网络通识");
+  });
+
+  it("recursively strips nested $ip, redacts nested #sync=, and masks emails", () => {
+    const cleanProps = { ok: true, count: 2, nested: { label: "normal" } };
+    expect(sanitizeTelemetryProperties(cleanProps)).toBe(cleanProps);
+
+    const dirtyProps = {
+      $ip: "198.51.100.1",
+      $exception_list: [
+        {
+          value: "Error at https://pick.sein.moe/#sync=secretOne",
+          $ip: "198.51.100.2",
+          stacktrace: {
+            frames: [
+              {
+                filename: "https://pick.sein.moe/app.js#sync=secretTwo",
+                vars: { ipLeak: "ok", $ip: "198.51.100.3" },
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    expect(sanitizeTelemetryProperties(dirtyProps)).toStrictEqual({
+      $exception_list: [
+        {
+          value: "Error at https://pick.sein.moe/#sync=[REDACTED]",
+          stacktrace: {
+            frames: [
+              {
+                filename: "https://pick.sein.moe/app.js#sync=[REDACTED]",
+                vars: { ipLeak: "ok" },
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    expect(maskSensitiveInput("联系 1901603866@qq.com 或 test.user+1@jxufe.edu.cn")).toBe(
+      `联系 ${"*".repeat("1901603866@qq.com".length)} 或 ${"*".repeat("test.user+1@jxufe.edu.cn".length)}`
+    );
+  });
+
+  it("registers super-property context with deduplication, updates, and redaction", () => {
+    setTelemetryContext({
+      grade: "25",
+      active_tab: "round1",
+      ref: "https://pick.sein.moe/#sync=topSecret",
+      $ip: "203.0.113.5",
+    });
+    setTelemetryContext({
+      grade: "25",
+      active_tab: "round1",
+      ref: "https://pick.sein.moe/#sync=topSecret",
+      $ip: "203.0.113.5",
+    });
+    setTelemetryContext({
+      grade: "25",
+      active_tab: "round2",
+      ref: "https://pick.sein.moe/#sync=topSecret",
+    });
+
+    expect(registered).toStrictEqual([
+      {
+        grade: "25",
+        active_tab: "round1",
+        ref: "https://pick.sein.moe/#sync=[REDACTED]",
+      },
+      {
+        grade: "25",
+        active_tab: "round2",
+        ref: "https://pick.sein.moe/#sync=[REDACTED]",
+      },
+    ]);
+  });
+
+  it("emits selection, backup, quick revert, and removal events across store lifecycle", () => {
+    const primaryKey = "1001|001|丁小辉";
+    const backupKey = "1001|002|丁小辉";
+    const primaryId = backupPrimaryId("course", primaryKey);
+    const store = useCourseZustandStore.getState();
+
+    noteCourseSelection(primaryKey, "round1");
+    store.selectKey(primaryKey, 101);
+    store.addBackup(primaryId, { kind: "course", key: backupKey });
+    store.removeBackup(primaryId, { kind: "course", key: backupKey });
+    store.removeSelectedRow(101);
+
+    expect(captured.map((entry) => entry.event)).toStrictEqual([
+      "course_selected",
+      "backup_changed",
+      "backup_changed",
+      "course_quick_revert",
+      "course_removed",
+    ]);
+    expect(captured[0].properties).toStrictEqual({
+      kind: "course",
+      mode: "select",
+      course_code: "1001",
+      credit: 3,
+      is_overflow: false,
+      paired_auto_synced: false,
+      selected_total: 1,
+    });
+    expect(captured[1].properties).toStrictEqual({
+      action: "add",
+      target_kind: "course",
+      backup_count: 1,
+    });
+    expect(captured[2].properties).toStrictEqual({
+      action: "remove",
+      target_kind: "course",
+      backup_count: 0,
+    });
+    expect(captured[3].properties?.action).toBe("remove");
+    expect(captured[3].properties?.active_tab).toBe("round1");
+    expect(captured[4].properties).toStrictEqual({
+      kind: "course",
+      source: "timetable_block",
+      course_code: "1001",
+      backup_count: 0,
+    });
   });
 });

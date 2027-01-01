@@ -9,9 +9,12 @@ import {
   keysForClass,
   normalizePhantomClassName,
   reconcileStateForDataset,
+  rowMatchesMajorOverflow,
+  unlockedAdminCourseIds,
 } from "@/domain/selector";
 import type { IndexedDataset, UserState } from "@/domain/types";
 import { clearStoredCardMarks } from "@/services/cardMarksStorage";
+import { trackEvent } from "@/services/telemetry";
 
 import type { CourseStore } from "./courseStoreTypes";
 import { resetKeepPrior } from "./storePersistence";
@@ -88,6 +91,42 @@ export const notifySelectionDelta = (
 export const notifyRemovedCourse = (name: string, backupCount: number, undo: () => void) => {
   toast(backupCount > 0 ? `已退选《${name}》（含 ${backupCount} 个备选）` : `已退选《${name}》`, {
     action: { label: "撤销", onClick: undo },
+  });
+};
+
+export const countSelfPickedCourses = (state: UserState) => {
+  const lockedSet = new Set(state.lockedKeys);
+
+  return state.selectedKeys.filter((k) => !lockedSet.has(k)).length + state.selectedMooc.length;
+};
+
+export const emitCourseSelectedTelemetry = (
+  dataset: IndexedDataset,
+  prev: UserState,
+  next: UserState,
+  offerKey: string,
+  mode: "select" | "switch_offer" | "direct" | "admin_swap"
+) => {
+  const offer = dataset.offerMap.get(offerKey);
+  const prevSet = new Set(prev.selectedKeys);
+  const pairedAutoSynced = next.selectedKeys.some((k) => !prevSet.has(k) && k !== offerKey);
+
+  const isOverflow =
+    offer !== undefined &&
+    getCohortPolicy(next.currentClass).allowOverflow &&
+    !next.lockedKeys.includes(offerKey) &&
+    offer.rows.some((row) =>
+      rowMatchesMajorOverflow(dataset, row, next, unlockedAdminCourseIds(dataset, next))
+    );
+
+  trackEvent("course_selected", {
+    kind: "course",
+    mode,
+    course_code: offer?.code ?? "",
+    credit: offer?.credit ?? 0,
+    is_overflow: isOverflow,
+    paired_auto_synced: pairedAutoSynced,
+    selected_total: countSelfPickedCourses(next),
   });
 };
 

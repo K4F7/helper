@@ -1,3 +1,5 @@
+import { trackEvent } from "./telemetry";
+
 const PRELOAD_RELOAD_STORAGE_KEY = "course-helper-preload-reload-at";
 export const PRELOAD_RELOAD_COOLDOWN_MS = 15_000;
 
@@ -46,6 +48,8 @@ export const installPreloadErrorRecovery = () => {
     }
 
     if (!shouldAutoReloadForPreloadError(lastRaw, now)) {
+      trackEvent("preload_recovery_exhausted");
+
       return;
     }
 

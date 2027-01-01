@@ -20,10 +20,13 @@ import {
   pushUndo,
   resolveClassInput,
 } from "@/domain/selector";
+import { checkCourseQuickRevert, trackEvent, trackFeatureUsed } from "@/services/telemetry";
 
 import {
   commitStateTransition,
   countBackupEntries,
+  countSelfPickedCourses,
+  emitCourseSelectedTelemetry,
   nextMutationStamp,
   notifyRemovedCourse,
   notifySelectionDelta,
@@ -36,10 +39,17 @@ export const createSelectionActions = (set: CourseStoreSet, get: CourseStoreGet)
   ({
     setWeek: (week) => {
       const clamped = Math.max(1, Math.min(20, week));
-      set((store) => ({
+      const store = get();
+
+      if (clamped === store.state.week) {
+        return;
+      }
+
+      set({
         state: { ...store.state, week: clamped },
         ...nextMutationStamp(store.localUpdatedAt, store._localMutationSeq),
-      }));
+      });
+      trackFeatureUsed("timetable_week_change", { week: clamped });
     },
 
     setCreditLimit: (limit) => {
@@ -128,7 +138,21 @@ export const createSelectionActions = (set: CourseStoreSet, get: CourseStoreGet)
         return;
       }
 
+      const targetOffer = store.dataset.offerMap.get(offerKey);
+      const isSwitchOffer =
+        targetOffer !== undefined &&
+        store.state.selectedKeys.some(
+          (k) => store.dataset.offerMap.get(k)?.code === targetOffer.code
+        );
+
       set(commitStateTransition(store, next));
+      emitCourseSelectedTelemetry(
+        store.dataset,
+        store.state,
+        next,
+        offerKey,
+        isSwitchOffer ? "switch_offer" : "select"
+      );
       notifySelectionDelta(
         store.dataset,
         store.state,
@@ -151,6 +175,7 @@ export const createSelectionActions = (set: CourseStoreSet, get: CourseStoreGet)
       }
 
       set(commitStateTransition(store, next));
+      emitCourseSelectedTelemetry(store.dataset, store.state, next, offerKey, "admin_swap");
       notifySelectionDelta(
         store.dataset,
         store.state,
@@ -164,12 +189,15 @@ export const createSelectionActions = (set: CourseStoreSet, get: CourseStoreGet)
     },
 
     restoreAdminPreset: (presetOfferKey) => {
-      set((store) =>
-        commitStateTransition(
-          store,
-          applyRestoreAdminPreset(store.dataset, store.state, presetOfferKey)
-        )
-      );
+      const store = get();
+      const next = applyRestoreAdminPreset(store.dataset, store.state, presetOfferKey);
+
+      if (next === store.state) {
+        return;
+      }
+
+      set(commitStateTransition(store, next));
+      trackFeatureUsed("admin_preset_restore");
     },
 
     clearMajorOverflow: () => {
@@ -201,6 +229,13 @@ export const createSelectionActions = (set: CourseStoreSet, get: CourseStoreGet)
         ...nextMutationStamp(store.localUpdatedAt, store._localMutationSeq),
       });
 
+      if (primary > 0 || backups > 0) {
+        trackFeatureUsed("overflow_cleared", {
+          primary_removed: primary,
+          backups_removed: backups,
+        });
+      }
+
       return { primary, backups };
     },
 
@@ -214,6 +249,7 @@ export const createSelectionActions = (set: CourseStoreSet, get: CourseStoreGet)
       }
 
       set(commitStateTransition(store, next));
+      emitCourseSelectedTelemetry(store.dataset, store.state, next, offerKey, "direct");
       notifySelectionDelta(
         store.dataset,
         store.state,
@@ -242,6 +278,12 @@ export const createSelectionActions = (set: CourseStoreSet, get: CourseStoreGet)
       set({
         state: next,
         ...nextMutationStamp(store.localUpdatedAt, store._localMutationSeq),
+      });
+      trackEvent("course_removed", {
+        kind: "course",
+        source: "catalog_or_list",
+        course_code: offer?.code ?? "",
+        backup_count: backupCount,
       });
 
       if (offer) {
@@ -273,6 +315,17 @@ export const createSelectionActions = (set: CourseStoreSet, get: CourseStoreGet)
       });
 
       if (offer) {
+        checkCourseQuickRevert("remove", { targetKey: offer.offerKey });
+      }
+
+      trackEvent("course_removed", {
+        kind: "course",
+        source: "timetable_block",
+        course_code: offer?.code ?? "",
+        backup_count: backupCount,
+      });
+
+      if (offer) {
         notifyRemovedCourse(offer.name, backupCount, () => {
           get().undo();
         });
@@ -280,26 +333,39 @@ export const createSelectionActions = (set: CourseStoreSet, get: CourseStoreGet)
     },
 
     addMooc: (gid) => {
-      set((store) => {
-        if (!getCohortPolicy(store.state.currentClass).allowOnline) {
-          return store;
-        }
+      const store = get();
 
-        if (store.state.selectedMooc.includes(gid)) {
-          return store;
-        }
+      if (!getCohortPolicy(store.state.currentClass).allowOnline) {
+        return;
+      }
 
-        const nextMooc = [...store.state.selectedMooc, gid];
+      if (store.state.selectedMooc.includes(gid)) {
+        return;
+      }
 
-        return {
-          state: {
-            ...store.state,
-            history: pushUndo(store.state),
-            selectedMooc: nextMooc,
-            backups: pruneOrphanBackups(store.state.backups, store.state.selectedKeys, nextMooc),
-          },
-          ...nextMutationStamp(store.localUpdatedAt, store._localMutationSeq),
-        };
+      const nextMooc = [...store.state.selectedMooc, gid];
+
+      const nextState = {
+        ...store.state,
+        history: pushUndo(store.state),
+        selectedMooc: nextMooc,
+        backups: pruneOrphanBackups(store.state.backups, store.state.selectedKeys, nextMooc),
+      };
+
+      set({
+        state: nextState,
+        ...nextMutationStamp(store.localUpdatedAt, store._localMutationSeq),
+      });
+
+      const general = store.dataset.general.find((g) => g.gid === gid);
+      trackEvent("course_selected", {
+        kind: "general",
+        mode: "general_mooc",
+        course_code: general?.code ?? "",
+        credit: general?.credit ?? 0,
+        is_overflow: false,
+        paired_auto_synced: false,
+        selected_total: countSelfPickedCourses(nextState),
       });
     },
 
@@ -325,6 +391,12 @@ export const createSelectionActions = (set: CourseStoreSet, get: CourseStoreGet)
         },
         ...nextMutationStamp(store.localUpdatedAt, store._localMutationSeq),
       });
+      trackEvent("course_removed", {
+        kind: "general",
+        source: "catalog_or_list",
+        course_code: general?.code ?? "",
+        backup_count: backupCount,
+      });
 
       if (general) {
         notifyRemovedCourse(general.name, backupCount, () => {
@@ -334,14 +406,38 @@ export const createSelectionActions = (set: CourseStoreSet, get: CourseStoreGet)
     },
 
     addBackup: (primaryId, target) => {
-      set((store) => commitStateTransition(store, applyAddBackup(store.state, primaryId, target)));
+      const store = get();
+      const next = applyAddBackup(store.state, primaryId, target);
+
+      if (next === store.state) {
+        return;
+      }
+
+      set(commitStateTransition(store, next));
+      trackEvent("backup_changed", {
+        action: "add",
+        target_kind: target.kind,
+        backup_count: next.backups[primaryId]?.length ?? 0,
+      });
     },
 
     removeBackup: (primaryId, target) => {
-      set((store) => ({
-        state: applyRemoveBackup(store.state, primaryId, target),
+      const store = get();
+      const next = applyRemoveBackup(store.state, primaryId, target);
+
+      if (next === store.state) {
+        return;
+      }
+
+      set({
+        state: next,
         ...nextMutationStamp(store.localUpdatedAt, store._localMutationSeq),
-      }));
+      });
+      trackEvent("backup_changed", {
+        action: "remove",
+        target_kind: target.kind,
+        backup_count: next.backups[primaryId]?.length ?? 0,
+      });
     },
 
     undo: () => {

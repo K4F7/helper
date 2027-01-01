@@ -334,9 +334,7 @@ export const CourseCatalog = memo((props: CourseCatalogProps) => {
           hasSlotFilter={model.activeSlotFilter !== null}
           crossTabHints={model.crossTabHints}
           renderCourseItem={renderCourseItem}
-          onLoadMore={() => {
-            model.handleSetListLimit((n) => n + 100);
-          }}
+          onLoadMore={model.handleLoadMore}
           onResetFilters={model.handleResetFilters}
           onJumpToTabWithSearch={model.handleJumpToTabWithSearch}
           onOpenOverflowDialog={model.handleOpenOverflowFromHint}

@@ -13,7 +13,7 @@ import type {
   FeedbackContext,
   FeedbackSubmission,
 } from "@/services/feedbackSchema";
-import { getTelemetrySessionMeta, trackEvent } from "@/services/telemetry";
+import { getTelemetrySessionMeta, trackEvent, trackFeatureUsed } from "@/services/telemetry";
 
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -225,7 +225,16 @@ export const FeedbackPopover = ({
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen && !open) {
+          trackFeatureUsed("feedback_open", { active_tab: activeTab ?? "unknown" });
+        }
+
+        setOpen(nextOpen);
+      }}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -342,6 +351,9 @@ export const FeedbackPopover = ({
             href="https://github.com/K4F7/helper/issues/new"
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => {
+              trackFeatureUsed("feedback_external_link", { target: "github" });
+            }}
             className="hover:text-brand inline-flex items-center gap-1 transition"
           >
             <ExternalLink className="h-3 w-3" />
@@ -349,6 +361,9 @@ export const FeedbackPopover = ({
           </a>
           <a
             href="mailto:1901603866@qq.com?subject=课表助手问题反馈"
+            onClick={() => {
+              trackFeatureUsed("feedback_external_link", { target: "email" });
+            }}
             className="hover:text-brand inline-flex items-center gap-1 transition"
           >
             <Mail className="h-3 w-3" />

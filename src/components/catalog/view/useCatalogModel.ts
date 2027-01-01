@@ -109,6 +109,7 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
   }
 
   const handleResetFilters = () => {
+    trackFeatureUsed("filter_reset", { active_tab: activeTab });
     setHideEarlyEight(false);
     setCreditFilter("all");
     setExamFilter("all");
@@ -200,6 +201,27 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
     }
 
     setSportFilter(val);
+  };
+
+  const handleSetTeacherDayFilter = (day: number) => {
+    if (day !== 0 && day !== teacherDayFilter) {
+      trackFeatureUsed("catalog_filter", {
+        dimension: "teacher_day",
+        value: String(day),
+        active_tab: activeTab,
+      });
+    }
+
+    setTeacherDayFilter(day);
+  };
+
+  const handleLoadMore = () => {
+    const nextLimit = listLimit + 100;
+    trackFeatureUsed("catalog_load_more", {
+      active_tab: activeTab,
+      next_limit: nextLimit,
+    });
+    setListLimit(nextLimit);
   };
 
   const handleOpenOverflowFromHint = () => {
@@ -345,8 +367,8 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
     handleSetExamFilter,
     handleSetFocusedTeacherKey: setFocusedTeacherKey,
     handleSetSportFilter,
-    handleSetTeacherDayFilter: setTeacherDayFilter,
-    handleSetListLimit: setListLimit,
+    handleSetTeacherDayFilter,
+    handleLoadMore,
     handleResetFilters,
     handleJumpToTabWithSearch,
     handleToggleExpand,
