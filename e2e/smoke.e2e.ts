@@ -72,10 +72,9 @@ test("loads workspace and opens lazy SetupDialog without runtime errors", async 
 
   await page.goto("/");
 
-  await page.getByRole("button", { name: /使用内置预排课表/u }).click();
-
   await expect(page.getByRole("heading", { name: "选择年级与专业" })).toBeVisible();
-  await page.getByRole("button", { name: /计科/u }).first().click();
+  await page.locator("input[placeholder*='搜索专业或班级']").fill("计科241");
+  await page.getByRole("button", { name: "计科241" }).first().click();
 
   const classSwitchButton = page.getByRole("button", { name: /计科241/u }).first();
   await expect(classSwitchButton).toBeVisible();

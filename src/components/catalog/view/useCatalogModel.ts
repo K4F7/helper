@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { WorkflowTab } from "@/domain/candidates";
+import { courseIdentity } from "@/domain/courseMeta";
 import { trackFeatureUsed } from "@/services/telemetry";
 
 import type { CreditFilter, ExamFilter } from "../catalogHelpers";
@@ -49,6 +50,7 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
   const [sportFilter, setSportFilter] = useState("");
   const [teacherDayFilter, setTeacherDayFilter] = useState(0);
   const [listLimit, setListLimit] = useState(150);
+  const [prevBackupPrimary, setPrevBackupPrimary] = useState(backupTargetPrimary);
 
   const cardMarks = useCardMarks();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -75,6 +77,36 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
     onRemoveBackup,
     onCancelPickBackup,
   });
+
+  if (backupTargetPrimary !== prevBackupPrimary) {
+    setPrevBackupPrimary(backupTargetPrimary);
+
+    if (backupTargetPrimary !== null && backupTargetPrimary.startsWith("course:")) {
+      const targetOffer = dataset.offerMap.get(backupTargetPrimary.slice("course:".length));
+      const targetId = targetOffer ? courseIdentity(targetOffer) : null;
+      const matchIdx =
+        targetId === null
+          ? -1
+          : derived.visibleEntries.findIndex(
+              (entry) =>
+                entry.item.kind === "course" &&
+                courseIdentity(entry.item) === targetId &&
+                entry.visibleGroups.length > 1
+            );
+
+      if (matchIdx >= 0) {
+        const entry = derived.visibleEntries[matchIdx];
+        setExpandedKey(`${entry.item.kind}-${entry.item.key}`);
+        setFocusedTeacherKey(null);
+        setSportFilter("");
+        setTeacherDayFilter(0);
+
+        if (matchIdx >= listLimit) {
+          setListLimit(matchIdx + 30);
+        }
+      }
+    }
+  }
 
   const handleResetFilters = () => {
     setHideEarlyEight(false);

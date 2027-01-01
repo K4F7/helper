@@ -280,16 +280,18 @@ export const loadInitialDataset = async (remoteUrl?: string) => {
     local.data &&
     (local.data.schedule.length > 0 || local.data.generalCourses.length > 0)
   ) {
-    return local.data;
+    return { dataset: local.data, freshlyFetchedRemote: false };
   }
 
   if (remoteUrl !== undefined && remoteUrl.length > 0) {
     const remote = await loadRemoteDataset(remoteUrl);
 
     if (remote.ok) {
-      return remote.data;
+      await saveLocalDataset(remote.data);
+
+      return { dataset: remote.data, freshlyFetchedRemote: true };
     }
   }
 
-  return createEmptyDataset();
+  return { dataset: createEmptyDataset(), freshlyFetchedRemote: false };
 };

@@ -58,7 +58,6 @@ export const PriorProgressPopover = ({
     updateMajorPriorDraft,
     updateTargetDraft,
     toggleModule,
-    handleToggleOpenTarget,
     handleResetCustomReq,
     handleClearPrior,
   } = usePriorProgressDrafts({
@@ -128,10 +127,8 @@ export const PriorProgressPopover = ({
           planLabel={ledger.planLabel}
           toggleableRows={toggleableRows}
           openRow={openRow}
-          editingOpenTarget={ui.editingOpenTarget}
           openReqDraft={ui.openReqDraft}
           hasCustomReq={hasCustomReq}
-          onToggleOpenTarget={handleToggleOpenTarget}
           onToggleModule={toggleModule}
           onUpdateTargetDraft={updateTargetDraft}
           onResetCustomReq={handleResetCustomReq}

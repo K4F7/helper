@@ -51,6 +51,7 @@ const MultiTeacherCell = ({
   return (
     <span className="text-muted">
       {teacherBuckets.length} 位老师
+      {visibleGroups.length > teacherBuckets.length ? ` (${visibleGroups.length}班)` : ""}
       {visibleGroups.every((g) => g.isMinor) ? " · 辅修班" : ""}
     </span>
   );
@@ -158,6 +159,7 @@ export const MultiOfferRow = ({ props, meta, rowIdKey, pickedGroup }: MultiOffer
     onRemoveKey,
     onSelectAdminPartner,
     onHoverPreview,
+    onOpenDrawer,
   } = props;
 
   const teacherBuckets = groupOffersByTeacher(visibleGroups, selectedKeySet);
@@ -250,6 +252,7 @@ export const MultiOfferRow = ({ props, meta, rowIdKey, pickedGroup }: MultiOffer
           onRemoveKey={onRemoveKey}
           onSelectAdminPartner={onSelectAdminPartner}
           onHoverPreview={onHoverPreview}
+          onOpenDrawer={onOpenDrawer}
         />
       ) : null}
     </div>

@@ -4,7 +4,7 @@ import type { SlotFilter, TimetablePreview } from "@/components/catalog/catalogH
 import type { DetailDrawerState } from "@/components/DetailSheet";
 import type { WorkflowTab } from "@/domain/candidates";
 import { getCohortPolicy } from "@/domain/cohortPolicy";
-import { backupPrimaryId, parseBackupPrimaryId } from "@/domain/selector";
+import { backupPrimaryId } from "@/domain/selector";
 import {
   checkCourseQuickRevert,
   isAutomatedTelemetryEnvironment,
@@ -15,7 +15,7 @@ import { useAppUpdate } from "@/services/useAppUpdate";
 import { useCloudSync } from "@/store/useCloudSync";
 import { useCourseStore } from "@/store/useCourseStore";
 
-import { clampTabForCohort } from "./appHelpers";
+import { clampTabForCohort, resolveBackupTargetTab } from "./appHelpers";
 import { useAppActions } from "./useAppActions";
 
 interface UseAppShortcutsOptions {
@@ -194,23 +194,19 @@ export const useAppController = () => {
 
       if (next !== null && next !== "") {
         trackFeatureUsed("backup_mode");
-        const parsed = parseBackupPrimaryId(next);
-        setActiveTab((tab) => {
-          const current = clampTabForCohort(tab, cohortPolicy);
-
-          if (current !== "locked") {
-            return current;
-          }
-
-          if (parsed?.kind === "general" && cohortPolicy.allowOnline) {
-            return "online";
-          }
-
-          return cohortPolicy.allowRound2 ? "round2" : "round1";
-        });
+        setActiveTab((tab) =>
+          resolveBackupTargetTab({
+            dataset,
+            state,
+            includeOverflow,
+            primaryId: next,
+            currentTab: tab,
+            cohortPolicy,
+          })
+        );
       }
     },
-    [activeBackupPrimary, cohortPolicy]
+    [activeBackupPrimary, cohortPolicy, dataset, includeOverflow, state]
   );
 
   const handleCancelPickBackup = useCallback(() => {

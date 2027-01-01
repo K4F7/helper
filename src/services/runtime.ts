@@ -16,11 +16,7 @@ export const REMOTE_DATASET_URL =
     ? envRemoteDatasetUrl
     : "/courses-262.json";
 
-export const runLoadInitialDataset = async () => {
-  const dataset = await loadInitialDataset(undefined);
-
-  return dataset;
-};
+export const runLoadInitialDataset = async () => await loadInitialDataset(REMOTE_DATASET_URL);
 
 export const runImportAndSaveFile = async (file: File) => {
   const parsed = await parseUploadedFile(file);

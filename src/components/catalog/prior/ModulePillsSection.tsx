@@ -3,6 +3,7 @@ import { Check } from "lucide-react";
 import { MAX_MODULE_CREDITS, OPEN_ELECTIVE_BLOCK } from "@/domain/constants";
 import type { MAJOR_ELECTIVE_BLOCK } from "@/domain/constants";
 import type { CreditDimensionRow } from "@/domain/creditDimensions";
+import { fmtCredit } from "@/domain/format";
 
 import {
   getModuleButtonClass,
@@ -14,10 +15,8 @@ interface ModulePillsSectionProps {
   planLabel: string | null;
   toggleableRows: readonly CreditDimensionRow[];
   openRow: CreditDimensionRow | undefined;
-  editingOpenTarget: boolean;
   openReqDraft: string;
   hasCustomReq: boolean;
-  onToggleOpenTarget: () => void;
   onToggleModule: (block: string) => void;
   onUpdateTargetDraft: (
     block: typeof MAJOR_ELECTIVE_BLOCK | typeof OPEN_ELECTIVE_BLOCK,
@@ -33,10 +32,8 @@ export const ModulePillsSection = ({
   planLabel,
   toggleableRows,
   openRow,
-  editingOpenTarget,
   openReqDraft,
   hasCustomReq,
-  onToggleOpenTarget,
   onToggleModule,
   onUpdateTargetDraft,
   onResetCustomReq,
@@ -51,13 +48,15 @@ export const ModulePillsSection = ({
           </span>
         ) : null}
       </div>
-      <button
-        type="button"
-        onClick={onToggleOpenTarget}
-        className="text-muted hover:text-brand focus-visible:ring-brand/40 shrink-0 cursor-pointer rounded text-[10px] transition outline-none focus-visible:ring-2"
-      >
-        {editingOpenTarget ? "收起" : "改要求"}
-      </button>
+      {hasCustomReq ? (
+        <button
+          type="button"
+          onClick={onResetCustomReq}
+          className="text-muted hover:text-brand focus-visible:ring-brand/40 shrink-0 cursor-pointer rounded text-[10px] transition outline-none focus-visible:ring-2"
+        >
+          恢复默认
+        </button>
+      ) : null}
     </div>
 
     <div className="grid grid-cols-2 gap-1.5">
@@ -94,12 +93,13 @@ export const ModulePillsSection = ({
       })}
     </div>
 
-    {editingOpenTarget && openRow !== undefined ? (
+    {openRow === undefined ? null : (
       <div className="border-line/80 bg-subtle/40 flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-[11px]">
         <label className="text-muted inline-flex items-center gap-1.5">
           <span>学科开放要求</span>
           <input
             type="number"
+            aria-label="学科开放要求学分"
             min="0"
             max={MAX_MODULE_CREDITS}
             step="0.5"
@@ -131,16 +131,10 @@ export const ModulePillsSection = ({
           />
           <span>分</span>
         </label>
-        {hasCustomReq ? (
-          <button
-            type="button"
-            onClick={onResetCustomReq}
-            className="text-muted hover:text-brand cursor-pointer text-[10px] transition"
-          >
-            恢复默认
-          </button>
-        ) : null}
+        <span className="text-muted text-[10px] tabular-nums">
+          本选 {fmtCredit(openRow.current)} 分
+        </span>
       </div>
-    ) : null}
+    )}
   </div>
 );

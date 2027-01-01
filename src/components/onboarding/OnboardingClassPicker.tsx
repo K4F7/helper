@@ -118,7 +118,7 @@ export const OnboardingClassPicker = ({
             onChange={(e) => {
               onQueryChange(e.target.value);
             }}
-            placeholder={`在 ${effectiveGrade} 级中搜索专业或班级`}
+            placeholder="搜索专业或班级（如 会计241，可跨年级直搜）"
             className={query ? "h-9 pr-8 pl-8 text-xs" : "h-9 pl-8 text-xs"}
           />
           {query ? (
@@ -179,27 +179,31 @@ export const OnboardingClassPicker = ({
             </div>
           ) : null}
 
-          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-            {filteredMajors.map((group) => (
-              <button
-                key={group.major}
-                type="button"
-                onClick={() => {
-                  if (group.classes.length === 1) {
-                    onPickClass(group.classes[0].name, "single_class_major");
-                  } else {
-                    onSelectMajor(group.major);
-                  }
-                }}
-                className="border-line bg-surface hover:border-brand hover:bg-subtle flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition"
-              >
-                <span className="text-ink truncate font-medium">{group.major}</span>
-                <span className="text-muted shrink-0 text-[11px] tabular-nums">
-                  {group.classes.length} 班
-                </span>
-              </button>
-            ))}
-          </div>
+          {directClassMatches.length === 0 && filteredMajors.length === 0 && query.trim() !== "" ? (
+            <div className="text-muted py-6 text-center text-xs">未找到匹配的专业或班级</div>
+          ) : (
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {filteredMajors.map((group) => (
+                <button
+                  key={group.major}
+                  type="button"
+                  onClick={() => {
+                    if (group.classes.length === 1) {
+                      onPickClass(group.classes[0].name, "single_class_major");
+                    } else {
+                      onSelectMajor(group.major);
+                    }
+                  }}
+                  className="border-line bg-surface hover:border-brand hover:bg-subtle flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition"
+                >
+                  <span className="text-ink truncate font-medium">{group.major}</span>
+                  <span className="text-muted shrink-0 text-[11px] tabular-nums">
+                    {group.classes.length} 班
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

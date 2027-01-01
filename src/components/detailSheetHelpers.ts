@@ -12,7 +12,7 @@ import { fmtCredit } from "@/domain/format";
 import { formatCourseCode } from "@/domain/selectionSummary";
 import { findScheduleRowById } from "@/domain/selector";
 import { SEMESTER_CONFIG } from "@/domain/semesterConfig";
-import type { CourseOffering, IndexedDataset, IndexedScheduleRow, UserState } from "@/domain/types";
+import type { CourseOffering, IndexedDataset, IndexedScheduleRow } from "@/domain/types";
 
 export type DetailDrawerState =
   | { readonly kind: "closed" }
@@ -22,20 +22,19 @@ export type DetailDrawerState =
       readonly offerKey: string;
       readonly allowCrossScope?: boolean;
     }
+  | {
+      readonly kind: "offers";
+      readonly offerKeys: readonly string[];
+    }
   | { readonly kind: "general"; readonly key: string };
 
-type DetailSheetAction =
-  | { readonly kind: "locked" }
-  | { readonly kind: "selected_row"; readonly rowId: string | number }
-  | { readonly kind: "selected_offer"; readonly offerKey: string }
-  | {
-      readonly kind: "unselected_offer";
-      readonly offerKey: string;
-      readonly rowId?: string | number;
-      readonly allowCrossScope?: boolean;
-    }
-  | { readonly kind: "selected_general"; readonly key: string }
-  | { readonly kind: "unselected_general"; readonly key: string };
+interface DetailSlotEntry {
+  readonly offerKey: string;
+  readonly codeStr: string;
+  readonly rawCode: string;
+  readonly timeText: string;
+  readonly placeText: string;
+}
 
 export interface DetailSheetViewModel {
   readonly title: string;
@@ -48,7 +47,7 @@ export interface DetailSheetViewModel {
   readonly weeksText: string;
   readonly placeText: string;
   readonly blockText: string;
-  readonly action: DetailSheetAction;
+  readonly slotEntries?: readonly DetailSlotEntry[];
 }
 
 const joinUnique = (values: readonly string[]) => [...new Set(values.filter(Boolean))];
@@ -71,8 +70,6 @@ const formatOfferPlaceText = (placesList: readonly string[], online: boolean) =>
 
 const resolveOfferViewModel = (
   offer: CourseOffering,
-  state: UserState,
-  action: DetailSheetAction,
   fallbackRow?: IndexedScheduleRow
 ): DetailSheetViewModel => {
   const rows = compactRows(offer.rows);
@@ -101,8 +98,6 @@ const resolveOfferViewModel = (
 
   const placesList = joinUnique(rows.map((r) => [r.campus, r.place].filter(Boolean).join(" · ")));
 
-  const isLocked = state.lockedKeys.includes(offer.offerKey);
-
   return {
     title: opt ? `${offer.name} · ${opt}` : offer.name,
     subtitle: `${offer.teacher || "—"} · ${fmtCredit(offer.credit)}学分`,
@@ -114,14 +109,12 @@ const resolveOfferViewModel = (
     weeksText,
     placeText: formatOfferPlaceText(placesList, online),
     blockText: blockTitle(firstRow === undefined ? offer.block : rowBlock(firstRow)),
-    action: isLocked ? { kind: "locked" } : action,
   };
 };
 
 const resolveGeneralViewModel = (
   key: string,
-  dataset: IndexedDataset,
-  state: UserState
+  dataset: IndexedDataset
 ): DetailSheetViewModel | null => {
   const general = dataset.general.find((g) => g.gid === key);
 
@@ -129,7 +122,6 @@ const resolveGeneralViewModel = (
     return null;
   }
 
-  const isSelected = state.selectedMooc.includes(general.gid);
   const exam = examLabel({
     exam: "",
     category: general.block,
@@ -147,16 +139,12 @@ const resolveGeneralViewModel = (
     weeksText: "—",
     placeText: general.online ? "线上" : "—",
     blockText: blockTitle(general.block),
-    action: isSelected
-      ? { kind: "selected_general", key: general.gid }
-      : { kind: "unselected_general", key: general.gid },
   };
 };
 
 const resolveRowViewModel = (
   rowId: string | number,
-  dataset: IndexedDataset,
-  state: UserState
+  dataset: IndexedDataset
 ): DetailSheetViewModel | null => {
   const row = findScheduleRowById(dataset, rowId);
 
@@ -164,18 +152,10 @@ const resolveRowViewModel = (
     return null;
   }
 
-  const isSelected = state.selectedKeys.includes(row.offerKey);
   const fullOffer = dataset.offerMap.get(row.offerKey);
-  const action: DetailSheetAction = isSelected
-    ? { kind: "selected_row", rowId: row.id }
-    : {
-        kind: "unselected_offer",
-        offerKey: row.offerKey,
-        rowId: row.id,
-      };
 
   if (fullOffer) {
-    return resolveOfferViewModel(fullOffer, state, action, row);
+    return resolveOfferViewModel(fullOffer, row);
   }
 
   const opt = rowOptionLabel(row);
@@ -197,21 +177,70 @@ const resolveRowViewModel = (
     weeksText: row.weeksRaw ? `${row.weeksRaw}周` : "未标明",
     placeText: [row.campus, row.place].filter(Boolean).join(" · ") || "—",
     blockText: blockTitle(rowBlock(row)),
-    action: state.lockedKeys.includes(row.offerKey) ? { kind: "locked" } : action,
+  };
+};
+
+const resolveOffersBucketViewModel = (
+  offerKeys: readonly string[],
+  dataset: IndexedDataset
+): DetailSheetViewModel | null => {
+  const offers: CourseOffering[] = [];
+
+  for (const key of offerKeys) {
+    const found = dataset.offerMap.get(key);
+
+    if (found !== undefined) {
+      offers.push(found);
+    }
+  }
+
+  const [firstOffer] = offers;
+
+  if (firstOffer === undefined) {
+    return null;
+  }
+
+  if (offers.length === 1) {
+    return resolveOfferViewModel(firstOffer);
+  }
+
+  const base = resolveOfferViewModel(firstOffer);
+  const allRows = offers.flatMap((o) => compactRows(o.rows));
+  const weeksList = joinUnique(allRows.map((r) => r.weeksRaw));
+  const slotEntries: DetailSlotEntry[] = offers.map((offer) => {
+    const singleVm = resolveOfferViewModel(offer);
+
+    return {
+      offerKey: offer.offerKey,
+      codeStr: singleVm.codeStr,
+      rawCode: singleVm.rawCode,
+      timeText: singleVm.timeText,
+      placeText: singleVm.placeText,
+    };
+  });
+
+  return {
+    ...base,
+    subtitle: `${base.subtitle} · ${offers.length}个班次`,
+    weeksText: weeksList.length > 0 ? `${weeksList.join(" / ")}周` : base.weeksText,
+    slotEntries,
   };
 };
 
 export const resolveDetailSheetViewModel = (
   drawer: DetailDrawerState,
-  dataset: IndexedDataset,
-  state: UserState
+  dataset: IndexedDataset
 ): DetailSheetViewModel | null => {
   if (drawer.kind === "closed") {
     return null;
   }
 
   if (drawer.kind === "general") {
-    return resolveGeneralViewModel(drawer.key, dataset, state);
+    return resolveGeneralViewModel(drawer.key, dataset);
+  }
+
+  if (drawer.kind === "offers") {
+    return resolveOffersBucketViewModel(drawer.offerKeys, dataset);
   }
 
   if (drawer.kind === "offer") {
@@ -221,18 +250,8 @@ export const resolveDetailSheetViewModel = (
       return null;
     }
 
-    const isSelected = state.selectedKeys.includes(offer.offerKey);
-    const action: DetailSheetAction = isSelected
-      ? { kind: "selected_offer", offerKey: offer.offerKey }
-      : {
-          kind: "unselected_offer",
-          offerKey: offer.offerKey,
-          rowId: offer.rows[0]?.id,
-          allowCrossScope: drawer.allowCrossScope,
-        };
-
-    return resolveOfferViewModel(offer, state, action);
+    return resolveOfferViewModel(offer);
   }
 
-  return resolveRowViewModel(drawer.rowId, dataset, state);
+  return resolveRowViewModel(drawer.rowId, dataset);
 };

@@ -1,8 +1,10 @@
 import { Check, ChevronDown } from "lucide-react";
 
+import { getTeacherReviewBadge } from "@/data/teacherReviews";
 import type { WorkflowTab } from "@/domain/candidates";
 import type { CandidateItem } from "@/domain/types";
 
+import type { DetailDrawerState } from "../../DetailSheet";
 import { QuickTip } from "../../ui/tooltip";
 import { compactPeriodText, shortPlace } from "../catalogHelpers";
 import type { BackupPickingContext, TimetablePreview } from "../catalogHelpers";
@@ -16,6 +18,7 @@ import {
   getBucketConflictTip,
   getBucketTimeText,
   getBucketTimeToneClass,
+  getCardTitleRightPadClass,
 } from "./classPickerBucketHelpers";
 import type { BucketCardState, TeacherBucket } from "./classPickerBucketHelpers";
 import { CardActionButtons } from "./ClassPickerControls";
@@ -87,6 +90,7 @@ interface TeacherBucketCardProps {
   onRemoveKey: (offerKey: string) => void;
   onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
+  onOpenDrawer: (drawer: DetailDrawerState) => void;
 }
 
 export const TeacherBucketCard = ({
@@ -108,6 +112,7 @@ export const TeacherBucketCard = ({
   onRemoveKey,
   onSelectAdminPartner,
   onHoverPreview,
+  onOpenDrawer,
 }: TeacherBucketCardProps) => {
   const cardState = computeBucketCardState({
     bucket,
@@ -137,10 +142,36 @@ export const TeacherBucketCard = ({
       ? shortPlace(cardState.activeOffer.sessions)
       : "";
 
-  const tooltipText =
-    cardState.activeOffer === null
-      ? `${bucket.teacher} 共 ${bucket.offers.length} 个时间段，点击筛选`
-      : buildOfferTooltipText(cardState.activeOffer);
+  const reviewBadge = getTeacherReviewBadge(bucket.teacher);
+
+  const handleOpenDetail = () => {
+    onHoverPreview(null);
+
+    if (bucket.pickedOffer !== null) {
+      onOpenDrawer({
+        kind: "offer",
+        offerKey: bucket.pickedOffer.offerKey,
+        allowCrossScope: allowCross || bucket.pickedOffer.isOverflow,
+      });
+
+      return;
+    }
+
+    if (cardState.singleOffer !== null) {
+      onOpenDrawer({
+        kind: "offer",
+        offerKey: cardState.singleOffer.offerKey,
+        allowCrossScope: allowCross || cardState.singleOffer.isOverflow,
+      });
+
+      return;
+    }
+
+    onOpenDrawer({
+      kind: "offers",
+      offerKeys: bucket.offers.map((o) => o.offerKey),
+    });
+  };
 
   const handleClick = () => {
     if (cardState.isSingleBackupDisabled) {
@@ -182,6 +213,11 @@ export const TeacherBucketCard = ({
     onSetTeacherDayFilter(0);
   };
 
+  const tooltipText =
+    cardState.activeOffer === null
+      ? `${bucket.teacher} 共 ${bucket.offers.length} 个时间段，点击筛选`
+      : buildOfferTooltipText(cardState.activeOffer);
+
   return (
     <div
       className={`relative rounded-lg transition ${
@@ -217,9 +253,10 @@ export const TeacherBucketCard = ({
         } ${getBucketCardToneClass(cardState)}`}
       >
         <div
-          className={`flex items-center justify-between gap-1.5 ${
-            cardState.showCardActions ? "pr-9" : ""
-          }`}
+          className={`flex items-center justify-between gap-1.5 ${getCardTitleRightPadClass(
+            cardState.showCardActions,
+            reviewBadge !== null
+          )}`}
         >
           {bucket.option === "" ? (
             <div className="flex min-w-0 items-center gap-1">
@@ -270,26 +307,29 @@ export const TeacherBucketCard = ({
         </div>
       </button>
 
-      {cardState.showCardActions ? (
-        <CardActionButtons
-          isStarred={cardState.isStarred}
-          isDismissed={cardState.isDismissed}
-          topClass="top-1.5"
-          onToggleStar={() => {
-            onHoverPreview(null);
-            cardMarks.toggleStarCard(cardState.cardKey);
-          }}
-          onToggleDismiss={() => {
-            onHoverPreview(null);
+      <CardActionButtons
+        isStarred={cardState.isStarred}
+        isDismissed={cardState.isDismissed}
+        showMarkButtons={cardState.showCardActions}
+        isInvertedTone={cardState.isPicked || cardState.isSingleBackedUp}
+        reviewBadge={reviewBadge}
+        detailAriaLabel={`查看 ${bucket.teacher} ${item.name} 详情与风评`}
+        topClass="top-1.5"
+        onOpenDetail={handleOpenDetail}
+        onToggleStar={() => {
+          onHoverPreview(null);
+          cardMarks.toggleStarCard(cardState.cardKey);
+        }}
+        onToggleDismiss={() => {
+          onHoverPreview(null);
 
-            if (!cardState.isDismissed && focusedTeacherKey === bucket.bucketKey) {
-              onSetFocusedTeacherKey(null);
-            }
+          if (!cardState.isDismissed && focusedTeacherKey === bucket.bucketKey) {
+            onSetFocusedTeacherKey(null);
+          }
 
-            cardMarks.toggleDismissCard(cardState.cardKey);
-          }}
-        />
-      ) : null}
+          cardMarks.toggleDismissCard(cardState.cardKey);
+        }}
+      />
     </div>
   );
 };

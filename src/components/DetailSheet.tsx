@@ -1,9 +1,11 @@
-import type { IndexedDataset, UserState } from "@/domain/types";
+import { ExternalLink } from "lucide-react";
+
+import { getTeacherReview } from "@/data/teacherReviews";
+import type { IndexedDataset } from "@/domain/types";
 
 import { CopyCodeChip } from "./CopyCodeChip";
 import { resolveDetailSheetViewModel } from "./detailSheetHelpers";
-import type { DetailDrawerState } from "./detailSheetHelpers";
-import { Button } from "./ui/button";
+import type { DetailDrawerState, DetailSheetViewModel } from "./detailSheetHelpers";
 import { Sheet } from "./ui/sheet";
 
 export type { DetailDrawerState } from "./detailSheetHelpers";
@@ -11,114 +13,116 @@ export type { DetailDrawerState } from "./detailSheetHelpers";
 interface DetailSheetProps {
   drawer: DetailDrawerState;
   dataset: IndexedDataset;
-  state: UserState;
   onClose: () => void;
-  onRemoveSelectedRow: (rowId: string | number) => void;
-  onSelectKey: (offerKey: string, rowId?: string | number, allowCrossScope?: boolean) => void;
-  onRemoveKey: (offerKey: string) => void;
-  onAddMooc: (gid: string) => void;
-  onRemoveMooc: (gid: string) => void;
 }
 
-export const DetailSheet = ({
-  drawer,
-  dataset,
-  state,
-  onClose,
-  onRemoveSelectedRow,
-  onSelectKey,
-  onRemoveKey,
-  onAddMooc,
-  onRemoveMooc,
-}: DetailSheetProps) => {
-  const vm = resolveDetailSheetViewModel(drawer, dataset, state);
+const tagClassName = (tag: string) => {
+  if (tag === "推荐" || tag === "首选") {
+    return "border-brand-border/80 bg-brand-soft text-brand border font-semibold";
+  }
+
+  if (tag === "慎选" || tag === "避雷") {
+    return "border-danger-border/80 bg-danger-soft text-danger border font-semibold";
+  }
+
+  return "border-line bg-surface text-ink/80 border font-medium";
+};
+
+const formatFactLinkLabel = (label: string, date?: string) => {
+  if (date === undefined) {
+    return `查看${label}原文`;
+  }
+
+  return `查看${label}原文（${date}）`;
+};
+
+const formatFactLinkTitle = (date?: string) => {
+  if (date === undefined) {
+    return "查看频道原文";
+  }
+
+  return `查看频道原文（${date}）`;
+};
+
+const DetailMetadataSection = ({ vm }: { readonly vm: DetailSheetViewModel }) => {
+  const hasMultiSlots = vm.slotEntries !== undefined && vm.slotEntries.length > 1;
+
+  return (
+    <div className="space-y-3">
+      <dl className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-xs">
+        {hasMultiSlots ? null : (
+          <>
+            <dt className="text-muted">编号</dt>
+            <dd className="m-0">
+              {vm.codeStr ? (
+                <CopyCodeChip code={vm.codeStr} copyValue={vm.rawCode} />
+              ) : (
+                <span className="text-muted">—</span>
+              )}
+            </dd>
+          </>
+        )}
+
+        <dt className="text-muted">教师</dt>
+        <dd className="text-ink m-0 font-semibold">{vm.teacher}</dd>
+
+        <dt className="text-muted">考核</dt>
+        <dd className="text-ink m-0 font-semibold">{vm.exam}</dd>
+
+        {hasMultiSlots ? null : (
+          <>
+            <dt className="text-muted">时间</dt>
+            <dd className="text-brand m-0 font-semibold tabular-nums">{vm.timeText}</dd>
+          </>
+        )}
+
+        <dt className="text-muted">周次</dt>
+        <dd className="text-ink m-0 tabular-nums">{vm.weeksText}</dd>
+
+        {hasMultiSlots ? null : (
+          <>
+            <dt className="text-muted">地点</dt>
+            <dd className="text-ink m-0">{vm.placeText}</dd>
+          </>
+        )}
+
+        <dt className="text-muted">板块</dt>
+        <dd className="text-ink m-0">{vm.blockText}</dd>
+      </dl>
+
+      {hasMultiSlots && vm.slotEntries !== undefined ? (
+        <div className="space-y-1.5">
+          <div className="text-muted text-xs">可选班次（{vm.slotEntries.length}）</div>
+          <div className="border-line divide-line/60 max-h-44 divide-y overflow-y-auto rounded-lg border text-xs">
+            {vm.slotEntries.map((slot) => (
+              <div
+                key={slot.offerKey}
+                className="flex items-center justify-between gap-2 px-3 py-1.5"
+              >
+                <div className="min-w-0">
+                  <div className="text-brand font-semibold tabular-nums">{slot.timeText}</div>
+                  <div className="text-muted truncate text-[11px]">{slot.placeText}</div>
+                </div>
+                {slot.codeStr ? (
+                  <CopyCodeChip code={slot.codeStr} copyValue={slot.rawCode} />
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+export const DetailSheet = ({ drawer, dataset, onClose }: DetailSheetProps) => {
+  const vm = resolveDetailSheetViewModel(drawer, dataset);
 
   if (!vm) {
     return null;
   }
 
-  let actionFooter = null;
-
-  if (vm.action.kind === "locked") {
-    actionFooter = (
-      <div className="border-line text-muted mt-5 border-t pt-4 text-xs">行政预选课</div>
-    );
-  } else if (vm.action.kind === "selected_row") {
-    const { rowId } = vm.action;
-    actionFooter = (
-      <div className="border-line mt-5 border-t pt-4">
-        <Button
-          variant="danger"
-          onClick={() => {
-            onRemoveSelectedRow(rowId);
-            onClose();
-          }}
-        >
-          退选
-        </Button>
-      </div>
-    );
-  } else if (vm.action.kind === "selected_offer") {
-    const { offerKey } = vm.action;
-    actionFooter = (
-      <div className="border-line mt-5 border-t pt-4">
-        <Button
-          variant="danger"
-          onClick={() => {
-            onRemoveKey(offerKey);
-            onClose();
-          }}
-        >
-          退选
-        </Button>
-      </div>
-    );
-  } else if (vm.action.kind === "unselected_offer") {
-    const { offerKey, rowId, allowCrossScope } = vm.action;
-    actionFooter = (
-      <div className="border-line mt-5 border-t pt-4">
-        <Button
-          variant="primary"
-          onClick={() => {
-            onSelectKey(offerKey, rowId, allowCrossScope);
-            onClose();
-          }}
-        >
-          选课
-        </Button>
-      </div>
-    );
-  } else if (vm.action.kind === "selected_general") {
-    const { key } = vm.action;
-    actionFooter = (
-      <div className="border-line mt-5 border-t pt-4">
-        <Button
-          variant="danger"
-          onClick={() => {
-            onRemoveMooc(key);
-            onClose();
-          }}
-        >
-          退选
-        </Button>
-      </div>
-    );
-  } else {
-    const { key } = vm.action;
-    actionFooter = (
-      <div className="border-line mt-5 border-t pt-4">
-        <Button
-          variant="primary"
-          onClick={() => {
-            onAddMooc(key);
-            onClose();
-          }}
-        >
-          选课
-        </Button>
-      </div>
-    );
-  }
+  const review = getTeacherReview(vm.teacher);
 
   return (
     <Sheet
@@ -131,36 +135,59 @@ export const DetailSheet = ({
       title={vm.title}
       subtitle={vm.subtitle}
     >
-      <dl className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-xs">
-        <dt className="text-muted">编号</dt>
-        <dd className="m-0">
-          {vm.codeStr ? (
-            <CopyCodeChip code={vm.codeStr} copyValue={vm.rawCode} />
-          ) : (
-            <span className="text-muted">—</span>
-          )}
-        </dd>
+      <DetailMetadataSection vm={vm} />
 
-        <dt className="text-muted">教师</dt>
-        <dd className="text-ink m-0 font-semibold">{vm.teacher}</dd>
+      {review ? (
+        <section
+          aria-label="老师风评"
+          className="border-line mt-5 flex flex-col gap-2.5 border-t pt-4"
+        >
+          <h3 className="text-ink m-0 text-xs font-semibold">老师风评</h3>
 
-        <dt className="text-muted">考核</dt>
-        <dd className="text-ink m-0 font-semibold">{vm.exam}</dd>
+          <div className="border-line bg-subtle/65 flex flex-col gap-1.5 rounded-lg border px-3 py-2.5">
+            {review.tags !== undefined && review.tags.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {review.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className={`rounded px-1.5 py-0.5 text-[10px] leading-none ${tagClassName(tag)}`}
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            ) : null}
 
-        <dt className="text-muted">时间</dt>
-        <dd className="text-brand m-0 font-semibold tabular-nums">{vm.timeText}</dd>
+            <p className="text-ink m-0 text-xs leading-relaxed font-medium">{review.summary}</p>
+          </div>
 
-        <dt className="text-muted">周次</dt>
-        <dd className="text-ink m-0 tabular-nums">{vm.weeksText}</dd>
+          <dl className="divide-line/70 m-0 divide-y text-xs">
+            {review.facts.map((fact) => (
+              <div
+                key={`${fact.label}-${fact.text}`}
+                className="grid grid-cols-[40px_minmax(0,1fr)_20px] items-start gap-x-2.5 py-2 first:pt-0.5 last:pb-0.5"
+              >
+                <dt className="text-muted leading-5 font-medium">{fact.label}</dt>
+                <dd className="text-ink m-0 leading-5">{fact.text}</dd>
+                <a
+                  href={fact.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={formatFactLinkLabel(fact.label, fact.date)}
+                  title={formatFactLinkTitle(fact.date)}
+                  className="border-line/80 bg-surface text-muted hover:border-brand-border hover:bg-brand-soft hover:text-brand inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition"
+                >
+                  <ExternalLink className="h-2.5 w-2.5" />
+                </a>
+              </div>
+            ))}
+          </dl>
 
-        <dt className="text-muted">地点</dt>
-        <dd className="text-ink m-0">{vm.placeText}</dd>
-
-        <dt className="text-muted">板块</dt>
-        <dd className="text-ink m-0">{vm.blockText}</dd>
-      </dl>
-
-      {actionFooter}
+          <p className="text-muted m-0 pt-0.5 text-[11px] tabular-nums">
+            评价更新于 {review.updatedAt}
+          </p>
+        </section>
+      ) : null}
     </Sheet>
   );
 };

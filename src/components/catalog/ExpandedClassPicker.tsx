@@ -2,6 +2,7 @@ import type { WorkflowTab } from "@/domain/candidates";
 import { courseIdentity } from "@/domain/courseMeta";
 import type { CandidateItem } from "@/domain/types";
 
+import type { DetailDrawerState } from "../DetailSheet";
 import { groupOffersByTeacher } from "./catalogHelpers";
 import type { BackupPickingContext, GroupedOfferRow, TimetablePreview } from "./catalogHelpers";
 import {
@@ -10,6 +11,7 @@ import {
 } from "./picker/classPickerBucketHelpers";
 import { OptionFilterBar } from "./picker/ClassPickerControls";
 import { ExpandedTeacherPanel } from "./picker/ExpandedTeacherPanel";
+import { FLAT_OFFER_THRESHOLD, FlatOfferGrid } from "./picker/FlatOfferGrid";
 import { TeacherBucketCard } from "./picker/TeacherBucketCard";
 import type { useCardMarks } from "./useCardMarks";
 
@@ -34,6 +36,7 @@ interface ExpandedClassPickerProps {
   onRemoveKey: (offerKey: string) => void;
   onSelectAdminPartner: (offerKey: string, rowId?: string | number) => void;
   onHoverPreview: (preview: TimetablePreview | null) => void;
+  onOpenDrawer: (drawer: DetailDrawerState) => void;
 }
 
 export const ExpandedClassPicker = ({
@@ -57,6 +60,7 @@ export const ExpandedClassPicker = ({
   onRemoveKey,
   onSelectAdminPartner,
   onHoverPreview,
+  onOpenDrawer,
 }: ExpandedClassPickerProps) => {
   const allowCross = allowCrossScope || activeTab === "retake";
   const teacherBuckets = groupOffersByTeacher(visibleGroups, selectedKeySet);
@@ -71,6 +75,12 @@ export const ExpandedClassPicker = ({
     sportFilter !== "" && distinctOptions.length > 0
       ? teacherBuckets.filter((b) => b.option === sportFilter)
       : teacherBuckets;
+
+  const flatOffers = baseBuckets.flatMap((b) => b.offers);
+  const shouldFlattenOffers =
+    baseBuckets.length > 1 &&
+    baseBuckets.some((b) => b.offers.length > 1) &&
+    flatOffers.length <= FLAT_OFFER_THRESHOLD;
 
   const displayedBuckets = [...baseBuckets].sort((a, b) => {
     const aRank = cardMarks.cardRank(`${itemId}|${a.bucketKey}`, a.pickedOffer !== null);
@@ -112,52 +122,76 @@ export const ExpandedClassPicker = ({
         />
       ) : null}
 
-      {hideBucketGrid ? null : (
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4">
-          {displayedBuckets.map((bucket) => (
-            <TeacherBucketCard
-              key={bucket.bucketKey}
-              bucket={bucket}
-              item={item}
-              itemId={itemId}
-              activeTab={activeTab}
-              swapOnly={swapOnly}
-              allowCross={allowCross}
-              lockedSet={lockedSet}
-              excludeOfferKeys={excludeOfferKeys}
-              backupMode={backupMode}
-              effectiveTeacherBucket={effectiveTeacherBucket}
-              focusedTeacherKey={focusedTeacherKey}
-              cardMarks={cardMarks}
-              onSetFocusedTeacherKey={onSetFocusedTeacherKey}
-              onSetTeacherDayFilter={onSetTeacherDayFilter}
-              onSelectKey={onSelectKey}
-              onRemoveKey={onRemoveKey}
-              onSelectAdminPartner={onSelectAdminPartner}
-              onHoverPreview={onHoverPreview}
-            />
-          ))}
-        </div>
-      )}
-
-      {effectiveTeacherBucket === null ? null : (
-        <ExpandedTeacherPanel
-          bucket={effectiveTeacherBucket}
+      {shouldFlattenOffers ? (
+        <FlatOfferGrid
+          offers={flatOffers}
           item={item}
           itemId={itemId}
+          activeTab={activeTab}
           swapOnly={swapOnly}
           allowCross={allowCross}
           selectedKeySet={selectedKeySet}
           excludeOfferKeys={excludeOfferKeys}
           backupMode={backupMode}
-          teacherDayFilter={teacherDayFilter}
           cardMarks={cardMarks}
-          onSetTeacherDayFilter={onSetTeacherDayFilter}
           onSelectKey={onSelectKey}
           onRemoveKey={onRemoveKey}
           onSelectAdminPartner={onSelectAdminPartner}
           onHoverPreview={onHoverPreview}
+          onOpenDrawer={onOpenDrawer}
         />
+      ) : (
+        <>
+          {hideBucketGrid ? null : (
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4">
+              {displayedBuckets.map((bucket) => (
+                <TeacherBucketCard
+                  key={bucket.bucketKey}
+                  bucket={bucket}
+                  item={item}
+                  itemId={itemId}
+                  activeTab={activeTab}
+                  swapOnly={swapOnly}
+                  allowCross={allowCross}
+                  lockedSet={lockedSet}
+                  excludeOfferKeys={excludeOfferKeys}
+                  backupMode={backupMode}
+                  effectiveTeacherBucket={effectiveTeacherBucket}
+                  focusedTeacherKey={focusedTeacherKey}
+                  cardMarks={cardMarks}
+                  onSetFocusedTeacherKey={onSetFocusedTeacherKey}
+                  onSetTeacherDayFilter={onSetTeacherDayFilter}
+                  onSelectKey={onSelectKey}
+                  onRemoveKey={onRemoveKey}
+                  onSelectAdminPartner={onSelectAdminPartner}
+                  onHoverPreview={onHoverPreview}
+                  onOpenDrawer={onOpenDrawer}
+                />
+              ))}
+            </div>
+          )}
+
+          {effectiveTeacherBucket === null ? null : (
+            <ExpandedTeacherPanel
+              bucket={effectiveTeacherBucket}
+              item={item}
+              itemId={itemId}
+              swapOnly={swapOnly}
+              allowCross={allowCross}
+              selectedKeySet={selectedKeySet}
+              excludeOfferKeys={excludeOfferKeys}
+              backupMode={backupMode}
+              teacherDayFilter={teacherDayFilter}
+              cardMarks={cardMarks}
+              onSetTeacherDayFilter={onSetTeacherDayFilter}
+              onSelectKey={onSelectKey}
+              onRemoveKey={onRemoveKey}
+              onSelectAdminPartner={onSelectAdminPartner}
+              onHoverPreview={onHoverPreview}
+              onOpenDrawer={onOpenDrawer}
+            />
+          )}
+        </>
       )}
     </div>
   );

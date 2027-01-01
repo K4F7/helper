@@ -70,14 +70,8 @@ export const useCatalogBackupContext = (
 
           if (existingList.length + 1 >= MAX_BACKUPS_PER_COURSE) {
             const pName = offer ? offer.name : (general?.name ?? "");
-            toast(`《${pName}》已选满 ${MAX_BACKUPS_PER_COURSE} 个备选`, {
-              action: {
-                label: "完成退出",
-                onClick: () => {
-                  onCancelPickBackup();
-                },
-              },
-            });
+            onCancelPickBackup();
+            toast.success(`《${pName}》已选满 ${MAX_BACKUPS_PER_COURSE} 个备选`);
           }
         }
       },

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { computeClosePatch } from "@/components/catalog/prior/priorProgressState";
+import { OPEN_ELECTIVE_BLOCK } from "@/domain/constants";
 import { computeCreditDimensionLedger } from "@/domain/creditDimensions";
 import {
   applyLoadClass,
@@ -270,5 +272,32 @@ describe("credit dimension ledger", () => {
         ledger.openGeneralCredits +
         ledger.crossMajorOrMinorCredits
     ).toBe(stats.credits);
+  });
+
+  it("always emits open elective target updates when closing prior progress popover", () => {
+    const { byBlock } = buildCreditLedgerFixture();
+
+    const patch = computeClosePatch({
+      drafts: {
+        extDraft: "",
+        moocDraft: "",
+        majorPriorDraft: "",
+        majorReqDraft: "",
+        openReqDraft: "4",
+      },
+      priorExternalOnlineCredits: 0,
+      priorSchoolMoocCredits: 0,
+      maxPriorCredits: 20,
+      currentMajorPrior: 0,
+      majorRow: byBlock.get("专业方向选修课"),
+      openRow: byBlock.get(OPEN_ELECTIVE_BLOCK),
+      req: {},
+    });
+
+    expect(patch).toStrictEqual({
+      req: {
+        [OPEN_ELECTIVE_BLOCK]: 4,
+      },
+    });
   });
 });

@@ -12,7 +12,6 @@ import type { PriorProgressPatch } from "@/domain/types";
 
 export interface PopoverState {
   open: boolean;
-  editingOpenTarget: boolean;
   extDraft: string;
   moocDraft: string;
   majorPriorDraft: string;
@@ -30,7 +29,6 @@ export type PopoverAction =
       openReqDraft: string;
     }
   | { type: "close" }
-  | { type: "toggle_open_target"; openReqDraft?: string }
   | {
       type: "set_draft";
       field: "extDraft" | "moocDraft" | "majorPriorDraft" | "majorReqDraft" | "openReqDraft";
@@ -41,7 +39,6 @@ export type PopoverAction =
 
 export const INITIAL_STATE: PopoverState = {
   open: false,
-  editingOpenTarget: false,
   extDraft: "",
   moocDraft: "",
   majorPriorDraft: "",
@@ -54,7 +51,6 @@ export const popoverReducer = (state: PopoverState, action: PopoverAction) => {
     case "open_with_drafts": {
       return {
         open: true,
-        editingOpenTarget: false,
         extDraft: action.extDraft,
         moocDraft: action.moocDraft,
         majorPriorDraft: action.majorPriorDraft,
@@ -65,14 +61,6 @@ export const popoverReducer = (state: PopoverState, action: PopoverAction) => {
 
     case "close": {
       return { ...state, open: false };
-    }
-
-    case "toggle_open_target": {
-      return {
-        ...state,
-        editingOpenTarget: !state.editingOpenTarget,
-        openReqDraft: action.openReqDraft ?? state.openReqDraft,
-      };
     }
 
     case "set_draft": {
@@ -132,7 +120,6 @@ export const computeClosePatch = (params: {
     majorReqDraft: string;
     openReqDraft: string;
   };
-  editingOpenTarget: boolean;
   priorExternalOnlineCredits: number;
   priorSchoolMoocCredits: number;
   maxPriorCredits: number;
@@ -143,7 +130,6 @@ export const computeClosePatch = (params: {
 }) => {
   const {
     drafts,
-    editingOpenTarget,
     priorExternalOnlineCredits,
     priorSchoolMoocCredits,
     maxPriorCredits,
@@ -192,11 +178,8 @@ export const computeClosePatch = (params: {
     reqEntries.push([MAJOR_ELECTIVE_BLOCK, nextMajorTarget]);
   }
 
-  if (editingOpenTarget) {
-    const nextOpenTarget = computeTargetReqValue(
-      drafts.openReqDraft,
-      openRow?.presetRequired ?? null
-    );
+  if (openRow !== undefined) {
+    const nextOpenTarget = computeTargetReqValue(drafts.openReqDraft, openRow.presetRequired);
 
     if (nextOpenTarget !== (req[OPEN_ELECTIVE_BLOCK] ?? null)) {
       reqEntries.push([OPEN_ELECTIVE_BLOCK, nextOpenTarget]);

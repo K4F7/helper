@@ -45,15 +45,9 @@ export const App = () => {
         <LazyDetailSheet
           drawer={app.drawer}
           dataset={app.dataset}
-          state={app.state}
           onClose={() => {
             app.handleOpenDrawer({ kind: "closed" });
           }}
-          onRemoveSelectedRow={app.handleRemoveSelectedRow}
-          onSelectKey={app.handleSelectKey}
-          onRemoveKey={app.handleRemoveKey}
-          onAddMooc={app.handleAddMooc}
-          onRemoveMooc={app.handleRemoveMooc}
         />
       </Suspense>
     );

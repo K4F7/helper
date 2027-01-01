@@ -115,16 +115,15 @@ export const SetupDialog = ({
     }
 
     return classHits(dataset, query)
-      .filter((c) => {
-        if (!effectiveGrade) {
-          return true;
-        }
+      .sort((a, b) => {
+        const aCurrent =
+          effectiveGrade !== "" && parseClassMeta(a.name).grade === effectiveGrade ? 0 : 1;
+        const bCurrent =
+          effectiveGrade !== "" && parseClassMeta(b.name).grade === effectiveGrade ? 0 : 1;
 
-        const { grade } = parseClassMeta(c.name);
-
-        return !grade || grade === effectiveGrade;
+        return aCurrent - bCurrent;
       })
-      .slice(0, 10);
+      .slice(0, 12);
   }, [dataset, effectiveGrade, query]);
 
   const filteredMajors = useMemo(() => {

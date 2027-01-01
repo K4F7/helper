@@ -68,7 +68,6 @@ export const usePriorProgressDrafts = (params: {
     if (!nextOpen && ui.open) {
       const patch = computeClosePatch({
         drafts: draftsRef.current,
-        editingOpenTarget: ui.editingOpenTarget,
         priorExternalOnlineCredits,
         priorSchoolMoocCredits,
         maxPriorCredits: MAX_PRIOR_CREDITS,
@@ -175,18 +174,6 @@ export const usePriorProgressDrafts = (params: {
     onChange({ completedModules: next });
   };
 
-  const handleToggleOpenTarget = () => {
-    if (!ui.editingOpenTarget) {
-      const nextOpenReq = formatNumInput(openRow?.required);
-      draftsRef.current.openReqDraft = nextOpenReq;
-      dispatch({ type: "toggle_open_target", openReqDraft: nextOpenReq });
-
-      return;
-    }
-
-    dispatch({ type: "toggle_open_target" });
-  };
-
   const handleResetCustomReq = () => {
     const clearPatch = Object.fromEntries(Object.keys(req).map((k) => [k, null]));
 
@@ -237,7 +224,6 @@ export const usePriorProgressDrafts = (params: {
     updateMajorPriorDraft,
     updateTargetDraft,
     toggleModule,
-    handleToggleOpenTarget,
     handleResetCustomReq,
     handleClearPrior,
   };

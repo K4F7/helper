@@ -114,7 +114,7 @@ export const createDatasetActions = (set: CourseStoreSet, get: CourseStoreGet) =
 
       const loadAndHydrate = async () => {
         try {
-          const loaded = await runLoadInitialDataset();
+          const { dataset: loaded, freshlyFetchedRemote } = await runLoadInitialDataset();
           const indexed = buildIndexedDataset(loaded);
 
           set((store) => {
@@ -151,6 +151,7 @@ export const createDatasetActions = (set: CourseStoreSet, get: CourseStoreGet) =
           });
 
           if (
+            !freshlyFetchedRemote &&
             loaded.schedule.length > 0 &&
             loaded.meta?.source === "remote-json" &&
             REMOTE_DATASET_URL

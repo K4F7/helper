@@ -194,6 +194,7 @@ export const MiniTimetable = ({
 
       <SelectionListPanel
         dataset={dataset}
+        currentClass={state.currentClass}
         allSelectedRows={allSelectedRows}
         selfPicked={selfPicked}
         swappedAdmin={swappedAdmin}

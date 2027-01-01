@@ -8,10 +8,12 @@ import type { BackupTarget, IndexedDataset, IndexedScheduleRow } from "@/domain/
 import type { TimetablePreview } from "../catalog/catalogHelpers";
 import { CopyCodeChip } from "../CopyCodeChip";
 import { QuickTip } from "../ui/tooltip";
+import { SelectionEmptyGuide } from "./SelectionEmptyGuide";
 import { SelfPickedItemCard } from "./SelfPickedItemCard";
 
 interface SelectionListPanelProps {
   readonly dataset: IndexedDataset;
+  readonly currentClass: string;
   readonly allSelectedRows: readonly IndexedScheduleRow[];
   readonly selfPicked: ReturnType<typeof buildSelectionSummary>["selfPicked"];
   readonly swappedAdmin: ReturnType<typeof buildSelectionSummary>["swappedAdmin"];
@@ -31,6 +33,7 @@ interface SelectionListPanelProps {
 
 export const SelectionListPanel = ({
   dataset,
+  currentClass,
   allSelectedRows,
   selfPicked,
   swappedAdmin,
@@ -74,9 +77,7 @@ export const SelectionListPanel = ({
       </div>
     );
   } else if (!hasAdminChanges) {
-    selfPickedContent = (
-      <div className="text-muted px-3 py-5 text-center text-xs">尚未自选课程</div>
-    );
+    selfPickedContent = <SelectionEmptyGuide currentClass={currentClass} />;
   }
 
   return (
