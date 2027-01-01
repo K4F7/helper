@@ -1,7 +1,7 @@
 import { ExternalLink } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-import { getTeacherReview } from "@/data/teacherReviews";
+import { useTeacherReview } from "@/data/teacherReviews";
 import type { WorkflowTab } from "@/domain/candidates";
 import type { IndexedDataset } from "@/domain/types";
 import { trackEvent } from "@/services/telemetry";
@@ -130,12 +130,14 @@ const DetailMetadataSection = ({ vm }: { readonly vm: DetailSheetViewModel }) =>
 const useTrackDetailSheetOpen = ({
   drawer,
   vm,
+  reviewsReady,
   hasReview,
   factCount,
   activeTab,
 }: {
   readonly drawer: DetailDrawerState;
   readonly vm: DetailSheetViewModel | null;
+  readonly reviewsReady: boolean;
   readonly hasReview: boolean;
   readonly factCount: number;
   readonly activeTab: WorkflowTab | undefined;
@@ -150,7 +152,7 @@ const useTrackDetailSheetOpen = ({
       return;
     }
 
-    if (lastTrackedSigRef.current === signature) {
+    if (!reviewsReady || lastTrackedSigRef.current === signature) {
       return;
     }
 
@@ -165,16 +167,17 @@ const useTrackDetailSheetOpen = ({
       teacher: vm.teacher,
       course_code: vm.rawCode,
     });
-  }, [activeTab, drawer, factCount, hasReview, signature, vm]);
+  }, [activeTab, drawer, factCount, hasReview, reviewsReady, signature, vm]);
 };
 
 export const DetailSheet = ({ drawer, dataset, activeTab, onClose }: DetailSheetProps) => {
   const vm = resolveDetailSheetViewModel(drawer, dataset);
-  const review = vm === null ? null : getTeacherReview(vm.teacher);
+  const { ready: reviewsReady, review } = useTeacherReview(vm?.teacher ?? "", vm?.courseName);
 
   useTrackDetailSheetOpen({
     drawer,
     vm,
+    reviewsReady,
     hasReview: review !== null,
     factCount: review?.facts.length ?? 0,
     activeTab,

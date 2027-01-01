@@ -10,6 +10,7 @@ dist/
 data/courses.json
 data/local/
 public/courses-*.json
+public/teacher-reviews*.json
 
 # Cloudflare local files
 .wrangler

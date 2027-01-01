@@ -53,10 +53,12 @@ const createTrackedBucket = () => {
 };
 
 describe("datasetHandler", () => {
-  it("matches only flat courses-*.json keys and rejects traversal", () => {
+  it("matches only flat courses-*.json keys and rejects traversal or private R2 prefixes", () => {
     expect(matchDatasetKey("/courses-262.json")).toBe("courses-262.json");
     expect(matchDatasetKey("/courses-262-v4.json")).toBe("courses-262-v4.json");
     expect(matchDatasetKey("/courses-../secret.json")).toBeNull();
+    expect(matchDatasetKey("/backups/teacher-reviews/latest.tar.gz")).toBeNull();
+    expect(matchDatasetKey("/teacher-reviews.json")).toBeNull();
     expect(matchDatasetKey("/api/sync/abc")).toBeNull();
   });
 

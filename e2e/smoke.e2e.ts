@@ -36,6 +36,26 @@ const SMOKE_DATASET = {
   },
 };
 
+const SMOKE_REVIEWS = {
+  version: 1,
+  updatedAt: "2027-01-02",
+  reviews: {
+    张老师: {
+      tags: ["推荐", "平时事少"],
+      summary: "讲解清晰，平时作业适中。",
+      updatedAt: "2027-01-02",
+      facts: [
+        {
+          label: "课堂",
+          text: "板书与代码演示清晰",
+          url: "https://pd.qq.com/g/94396271637902305/post/B_smoke",
+          date: "2026-12",
+        },
+      ],
+    },
+  },
+};
+
 test("loads workspace and opens lazy SetupDialog without runtime errors", async ({ page }) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
@@ -55,6 +75,14 @@ test("loads workspace and opens lazy SetupDialog without runtime errors", async 
       status: 200,
       contentType: "application/json; charset=utf-8",
       body: JSON.stringify(SMOKE_DATASET),
+    });
+  });
+
+  await page.route("**/teacher-reviews*.json", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json; charset=utf-8",
+      body: JSON.stringify(SMOKE_REVIEWS),
     });
   });
 
@@ -83,6 +111,8 @@ test("loads workspace and opens lazy SetupDialog without runtime errors", async 
   await page.getByRole("button", { name: /查看 数据结构 详情/u }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByText("1001001")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "老师风评" })).toBeVisible();
+  await expect(page.getByText("讲解清晰，平时作业适中。")).toBeVisible();
   await page.keyboard.press("Escape");
 
   await classSwitchButton.click();

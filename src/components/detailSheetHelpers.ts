@@ -79,6 +79,7 @@ interface DetailSlotEntry {
 
 export interface DetailSheetViewModel {
   readonly title: string;
+  readonly courseName: string;
   readonly subtitle: string;
   readonly codeStr: string;
   readonly rawCode: string;
@@ -141,6 +142,7 @@ const resolveOfferViewModel = (
 
   return {
     title: opt ? `${offer.name} · ${opt}` : offer.name,
+    courseName: offer.name,
     subtitle: `${offer.teacher || "—"} · ${fmtCredit(offer.credit)}学分`,
     codeStr,
     rawCode: offer.code,
@@ -171,6 +173,7 @@ const resolveGeneralViewModel = (
 
   return {
     title: general.name,
+    courseName: general.name,
     subtitle: `${general.owner || "—"} · ${fmtCredit(general.credit)}学分`,
     codeStr: general.code,
     rawCode: general.code,
@@ -209,6 +212,7 @@ const resolveRowViewModel = (
 
   return {
     title: opt ? `${row.name} · ${opt}` : row.name,
+    courseName: row.name,
     subtitle: `${row.teacher || "—"} · ${fmtCredit(row.credit)}学分`,
     codeStr: formatCourseCode(row.code, (row.classCode ?? "").trim()),
     rawCode: row.code,
