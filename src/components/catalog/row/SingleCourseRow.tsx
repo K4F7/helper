@@ -128,7 +128,7 @@ export const SingleCourseRow = ({ props, meta }: SingleCourseRowProps) => {
     onHoverPreview(null);
 
     if (item.kind === "general") {
-      onOpenDrawer({ kind: "general", key: item.key });
+      onOpenDrawer({ kind: "general", key: item.key, source: "single_row" });
 
       return;
     }
@@ -137,6 +137,7 @@ export const SingleCourseRow = ({ props, meta }: SingleCourseRowProps) => {
       kind: "offer",
       offerKey: single?.offerKey ?? item.key,
       allowCrossScope: meta.allowCross || (single?.isOverflow ?? false),
+      source: "single_row",
     });
   };
 

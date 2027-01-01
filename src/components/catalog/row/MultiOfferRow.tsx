@@ -52,6 +52,7 @@ const MultiTeacherCell = ({
               kind: "offer",
               offerKey: pickedGroup.offerKey,
               allowCrossScope: allowCross || pickedGroup.isOverflow,
+              source: "multi_row_picked_info",
             });
           }}
         />
@@ -80,6 +81,7 @@ const MultiTeacherCell = ({
             onOpenDrawer({
               kind: "offers",
               offerKeys: singleBucket.offers.map((o) => o.offerKey),
+              source: "multi_row_single_teacher_info",
             });
           }}
         />

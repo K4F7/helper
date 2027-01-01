@@ -4,6 +4,7 @@ import type { sessionParts } from "@/domain/courseMeta";
 import { fmtCredit } from "@/domain/format";
 import type { CourseOffering } from "@/domain/types";
 
+import type { DetailOpenSource } from "../../detailSheetHelpers";
 import {
   compactPeriodText,
   ROW_ACTION_BTN,
@@ -266,11 +267,12 @@ export const AdminPresetRow = ({
     onToggleExpand(adminRowKey);
   };
 
-  const handleOpenDetail = () => {
+  const handleOpenDetail = (source: DetailOpenSource) => {
     onHoverPreview(null);
     onOpenDrawer({
       kind: "offer",
       offerKey: (currentOffer ?? offering).offerKey,
+      source,
     });
   };
 
@@ -295,7 +297,9 @@ export const AdminPresetRow = ({
           <button
             type="button"
             aria-label={`查看 ${offering.name} 详情`}
-            onClick={handleOpenDetail}
+            onClick={() => {
+              handleOpenDetail("admin_row");
+            }}
             className="focus-visible:ring-brand/50 absolute inset-0 cursor-pointer focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
           />
         )}
@@ -317,7 +321,9 @@ export const AdminPresetRow = ({
               {canSwap ? (
                 <CardInfoButton
                   detailAriaLabel={`查看 ${offering.name} ${currentOffer.teacher} 详情与风评`}
-                  onOpenDetail={handleOpenDetail}
+                  onOpenDetail={() => {
+                    handleOpenDetail("admin_row_info");
+                  }}
                 />
               ) : (
                 <CardInfoIndicator />

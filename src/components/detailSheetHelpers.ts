@@ -14,19 +14,60 @@ import { findScheduleRowById } from "@/domain/selector";
 import { SEMESTER_CONFIG } from "@/domain/semesterConfig";
 import type { CourseOffering, IndexedDataset, IndexedScheduleRow } from "@/domain/types";
 
+export type DetailOpenSource =
+  | "single_row"
+  | "multi_row_picked_info"
+  | "multi_row_single_teacher_info"
+  | "admin_row"
+  | "admin_row_info"
+  | "bucket_card_info"
+  | "flat_card_info"
+  | "teacher_panel_info"
+  | "timetable_block";
+
 export type DetailDrawerState =
   | { readonly kind: "closed" }
-  | { readonly kind: "row"; readonly rowId: string | number }
+  | {
+      readonly kind: "row";
+      readonly rowId: string | number;
+      readonly source?: DetailOpenSource;
+    }
   | {
       readonly kind: "offer";
       readonly offerKey: string;
       readonly allowCrossScope?: boolean;
+      readonly source?: DetailOpenSource;
     }
   | {
       readonly kind: "offers";
       readonly offerKeys: readonly string[];
+      readonly source?: DetailOpenSource;
     }
-  | { readonly kind: "general"; readonly key: string };
+  | {
+      readonly kind: "general";
+      readonly key: string;
+      readonly source?: DetailOpenSource;
+    };
+
+export const buildDetailDrawerSignature = (drawer: DetailDrawerState): string => {
+  if (drawer.kind === "closed") {
+    return "";
+  }
+
+  if (drawer.kind === "row") {
+    return `row:${String(drawer.rowId)}`;
+  }
+
+  if (drawer.kind === "offer") {
+    return `offer:${drawer.offerKey}`;
+  }
+
+  if (drawer.kind === "offers") {
+    return `offers:${drawer.offerKeys.join(",")}`;
+  }
+
+  return `general:${drawer.key}`;
+};
 
 interface DetailSlotEntry {
   readonly offerKey: string;

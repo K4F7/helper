@@ -74,7 +74,13 @@ export const SelfPickedItemCard = ({
           </div>
           {codeStr !== "" || (item.dimensionLabel !== undefined && item.dimensionLabel !== "") ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              {codeStr ? <CopyCodeChip code={codeStr} copyValue={item.code} /> : null}
+              {codeStr ? (
+                <CopyCodeChip
+                  code={codeStr}
+                  copyValue={item.code}
+                  telemetrySource="selection_primary"
+                />
+              ) : null}
               {item.dimensionLabel !== undefined && item.dimensionLabel !== "" ? (
                 <span className="bg-subtle text-muted inline-flex h-[18px] shrink-0 items-center rounded px-1.5 text-[10px] font-medium">
                   {item.dimensionLabel}
@@ -215,7 +221,13 @@ export const SelfPickedItemCard = ({
                   ) : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  {bCodeStr ? <CopyCodeChip code={bCodeStr} copyValue={b.code} /> : null}
+                  {bCodeStr ? (
+                    <CopyCodeChip
+                      code={bCodeStr}
+                      copyValue={b.code}
+                      telemetrySource="selection_backup"
+                    />
+                  ) : null}
                   <QuickTip content={`移除备选《${b.name}》`}>
                     <button
                       type="button"

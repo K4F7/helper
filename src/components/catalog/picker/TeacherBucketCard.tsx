@@ -255,6 +255,7 @@ export const TeacherBucketCard = ({
       kind: "offer",
       offerKey: cardState.singleOffer.offerKey,
       allowCrossScope: allowCross || cardState.singleOffer.isOverflow,
+      source: "bucket_card_info",
     });
   };
 

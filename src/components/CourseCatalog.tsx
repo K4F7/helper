@@ -339,9 +339,7 @@ export const CourseCatalog = memo((props: CourseCatalogProps) => {
           }}
           onResetFilters={model.handleResetFilters}
           onJumpToTabWithSearch={model.handleJumpToTabWithSearch}
-          onOpenOverflowDialog={() => {
-            model.handleSetOverflowDialogOpen(true);
-          }}
+          onOpenOverflowDialog={model.handleOpenOverflowFromHint}
         />
       </div>
 

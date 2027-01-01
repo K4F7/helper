@@ -45,6 +45,7 @@ export const App = () => {
         <LazyDetailSheet
           drawer={app.drawer}
           dataset={app.dataset}
+          activeTab={app.effectiveActiveTab}
           onClose={() => {
             app.handleOpenDrawer({ kind: "closed" });
           }}

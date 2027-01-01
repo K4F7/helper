@@ -255,6 +255,7 @@ export const ExpandedTeacherPanel = ({
         kind: "offer",
         offerKey: bucket.pickedOffer.offerKey,
         allowCrossScope: allowCross || bucket.pickedOffer.isOverflow,
+        source: "teacher_panel_info",
       });
 
       return;
@@ -263,6 +264,7 @@ export const ExpandedTeacherPanel = ({
     onOpenDrawer({
       kind: "offers",
       offerKeys: bucket.offers.map((o) => o.offerKey),
+      source: "teacher_panel_info",
     });
   };
 

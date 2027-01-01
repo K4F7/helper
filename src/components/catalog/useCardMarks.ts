@@ -6,6 +6,7 @@ import {
   saveDismissedCards,
   saveStarredCards,
 } from "@/services/cardMarksStorage";
+import { trackFeatureUsed } from "@/services/telemetry";
 
 export const useCardMarks = () => {
   const [dismissedCards, setDismissedCards] = useState<Set<string>>(loadDismissedCards);
@@ -23,6 +24,11 @@ export const useCardMarks = () => {
   const toggleDismissCard = useCallback(
     (cardKey: string) => {
       const removing = dismissedCards.has(cardKey);
+
+      if (!removing) {
+        trackFeatureUsed("card_mark", { action: "dismiss" });
+      }
+
       setDismissedCards((prev) => {
         const next = new Set(prev);
 
@@ -54,6 +60,11 @@ export const useCardMarks = () => {
   const toggleStarCard = useCallback(
     (cardKey: string) => {
       const removing = starredCards.has(cardKey);
+
+      if (!removing) {
+        trackFeatureUsed("card_mark", { action: "star" });
+      }
+
       setStarredCards((prev) => {
         const next = new Set(prev);
 

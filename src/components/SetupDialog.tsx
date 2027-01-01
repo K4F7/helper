@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { parseClassMeta } from "@/domain/classMatch";
 import { classHits } from "@/domain/selector";
 import type { IndexedDataset } from "@/domain/types";
+import { trackFeatureUsed } from "@/services/telemetry";
 
 import { SetupClassTab } from "./setup/SetupClassTab";
 import { SetupDataTab } from "./setup/SetupDataTab";
@@ -134,6 +135,15 @@ export const SetupDialog = ({
 
   const activeMajorGroup = majorGroups.find((g) => g.major === selectedMajor) ?? null;
 
+  const trackClassSwitch = (name: string) => {
+    if (name !== currentClass) {
+      trackFeatureUsed("class_switch", {
+        grade: parseClassMeta(name).grade || "unknown",
+        had_selections: hasSelectedCourses && currentClass !== "",
+      });
+    }
+  };
+
   const handlePickClass = (name: string) => {
     if (hasSelectedCourses && currentClass && name !== currentClass) {
       setPendingClass(name);
@@ -141,11 +151,13 @@ export const SetupDialog = ({
       return;
     }
 
+    trackClassSwitch(name);
     onSelectClass(name, false);
     onClose();
   };
 
   const handleConfirmSwitchClass = (name: string) => {
+    trackClassSwitch(name);
     onSelectClass(name, false);
     setPendingClass(null);
     onClose();

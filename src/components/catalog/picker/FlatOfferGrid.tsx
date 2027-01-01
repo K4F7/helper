@@ -150,6 +150,7 @@ const FlatOfferCard = ({
     onOpenDrawer({
       kind: "offers",
       offerKeys: teacherOfferKeys,
+      source: "flat_card_info",
     });
   };
 

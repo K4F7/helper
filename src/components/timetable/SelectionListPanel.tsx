@@ -227,7 +227,13 @@ export const SelectionListPanel = ({
                         <span className="font-semibold">{item.teacher}</span>
                         <span className="text-brand font-medium tabular-nums"> · {item.time}</span>
                       </span>
-                      {newCodeStr ? <CopyCodeChip code={newCodeStr} copyValue={item.code} /> : null}
+                      {newCodeStr ? (
+                        <CopyCodeChip
+                          code={newCodeStr}
+                          copyValue={item.code}
+                          telemetrySource="swapped_admin"
+                        />
+                      ) : null}
                     </div>
                   </div>
                 </div>

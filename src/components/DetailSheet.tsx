@@ -1,10 +1,13 @@
 import { ExternalLink } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 import { getTeacherReview } from "@/data/teacherReviews";
+import type { WorkflowTab } from "@/domain/candidates";
 import type { IndexedDataset } from "@/domain/types";
+import { trackEvent } from "@/services/telemetry";
 
 import { CopyCodeChip } from "./CopyCodeChip";
-import { resolveDetailSheetViewModel } from "./detailSheetHelpers";
+import { buildDetailDrawerSignature, resolveDetailSheetViewModel } from "./detailSheetHelpers";
 import type { DetailDrawerState, DetailSheetViewModel } from "./detailSheetHelpers";
 import { Sheet } from "./ui/sheet";
 
@@ -13,6 +16,7 @@ export type { DetailDrawerState } from "./detailSheetHelpers";
 interface DetailSheetProps {
   drawer: DetailDrawerState;
   dataset: IndexedDataset;
+  activeTab?: WorkflowTab;
   onClose: () => void;
 }
 
@@ -55,7 +59,11 @@ const DetailMetadataSection = ({ vm }: { readonly vm: DetailSheetViewModel }) =>
             <dt className="text-muted">编号</dt>
             <dd className="m-0">
               {vm.codeStr ? (
-                <CopyCodeChip code={vm.codeStr} copyValue={vm.rawCode} />
+                <CopyCodeChip
+                  code={vm.codeStr}
+                  copyValue={vm.rawCode}
+                  telemetrySource="detail_sheet"
+                />
               ) : (
                 <span className="text-muted">—</span>
               )}
@@ -104,7 +112,11 @@ const DetailMetadataSection = ({ vm }: { readonly vm: DetailSheetViewModel }) =>
                   <div className="text-muted truncate text-[11px]">{slot.placeText}</div>
                 </div>
                 {slot.codeStr ? (
-                  <CopyCodeChip code={slot.codeStr} copyValue={slot.rawCode} />
+                  <CopyCodeChip
+                    code={slot.codeStr}
+                    copyValue={slot.rawCode}
+                    telemetrySource="detail_slot_list"
+                  />
                 ) : null}
               </div>
             ))}
@@ -115,14 +127,62 @@ const DetailMetadataSection = ({ vm }: { readonly vm: DetailSheetViewModel }) =>
   );
 };
 
-export const DetailSheet = ({ drawer, dataset, onClose }: DetailSheetProps) => {
+const useTrackDetailSheetOpen = ({
+  drawer,
+  vm,
+  hasReview,
+  factCount,
+  activeTab,
+}: {
+  readonly drawer: DetailDrawerState;
+  readonly vm: DetailSheetViewModel | null;
+  readonly hasReview: boolean;
+  readonly factCount: number;
+  readonly activeTab: WorkflowTab | undefined;
+}) => {
+  const lastTrackedSigRef = useRef("");
+  const signature = buildDetailDrawerSignature(drawer);
+
+  useEffect(() => {
+    if (signature === "" || vm === null || drawer.kind === "closed") {
+      lastTrackedSigRef.current = "";
+
+      return;
+    }
+
+    if (lastTrackedSigRef.current === signature) {
+      return;
+    }
+
+    lastTrackedSigRef.current = signature;
+    trackEvent("detail_sheet_opened", {
+      source: drawer.source ?? "unknown",
+      active_tab: activeTab ?? "unknown",
+      drawer_kind: drawer.kind,
+      has_review: hasReview,
+      fact_count: factCount,
+      slot_count: vm.slotEntries?.length ?? 1,
+      teacher: vm.teacher,
+      course_code: vm.rawCode,
+    });
+  }, [activeTab, drawer, factCount, hasReview, signature, vm]);
+};
+
+export const DetailSheet = ({ drawer, dataset, activeTab, onClose }: DetailSheetProps) => {
   const vm = resolveDetailSheetViewModel(drawer, dataset);
+  const review = vm === null ? null : getTeacherReview(vm.teacher);
+
+  useTrackDetailSheetOpen({
+    drawer,
+    vm,
+    hasReview: review !== null,
+    factCount: review?.facts.length ?? 0,
+    activeTab,
+  });
 
   if (!vm) {
     return null;
   }
-
-  const review = getTeacherReview(vm.teacher);
 
   return (
     <Sheet
@@ -173,6 +233,15 @@ export const DetailSheet = ({ drawer, dataset, onClose }: DetailSheetProps) => {
                   href={fact.url}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => {
+                    trackEvent("teacher_review_source_clicked", {
+                      teacher: vm.teacher,
+                      course_code: vm.rawCode,
+                      fact_label: fact.label,
+                      fact_date: fact.date ?? null,
+                      active_tab: activeTab ?? "unknown",
+                    });
+                  }}
                   aria-label={formatFactLinkLabel(fact.label, fact.date)}
                   title={formatFactLinkTitle(fact.date)}
                   className="border-line/80 bg-surface text-muted hover:border-brand-border hover:bg-brand-soft hover:text-brand inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border transition"

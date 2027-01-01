@@ -156,6 +156,60 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
     }
   }, [filterScrollKey]);
 
+  const trackCatalogFilter = (dimension: string, value: string) => {
+    if (value !== "" && value !== "all") {
+      trackFeatureUsed("catalog_filter", { dimension, value, active_tab: activeTab });
+    }
+  };
+
+  const handleSetOnlineFilter = (val: OnlineFilter) => {
+    if (val !== onlineFilter) {
+      trackCatalogFilter("online", val);
+    }
+
+    setOnlineFilter(val);
+  };
+
+  const handleSetModuleFilter = (val: string) => {
+    if (val !== moduleFilter) {
+      trackCatalogFilter("module", val);
+    }
+
+    setModuleFilter(val);
+  };
+
+  const handleSetCreditFilter = (val: CreditFilter) => {
+    if (val !== creditFilter) {
+      trackCatalogFilter("credit", val);
+    }
+
+    setCreditFilter(val);
+  };
+
+  const handleSetExamFilter = (val: ExamFilter) => {
+    if (val !== examFilter) {
+      trackCatalogFilter("exam", val);
+    }
+
+    setExamFilter(val);
+  };
+
+  const handleSetSportFilter = (val: string) => {
+    if (val !== sportFilter) {
+      trackCatalogFilter("sport", val);
+    }
+
+    setSportFilter(val);
+  };
+
+  const handleOpenOverflowFromHint = () => {
+    trackFeatureUsed("cross_tab_search_jump", {
+      from_tab: activeTab,
+      target_tab: "overflow",
+    });
+    setOverflowDialogOpen(true);
+  };
+
   useZeroResultTracking({
     activeTab,
     includeOverflow,
@@ -163,6 +217,8 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
     visibleCount: derived.visibleEntries.length,
     hasSlotFilter: derived.activeSlotFilter !== null,
     hasSubFilters: derived.hasSubFilters,
+    crossTabHintCount: derived.crossTabHints.length,
+    hasOverflowHint: derived.crossTabHints.some((h) => h.kind === "overflow"),
   });
 
   const handleToggleExpand = (key: string) => {
@@ -173,6 +229,10 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
   };
 
   const handleJumpToTabWithSearch = (tabId: Exclude<WorkflowTab, "locked">) => {
+    trackFeatureUsed("cross_tab_search_jump", {
+      from_tab: activeTab,
+      target_tab: tabId,
+    });
     setExpandedKey(null);
     setFocusedTeacherKey(null);
     setSportFilter("");
@@ -278,12 +338,13 @@ export const useCatalogModel = (props: CourseCatalogProps) => {
     tabs,
     handleSetHideEarlyEight,
     handleSetOverflowDialogOpen: setOverflowDialogOpen,
-    handleSetOnlineFilter: setOnlineFilter,
-    handleSetModuleFilter: setModuleFilter,
-    handleSetCreditFilter: setCreditFilter,
-    handleSetExamFilter: setExamFilter,
+    handleOpenOverflowFromHint,
+    handleSetOnlineFilter,
+    handleSetModuleFilter,
+    handleSetCreditFilter,
+    handleSetExamFilter,
     handleSetFocusedTeacherKey: setFocusedTeacherKey,
-    handleSetSportFilter: setSportFilter,
+    handleSetSportFilter,
     handleSetTeacherDayFilter: setTeacherDayFilter,
     handleSetListLimit: setListLimit,
     handleResetFilters,

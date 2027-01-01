@@ -6,6 +6,7 @@ import { conflictWarnings } from "@/domain/risks";
 import { buildSelectionSummary } from "@/domain/selectionSummary";
 import { selectedRows, selectedStats } from "@/domain/selector";
 import type { IndexedDataset, UserState } from "@/domain/types";
+import { trackFeatureUsed } from "@/services/telemetry";
 
 interface MobileTimetableBarProps {
   readonly dataset: IndexedDataset;
@@ -38,6 +39,10 @@ export const MobileTimetableBar = ({ dataset, state }: MobileTimetableBarProps) 
       <button
         type="button"
         onClick={() => {
+          trackFeatureUsed("mobile_timetable_jump", {
+            selected_count: selfPicked.length,
+            has_conflict: conflicts.length > 0,
+          });
           document.querySelector("#workspace-timetable")?.scrollIntoView({
             behavior: "smooth",
             block: "start",

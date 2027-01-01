@@ -148,7 +148,7 @@ export const AppWorkspace = ({
         onUndo={onUiUndo}
         onSelectSlotFilter={onSelectSlotFilter}
         onOpenRow={(rowId) => {
-          onOpenDrawer({ kind: "row", rowId });
+          onOpenDrawer({ kind: "row", rowId, source: "timetable_block" });
         }}
         onRemoveKey={onRemoveKey}
         onRemoveMooc={onRemoveMooc}

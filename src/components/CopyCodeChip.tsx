@@ -7,8 +7,13 @@ import { trackEvent } from "@/services/telemetry";
 
 interface CopyCodeChipProps {
   code: string;
-  /** 实际写入剪贴板的值（默认取纯课程代码，便于直接粘贴进教务搜索框；界面仍完整展示“代码-班号”） */
   copyValue?: string;
+  telemetrySource?:
+    | "detail_sheet"
+    | "detail_slot_list"
+    | "selection_primary"
+    | "selection_backup"
+    | "swapped_admin";
   className?: string;
 }
 
@@ -56,7 +61,12 @@ const writeTextToClipboard = async (text: string, container: HTMLElement | null)
   return copyTextViaExecCommand(text, container);
 };
 
-export const CopyCodeChip = ({ code, copyValue, className }: CopyCodeChipProps) => {
+export const CopyCodeChip = ({
+  code,
+  copyValue,
+  telemetrySource,
+  className,
+}: CopyCodeChipProps) => {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const timerRef = useRef<number | null>(null);
@@ -97,6 +107,7 @@ export const CopyCodeChip = ({ code, copyValue, className }: CopyCodeChipProps) 
     setCopiedCode(code);
     trackEvent("course_code_copied", {
       has_section_suffix: textToCopy !== code,
+      source: telemetrySource ?? "unknown",
     });
     toast.success(
       textToCopy === code

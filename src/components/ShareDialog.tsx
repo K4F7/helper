@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { buildSelectionSummary } from "@/domain/selectionSummary";
 import { selectedStats } from "@/domain/selector";
 import type { IndexedDataset, UserState } from "@/domain/types";
+import { trackFeatureUsed } from "@/services/telemetry";
 
 import { renderShareCanvas } from "./share/renderShareCanvas";
 import { Button } from "./ui/button";
@@ -91,6 +92,11 @@ export const ShareDialog = ({ open, dataset, state, onClose }: ShareDialogProps)
       });
 
       await clipboard.write([new ClipboardItem({ "image/png": blobPromise })]);
+      trackFeatureUsed("share_export", {
+        method: "copy",
+        self_count: selfPicked.length,
+        swap_count: swappedAdmin.length,
+      });
       setCopiedImage(true);
       toast.success("已复制选课清单图片");
 
@@ -130,6 +136,11 @@ export const ShareDialog = ({ open, dataset, state, onClose }: ShareDialogProps)
 
     link.download = `选课清单-${safeClass}.png`;
     link.click();
+    trackFeatureUsed("share_export", {
+      method: "download",
+      self_count: selfPicked.length,
+      swap_count: swappedAdmin.length,
+    });
     setSavedImage(true);
     toast.success("已下载选课清单图片");
 

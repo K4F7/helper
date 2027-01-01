@@ -12,6 +12,7 @@ import {
 } from "@/services/cloudSync";
 import type { CloudSyncStatus, PushResult } from "@/services/cloudSync";
 import type { SyncEnvelope } from "@/services/syncSchema";
+import { trackFeatureUsed } from "@/services/telemetry";
 
 import { useCourseZustandStore } from "./useCourseStore";
 
@@ -60,6 +61,7 @@ export const notifyPulledApplied = (
   prevLocalUpdatedAt: number
 ) => {
   if (fromLink) {
+    trackFeatureUsed("cloud_sync_restore");
     toast.success("已恢复云端课表与已修进度");
   } else if (pulledUpdatedAt > prevLocalUpdatedAt) {
     toast("已同步云端最新进度");

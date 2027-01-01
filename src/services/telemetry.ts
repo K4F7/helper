@@ -16,6 +16,8 @@ export type TelemetryEventName =
   | "undo_triggered"
   | "feature_used"
   | "course_code_copied"
+  | "detail_sheet_opened"
+  | "teacher_review_source_clicked"
   | "feedback_submitted"
   | "app_render_error";
 
@@ -27,8 +29,16 @@ export type TelemetryFeatureName =
   | "hide_early_eight"
   | "admin_partner_swap"
   | "cloud_sync_copy"
+  | "cloud_sync_restore"
   | "share_dialog"
-  | "credit_limit_change";
+  | "share_export"
+  | "credit_limit_change"
+  | "cross_tab_search_jump"
+  | "mobile_timetable_jump"
+  | "guide_open"
+  | "catalog_filter"
+  | "card_mark"
+  | "class_switch";
 
 export type TelemetryProperties = Record<string, string | number | boolean | null | undefined>;
 
@@ -388,4 +398,9 @@ export const checkCourseQuickRevert = (
 /** Test-only reset for recent-selection friction state. */
 export const resetQuickRevertStateForTest = () => {
   lastSelection = null;
+};
+
+export const setTelemetryClientForTest = (client: TelemetryClient | null) => {
+  posthogInstance = client;
+  pendingQueue.length = 0;
 };

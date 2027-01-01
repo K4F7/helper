@@ -93,6 +93,8 @@ interface ZeroResultTrackingOptions {
   readonly visibleCount: number;
   readonly hasSlotFilter: boolean;
   readonly hasSubFilters: boolean;
+  readonly crossTabHintCount: number;
+  readonly hasOverflowHint: boolean;
 }
 
 export const useZeroResultTracking = ({
@@ -102,6 +104,8 @@ export const useZeroResultTracking = ({
   visibleCount,
   hasSlotFilter,
   hasSubFilters,
+  crossTabHintCount,
+  hasOverflowHint,
 }: ZeroResultTrackingOptions) => {
   const lastZeroQuerySigRef = useRef<string>("");
 
@@ -125,6 +129,8 @@ export const useZeroResultTracking = ({
           query_redacted: sanitizeSearchQueryForEvent(trimmed),
           has_slot_filter: hasSlotFilter,
           has_sub_filters: hasSubFilters,
+          hint_tab_count: crossTabHintCount,
+          has_overflow_hint: hasOverflowHint,
         });
       }, 750);
     }
@@ -134,5 +140,14 @@ export const useZeroResultTracking = ({
         window.clearTimeout(timer);
       }
     };
-  }, [activeTab, hasSlotFilter, hasSubFilters, includeOverflow, searchQuery, visibleCount]);
+  }, [
+    activeTab,
+    crossTabHintCount,
+    hasOverflowHint,
+    hasSlotFilter,
+    hasSubFilters,
+    includeOverflow,
+    searchQuery,
+    visibleCount,
+  ]);
 };

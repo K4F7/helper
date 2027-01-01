@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { MAX_BACKUPS_PER_COURSE } from "@/domain/constants";
 import { SEMESTER_CONFIG } from "@/domain/semesterConfig";
+import { trackFeatureUsed } from "@/services/telemetry";
 
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
@@ -164,8 +165,22 @@ const RulesTabBody = ({ isFreshman }: { readonly isFreshman: boolean }) => (
 export const TopBarGuidePopover = ({ isFreshman, triggerClassName }: TopBarGuidePopoverProps) => {
   const [tab, setTab] = useState<"usage" | "rules">("usage");
 
+  const handleSwitchRulesTab = () => {
+    if (tab !== "rules") {
+      trackFeatureUsed("guide_open", { tab: "rules", source: "switch" });
+    }
+
+    setTab("rules");
+  };
+
   return (
-    <Popover>
+    <Popover
+      onOpenChange={(open) => {
+        if (open) {
+          trackFeatureUsed("guide_open", { tab });
+        }
+      }}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -196,9 +211,7 @@ export const TopBarGuidePopover = ({ isFreshman, triggerClassName }: TopBarGuide
             </button>
             <button
               type="button"
-              onClick={() => {
-                setTab("rules");
-              }}
+              onClick={handleSwitchRulesTab}
               className={`cursor-pointer rounded-md px-3 py-1 font-medium transition ${
                 tab === "rules" ? "bg-surface text-ink shadow-2xs" : "text-muted hover:text-ink"
               }`}
@@ -251,9 +264,7 @@ export const TopBarGuidePopover = ({ isFreshman, triggerClassName }: TopBarGuide
               </GuideUsageBlock>
               <button
                 type="button"
-                onClick={() => {
-                  setTab("rules");
-                }}
+                onClick={handleSwitchRulesTab}
                 className="text-brand hover:text-brand-hover mt-1 block w-full cursor-pointer rounded-lg py-1.5 text-center text-[11px] font-semibold transition"
               >
                 查看 {SEMESTER_CONFIG.term} 教务选课时间、网课折算与辅修规则 →
