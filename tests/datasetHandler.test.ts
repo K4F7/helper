@@ -53,12 +53,13 @@ const createTrackedBucket = () => {
 };
 
 describe("datasetHandler", () => {
-  it("matches only flat courses-*.json keys and rejects traversal or private R2 prefixes", () => {
+  it("matches flat courses-*.json and teacher-reviews.json keys and rejects traversal or private R2 prefixes", () => {
     expect(matchDatasetKey("/courses-262.json")).toBe("courses-262.json");
     expect(matchDatasetKey("/courses-262-v4.json")).toBe("courses-262-v4.json");
+    expect(matchDatasetKey("/teacher-reviews.json")).toBe("teacher-reviews.json");
+    expect(matchDatasetKey("/teacher-reviews-262.json")).toBeNull();
     expect(matchDatasetKey("/courses-../secret.json")).toBeNull();
     expect(matchDatasetKey("/backups/teacher-reviews/latest.tar.gz")).toBeNull();
-    expect(matchDatasetKey("/teacher-reviews.json")).toBeNull();
     expect(matchDatasetKey("/api/sync/abc")).toBeNull();
   });
 
@@ -140,6 +141,32 @@ describe("datasetHandler", () => {
 
     expect(res.status).toBe(304);
     expect(res.headers.get("etag")).toBe('"local-1"');
+  });
+
+  it("serves teacher-reviews.json from R2 with ETag revalidation", async () => {
+    const bucket = makeBucket({
+      "teacher-reviews.json": { etag: '"rev1"', body: '{"version":1,"reviews":{}}' },
+    });
+
+    const res = await handleDatasetRequest(
+      new Request("https://pick.sein.moe/teacher-reviews.json"),
+      bucket
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("etag")).toBe('"rev1"');
+    expect(res.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+    expect(res.headers.get("content-type")).toContain("application/json");
+    await expect(res.text()).resolves.toBe('{"version":1,"reviews":{}}');
+
+    const notModified = await handleDatasetRequest(
+      new Request("https://pick.sein.moe/teacher-reviews.json", {
+        headers: { "If-None-Match": '"rev1"' },
+      }),
+      bucket
+    );
+
+    expect(notModified.status).toBe(304);
   });
 
   it("rejects non-GET/HEAD methods with 405", async () => {

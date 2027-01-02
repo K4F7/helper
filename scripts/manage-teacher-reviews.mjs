@@ -20,6 +20,7 @@ const DEFAULT_DATA_DIR =
     : path.join(os.homedir(), "Documents/选课器-data/teacher-reviews");
 const DEFAULT_BUCKET = "course-schedule-assets";
 const R2_BACKUP_PREFIX = "backups/teacher-reviews";
+const R2_REVIEWS_KEY = "teacher-reviews.json";
 
 const todayShanghai = () =>
   new Intl.DateTimeFormat("en-CA", {
@@ -40,6 +41,7 @@ const printUsage = () => {
   pnpm run reviews:archive [--from-scratch <scratch-dir>] [--raw <dir>] [--parsed <dir-or-json>] [--meta <file-or-dir>] [--data-dir <dir>]
   pnpm run reviews:build [extra-dir-or-json...] [--out <path>] [--data-dir <dir>] [--date <YYYY-MM-DD>] [--replace] [--dry-run]
   pnpm run reviews:backup [--data-dir <dir>] [--bucket <name>] [--local] [--local-only] [--dry-run]
+  pnpm run reviews:publish [--out <path>] [--bucket <name>] [--local] [--dry-run]
 
 默认仓外数据目录: ${DEFAULT_DATA_DIR}
 `);
@@ -369,6 +371,61 @@ const runBackup = async ({ dataDir, bucket, local, localOnly, dryRun }) => {
   console.log(`已上传私有 R2 冷备: ${bucket}:${objectKey}`);
 };
 
+const runPublish = async ({ outPath, bucket, local, dryRun }) => {
+  if (!(await pathExists(outPath))) {
+    throw new Error(`未找到待发布文件: ${outPath}`);
+  }
+
+  const rawText = await fs.readFile(outPath, "utf-8");
+  const payload = await validateWithSchema(ROOT_DIR, JSON.parse(rawText));
+  const minified = JSON.stringify(payload);
+  const teacherCount = Object.keys(payload.reviews).length;
+
+  if (dryRun) {
+    console.log(
+      `[--dry-run] 将发布 ${outPath}（${teacherCount} 位老师，压缩 JSON ${(Buffer.byteLength(minified, "utf-8") / 1024).toFixed(1)} KiB）至 R2 ${bucket}:${R2_REVIEWS_KEY}`
+    );
+
+    return;
+  }
+
+  const tmpPath = path.join(os.tmpdir(), `teacher-reviews-publish-${process.pid}.json`);
+
+  try {
+    await fs.writeFile(tmpPath, minified, "utf-8");
+    const cfArgs = [
+      "exec",
+      "cf",
+      "r2",
+      "objects",
+      "put",
+      R2_REVIEWS_KEY,
+      "--bucket-name",
+      bucket,
+      "--file",
+      tmpPath,
+      "--content-type",
+      "application/json; charset=utf-8",
+    ];
+
+    if (local) {
+      cfArgs.push("--local");
+    }
+
+    const uploadRes = spawnSync("pnpm", cfArgs, { cwd: ROOT_DIR, stdio: "inherit" });
+
+    if (uploadRes.status !== 0) {
+      throw new Error(`发布 R2 失败 (${bucket}:${R2_REVIEWS_KEY})`);
+    }
+
+    console.log(
+      `已发布 ${teacherCount} 位老师（${(Buffer.byteLength(minified, "utf-8") / 1024).toFixed(1)} KiB）至 R2 ${bucket}:${R2_REVIEWS_KEY}`
+    );
+  } finally {
+    await fs.rm(tmpPath, { force: true });
+  }
+};
+
 const main = async () => {
   const opts = parseArgs(process.argv.slice(2));
 
@@ -386,6 +443,12 @@ const main = async () => {
 
   if (opts.command === "backup") {
     await runBackup(opts);
+
+    return;
+  }
+
+  if (opts.command === "publish") {
+    await runPublish(opts);
 
     return;
   }

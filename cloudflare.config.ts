@@ -13,7 +13,7 @@ export default defineConfig({
     },
     assets: {
       notFoundHandling: "single-page-application",
-      runWorkerFirst: ["/api/*", "/courses-*.json"],
+      runWorkerFirst: ["/api/*", "/courses-*.json", "/teacher-reviews.json"],
     },
     env: {
       ASSETS: bindings.assets(),
