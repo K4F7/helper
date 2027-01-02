@@ -7,7 +7,11 @@ import type { IndexedDataset } from "@/domain/types";
 import { trackEvent } from "@/services/telemetry";
 
 import { CopyCodeChip } from "./CopyCodeChip";
-import { buildDetailDrawerSignature, resolveDetailSheetViewModel } from "./detailSheetHelpers";
+import {
+  buildDetailDrawerSignature,
+  getReviewTagTone,
+  resolveDetailSheetViewModel,
+} from "./detailSheetHelpers";
 import type { DetailDrawerState, DetailSheetViewModel } from "./detailSheetHelpers";
 import { Sheet } from "./ui/sheet";
 
@@ -21,11 +25,13 @@ interface DetailSheetProps {
 }
 
 const tagClassName = (tag: string) => {
-  if (tag === "推荐" || tag === "首选") {
+  const tone = getReviewTagTone(tag);
+
+  if (tone === "brand") {
     return "border-brand-border/80 bg-brand-soft text-brand border font-semibold";
   }
 
-  if (tag === "慎选" || tag === "避雷") {
+  if (tone === "danger") {
     return "border-danger-border/80 bg-danger-soft text-danger border font-semibold";
   }
 

@@ -2,6 +2,7 @@ import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { getReviewTagTone } from "@/components/detailSheetHelpers";
 import {
   ensureTeacherReviewsLoaded,
   resetTeacherReviewsStore,
@@ -174,5 +175,57 @@ describe("teacherReviews store and schema", () => {
       )
     );
     await expect(ensureTeacherReviewsLoaded(TEST_URL)).resolves.toBeUndefined();
+  });
+
+  it("classifies caution, strict, workload, and frequent-questioning tags as danger without false positives", () => {
+    const brandTags = ["推荐", "首选"];
+    const dangerTags = [
+      "慎选",
+      "避雷",
+      "选修慎选",
+      "有避雷反馈",
+      "有负面传闻",
+      "给分低",
+      "给分偏低",
+      "给分不高",
+      "会挂人",
+      "不捞人",
+      "考勤严",
+      "较严格",
+      "要求严格",
+      "任务多",
+      "任务较多",
+      "作业多",
+      "事多",
+      "高频提问",
+      "常提问",
+      "课堂提问",
+      "随机提问",
+      "禁玩手机",
+      "不划重点",
+      "易拖堂",
+      "讲课难懂",
+    ];
+    const neutralTags = [
+      "不严",
+      "不严格",
+      "不卡分",
+      "不压分",
+      "不挂人",
+      "不点名",
+      "偶尔点名",
+      "偶尔点名提问",
+      "提问不多",
+      "作业少",
+      "事少",
+      "给分高",
+      "评价两极",
+      "开卷",
+      "大作业",
+    ];
+
+    expect(brandTags.filter((tag) => getReviewTagTone(tag) !== "brand")).toStrictEqual([]);
+    expect(dangerTags.filter((tag) => getReviewTagTone(tag) !== "danger")).toStrictEqual([]);
+    expect(neutralTags.filter((tag) => getReviewTagTone(tag) !== "neutral")).toStrictEqual([]);
   });
 });
