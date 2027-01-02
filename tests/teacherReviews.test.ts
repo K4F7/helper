@@ -12,6 +12,8 @@ import {
 } from "@/data/teacherReviews";
 import type { TeacherReviewEntry } from "@/data/teacherReviews";
 
+import { normalizeReviewTag } from "../scripts/lib/teacherReviewsIngest.mjs";
+
 const TEST_URL = "https://pick.sein.moe/teacher-reviews.json";
 
 const SAMPLE_PAYLOAD = {
@@ -177,48 +179,63 @@ describe("teacherReviews store and schema", () => {
     await expect(ensureTeacherReviewsLoaded(TEST_URL)).resolves.toBeUndefined();
   });
 
-  it("classifies caution, strict, workload, and frequent-questioning tags as danger without false positives", () => {
+  it("consolidates synonym tags into canonical vocabulary and maps tones cleanly", () => {
+    const canonicalCases: readonly (readonly [string, string | null])[] = [
+      ["给分挺高", "给分高"],
+      ["给分90+", "给分高"],
+      ["给分不算高", "给分偏低"],
+      ["选修慎选", "慎选"],
+      ["有避雷反馈", "避雷"],
+      ["老师人好", "人好"],
+      ["人很好", "人好"],
+      ["考勤较严", "考勤严"],
+      ["偶尔点名", "考勤松"],
+      ["不咋点名", "不点名"],
+      ["无小组展示", "无小组展示"],
+      ["分组汇报", "小组展示"],
+      ["任务较多", "任务多"],
+      ["作业少", "任务少"],
+      ["课堂提问", "高频提问"],
+      ["随机提问", "高频提问"],
+      ["提问不多", "少提问"],
+      ["禁玩手机", "要求严"],
+      ["管得宽松", "管理宽松"],
+      ["不严格", "管理宽松"],
+      ["样本较少", null],
+      ["信息有限", null],
+    ];
+
+    expect(
+      canonicalCases.filter(([raw, expected]) => normalizeReviewTag(raw) !== expected)
+    ).toStrictEqual([]);
+
     const brandTags = ["推荐", "首选"];
     const dangerTags = [
-      "慎选",
       "避雷",
-      "选修慎选",
-      "有避雷反馈",
-      "有负面传闻",
-      "给分低",
+      "慎选",
       "给分偏低",
-      "给分不高",
       "会挂人",
       "不捞人",
       "考勤严",
-      "较严格",
-      "要求严格",
+      "要求严",
+      "考核严",
       "任务多",
-      "任务较多",
-      "作业多",
-      "事多",
       "高频提问",
-      "常提问",
-      "课堂提问",
-      "随机提问",
-      "禁玩手机",
       "不划重点",
-      "易拖堂",
       "讲课难懂",
+      "易拖堂",
+      "难联系",
     ];
     const neutralTags = [
-      "不严",
-      "不严格",
-      "不卡分",
-      "不压分",
+      "给分高",
+      "正常给分",
+      "会捞人",
       "不挂人",
       "不点名",
-      "偶尔点名",
-      "偶尔点名提问",
-      "提问不多",
-      "作业少",
-      "事少",
-      "给分高",
+      "考勤松",
+      "管理宽松",
+      "少提问",
+      "任务少",
       "评价两极",
       "开卷",
       "大作业",
