@@ -33,6 +33,10 @@ export const TeacherReviewEntrySchema = z.object({
   summary: z.string().check(z.minLength(1), z.maxLength(600)),
   updatedAt: z.string().check(z.minLength(1), z.maxLength(24)),
   facts: z.array(TeacherReviewFactSchema).check(z.minLength(1), z.maxLength(30)),
+  generalFacts: z.optional(z.array(TeacherReviewFactSchema).check(z.minLength(1), z.maxLength(20))),
+  excludeCourses: z.optional(
+    z.array(z.string().check(z.minLength(1), z.maxLength(120))).check(z.maxLength(40))
+  ),
   courseOverrides: z.optional(
     z.record(z.string().check(z.minLength(1), z.maxLength(120)), TeacherReviewCoreSchema)
   ),
@@ -250,6 +254,29 @@ export const resetTeacherReviewsStore = () => {
   notifyListeners();
 };
 
+const mergeFacts = (
+  primary: TeacherReview["facts"],
+  general: TeacherReviewEntry["generalFacts"]
+): TeacherReview["facts"] => {
+  if (general === undefined || general.length === 0) {
+    return primary;
+  }
+
+  const seen = new Set(primary.map((f) => `${f.label}|${f.text}|${f.url}`));
+  const merged = [...primary];
+
+  for (const item of general) {
+    const key = `${item.label}|${item.text}|${item.url}`;
+
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(item);
+    }
+  }
+
+  return merged.slice(0, 30);
+};
+
 export const resolveTeacherReview = (
   reviews: ReadonlyMap<string, TeacherReviewEntry>,
   teacher: string,
@@ -269,12 +296,20 @@ export const resolveTeacherReview = (
 
   const cleanCourse = courseName?.trim() ?? "";
 
-  if (cleanCourse !== "" && entry.courseOverrides !== undefined) {
-    const override = entry.courseOverrides[cleanCourse];
+  if (cleanCourse !== "" && entry.excludeCourses?.includes(cleanCourse) === true) {
+    return null;
+  }
 
-    if (override !== undefined) {
-      return override;
-    }
+  const override =
+    cleanCourse !== "" && entry.courseOverrides !== undefined
+      ? entry.courseOverrides[cleanCourse]
+      : undefined;
+
+  if (override !== undefined) {
+    return {
+      ...override,
+      facts: mergeFacts(override.facts, entry.generalFacts),
+    };
   }
 
   return entry;

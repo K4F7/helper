@@ -28,6 +28,8 @@ const RawEntryInputSchema = z.object({
   summary: z.optional(z.string()),
   updatedAt: z.optional(z.string()),
   facts: z.optional(z.array(RawFactInputSchema)),
+  generalFacts: z.optional(z.array(RawFactInputSchema)),
+  excludeCourses: z.optional(z.array(z.string())),
   courseOverrides: z.optional(z.record(z.string(), RawCoreEntryInputSchema)),
 });
 
@@ -128,6 +130,28 @@ const normalizeCoreEntry = (rawEntry, fallbackDate) => {
   };
 };
 
+const normalizeExcludeCourses = (rawExclude) => {
+  if (!rawExclude) {
+    return [];
+  }
+
+  const seen = new Set();
+
+  for (const raw of rawExclude) {
+    const trimmed = raw.trim();
+
+    if (trimmed.length > 0) {
+      seen.add(trimmed);
+    }
+
+    if (seen.size >= 40) {
+      break;
+    }
+  }
+
+  return [...seen];
+};
+
 const normalizeFullEntry = (rawEntry, fallbackDate) => {
   const core = normalizeCoreEntry(rawEntry, fallbackDate);
 
@@ -135,28 +159,38 @@ const normalizeFullEntry = (rawEntry, fallbackDate) => {
     return core;
   }
 
-  if (!rawEntry.courseOverrides) {
-    return core;
-  }
-
+  const generalFacts = normalizeFacts(rawEntry.generalFacts).slice(0, 20);
+  const excludeCourses = normalizeExcludeCourses(rawEntry.excludeCourses);
   const overrides = {};
 
-  for (const [course, sub] of Object.entries(rawEntry.courseOverrides)) {
-    const cleanCourse = course.trim();
-    const subCore = normalizeCoreEntry(sub, core.entry.updatedAt);
+  if (rawEntry.courseOverrides) {
+    for (const [course, sub] of Object.entries(rawEntry.courseOverrides)) {
+      const cleanCourse = course.trim();
+      const subCore = normalizeCoreEntry(sub, core.entry.updatedAt);
 
-    if (cleanCourse && !subCore.skipped) {
-      overrides[cleanCourse] = subCore.entry;
+      if (cleanCourse && !subCore.skipped) {
+        overrides[cleanCourse] = subCore.entry;
+      }
     }
   }
 
-  if (Object.keys(overrides).length === 0) {
-    return core;
+  const entry = { ...core.entry };
+
+  if (generalFacts.length > 0) {
+    entry.generalFacts = generalFacts;
+  }
+
+  if (excludeCourses.length > 0) {
+    entry.excludeCourses = excludeCourses;
+  }
+
+  if (Object.keys(overrides).length > 0) {
+    entry.courseOverrides = overrides;
   }
 
   return {
     skipped: false,
-    entry: { ...core.entry, courseOverrides: overrides },
+    entry,
   };
 };
 

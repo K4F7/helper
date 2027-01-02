@@ -42,6 +42,21 @@ const SAMPLE_PAYLOAD = {
           date: "2026-10",
         },
       ],
+      generalFacts: [
+        {
+          label: "课堂",
+          text: "平时正常点名",
+          url: "https://pd.qq.com/g/94396271637902305/post/B_test2",
+          date: "2026-10",
+        },
+        {
+          label: "口碑",
+          text: "回消息很快，人很负责",
+          url: "https://pd.qq.com/g/94396271637902305/post/B_test4",
+          date: "2026-11",
+        },
+      ],
+      excludeCourses: ["跨院同名课"],
       courseOverrides: {
         高等数学A: {
           tags: ["慎选"],
@@ -108,12 +123,20 @@ describe("teacherReviews store and schema", () => {
     expect(pe2?.summary).toBe("跆拳道课堂氛围好，期末给分较高。");
     expect(pe4?.summary).toBe("跆拳道课堂氛围好，期末给分较高。");
 
+    expect(resolveTeacherReview(map, "李老师", "跨院同名课")).toBeNull();
+
     const fallbackCourse = resolveTeacherReview(map, "李老师", "线性代数");
     expect(fallbackCourse?.summary).toBe("默认跨课程共用风评。");
+    expect(fallbackCourse?.facts.map((f) => f.text)).toStrictEqual(["平时正常点名"]);
 
     const overriddenCourse = resolveTeacherReview(map, "李老师", "高等数学A");
     expect(overriddenCourse?.summary).toBe("高数课作业与随堂测较严。");
     expect(overriddenCourse?.tags).toStrictEqual(["慎选"]);
+    expect(overriddenCourse?.facts.map((f) => f.text)).toStrictEqual([
+      "高数随堂小测较多",
+      "平时正常点名",
+      "回消息很快，人很负责",
+    ]);
   });
 
   it("deduplicates concurrent loads and degrades cleanly on 404 or SPA HTML", async () => {
